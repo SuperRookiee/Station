@@ -5,8 +5,6 @@ import Observation
 final class AppSettings {
     private let defaults = UserDefaults.standard
 
-    /// 켜면 실제 API 대신 가짜 운행 데이터를 쓴다.
-    var demoMode: Bool { didSet { defaults.set(demoMode, forKey: "demoMode") } }
     /// 인증키는 설정 파일이 아니라 키체인에 둔다.
     var apiKey: String { didSet { Keychain.write(trimmedKey, account: "apiKey") } }
     var stationAlerts: Bool { didSet { defaults.set(stationAlerts, forKey: "stationAlerts") } }
@@ -46,7 +44,7 @@ final class AppSettings {
         liveActivity = defaults.bool(forKey: "liveActivity")
         keepAwake = defaults.bool(forKey: "keepAwake")
         appearance = defaults.string(forKey: "appearance") ?? "dark"   // 따로 고르지 않았다면 다크 모드
-        demoMode = defaults.bool(forKey: "demoMode")
+        defaults.removeObject(forKey: "demoMode")   // 예전 버전의 시연 모드 설정
         // 예전 버전이 설정 파일에 평문으로 둔 키는 키체인으로 옮기고 지운다.
         if let legacy = defaults.string(forKey: "apiKey") {
             if Keychain.read("apiKey") == nil { Keychain.write(legacy.trimmingCharacters(in: .whitespacesAndNewlines), account: "apiKey") }
@@ -61,8 +59,16 @@ final class AppSettings {
     var hasOwnKey: Bool { !trimmedKey.isEmpty }
     /// 넣은 키에 영문·숫자가 아닌 글자가 섞여 있는지
     var keyLooksWrong: Bool { hasOwnKey && !SeoulTrainService.isWellFormed(key: trimmedKey) }
-    /// 발급받은 키가 없으면 공개 샘플 키로 실시간 데이터를 받는다. (노선당 5대 제한)
-    var effectiveKey: String { hasOwnKey ? trimmedKey : SeoulTrainService.sampleKey }
+    /// 빌드할 때 `Config/Secrets.xcconfig`로 넣은 키. 넣지 않았거나 형식이 맞지 않으면 nil.
+    static let builtInKey: String? = {
+        let key = (Bundle.main.object(forInfoDictionaryKey: "SeoulAPIKey") as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return !key.isEmpty && SeoulTrainService.isWellFormed(key: key) ? key : nil
+    }()
+    var usesBuiltInKey: Bool { !hasOwnKey && Self.builtInKey != nil }
+    /// 쓸 키가 없어 공개 샘플 키로 받는 중인지 (노선당 5대 제한)
+    var usesSampleKey: Bool { !hasOwnKey && Self.builtInKey == nil }
+    /// 설정에 넣은 키, 빌드에 넣은 키, 공개 샘플 키 순으로 쓴다.
+    var effectiveKey: String { hasOwnKey ? trimmedKey : Self.builtInKey ?? SeoulTrainService.sampleKey }
 }
 
 /// 앱 안에서 그리는 알림 배너 한 장.
@@ -127,7 +133,6 @@ final class AppModel {
         var kind: String
         /// 저장할 때의 경로. 역 목록이나 경로 계산이 바뀌어 달라졌으면 복원하지 않는다.
         var legs: [String]
-        var demo: Bool
         var savedAt: Date
         var state: TripTracker.Saved
     }
@@ -146,7 +151,7 @@ final class AppModel {
             return
         }
         let saved = SavedTrip(from: tracker.originName, to: tracker.destName, kind: routeKind.rawValue, legs: Self.signature(tracker.legs),
-                              demo: settings.demoMode, savedAt: Date(), state: tracker.saved)
+                              savedAt: Date(), state: tracker.saved)
         UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: Self.savedTripKey)
     }
 
@@ -154,7 +159,7 @@ final class AppModel {
         let defaults = UserDefaults.standard
         guard let data = defaults.data(forKey: Self.savedTripKey) else { return }
         guard let saved = try? JSONDecoder().decode(SavedTrip.self, from: data),
-              Date().timeIntervalSince(saved.savedAt) < Self.restoreLimit, saved.demo == settings.demoMode,
+              Date().timeIntervalSince(saved.savedAt) < Self.restoreLimit,
               let kind = RouteOption.Kind(rawValue: saved.kind) else {
             defaults.removeObject(forKey: Self.savedTripKey)
             return
@@ -255,7 +260,7 @@ final class AppModel {
     }
 
     var service: TrainService {
-        settings.demoMode ? MockTrainService() : SeoulTrainService(key: settings.effectiveKey)
+        SeoulTrainService(key: settings.effectiveKey)
     }
 
     func isFavorite(_ station: String) -> Bool { favorites.contains(station) }

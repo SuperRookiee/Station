@@ -294,9 +294,8 @@ struct HomeView: View {
     }
 
     private var dataNotice: String? {
-        if model.settings.demoMode { return "시연 모드입니다. 가짜 운행 데이터로 동작합니다." }
         if model.settings.keyLooksWrong { return "인증키에 쓸 수 없는 글자가 있습니다. 설정에서 확인해 주세요." }
-        if model.settings.hasOwnKey { return nil }
+        if !model.settings.usesSampleKey { return nil }
         return "샘플 키를 쓰고 있어 노선당 열차가 5대까지만 보입니다. 설정에서 인증키를 넣으면 전체 열차가 보입니다."
     }
 }

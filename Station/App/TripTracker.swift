@@ -105,7 +105,6 @@ final class TripTracker: Identifiable {
     var isLastLeg: Bool { legIndex == legs.count - 1 }
     var originName: String { legs[0].boardName }
     var destName: String { legs[legs.count - 1].destName }
-    var isLive: Bool { service.isLive }
 
     /// 지금 열차가 있는 역 이름. 열차를 고르기 전에는 승차역.
     var currentStationName: String {
@@ -165,14 +164,14 @@ final class TripTracker: Identifiable {
 
     /// 고른 열차의 위치 정보가 서버에 들어온 지 얼마나 됐는지(초). 2분이 넘으면 화면에 알린다.
     var dataAge: TimeInterval? {
-        guard isLive, let received = train?.receivedAt, let updated = lastUpdated else { return nil }
+        guard let received = train?.receivedAt, let updated = lastUpdated else { return nil }
         return max(0, updated.timeIntervalSince(received))
     }
 
     /// 수동 새로고침을 받아도 되는지. 하루 호출 한도를 아끼려고 직전 갱신 뒤 잠시 막는다.
     var canRefreshManually: Bool {
         guard phase != .arrived, !isRefreshing else { return false }
-        guard isLive, let lastUpdated else { return true }
+        guard let lastUpdated else { return true }
         return Date().timeIntervalSince(lastUpdated) >= 10
     }
 
@@ -223,7 +222,7 @@ final class TripTracker: Identifiable {
                 } else {
                     self.idleSince = nil
                 }
-                try? await Task.sleep(for: .seconds(self.service.isLive ? self.nextPollSeconds : 3))
+                try? await Task.sleep(for: .seconds(self.nextPollSeconds))
             }
         }
     }

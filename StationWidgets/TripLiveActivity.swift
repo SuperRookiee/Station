@@ -104,7 +104,7 @@ private struct LockScreenView: View {
                         .foregroundStyle(.white.opacity(0.7))
                         .lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(freshness(isStale: context.isStale, isLive: state.isLive))
+                    Text(context.isStale ? "예상 시각 기준 · 앱을 열면 갱신" : "실시간")
                         .font(.caption2)
                         .foregroundStyle(context.isStale ? Color.orange : Color.white.opacity(0.55))
                         .lineLimit(1)
@@ -114,10 +114,6 @@ private struct LockScreenView: View {
         .padding(16)
     }
 
-    private func freshness(isStale: Bool, isLive: Bool) -> String {
-        if isStale { return "예상 시각 기준 · 앱을 열면 갱신" }
-        return isLive ? "실시간" : "시연용 데이터"
-    }
 }
 
 /// 도착 예상 시각과 남은 시간. 남은 시간은 갱신이 없어도 스스로 줄어든다.

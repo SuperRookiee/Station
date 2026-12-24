@@ -78,7 +78,7 @@ final class ExpressTests: XCTestCase {
         XCTAssertFalse(Express.isTimetabled("0764", line: "1호선"), "일반 열차")
         XCTAssertFalse(Express.isTimetabled("1402", line: "1호선"), "급행 시각표에 있어도 지나는 역이 없는 구로–용산 열차")
         XCTAssertFalse(Express.isTimetabled("1265", line: "2호선"))
-        XCTAssertFalse(Express.isTimetabled("시연1003", line: "1호선"), "시연 모드의 열차 번호")
+        XCTAssertFalse(Express.isTimetabled("가짜1003", line: "1호선"), "숫자가 아닌 열차 번호")
     }
 
     func testPatternNames() {

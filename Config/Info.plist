@@ -2,6 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- 빌드할 때 Config/Secrets.xcconfig로 넣는 실시간 지하철 인증키. 파일이 없으면 빈 값이다. -->
+	<key>SeoulAPIKey</key>
+	<string>$(SEOUL_API_KEY)</string>
 	<!-- 서울시 실시간 지하철 API는 HTTP만 제공하므로 그 서버 하나에 한해 예외를 둔다. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
