@@ -152,7 +152,8 @@ struct SeoulTrainService: TrainService {
                 status: status,
                 increasing: increasing,
                 terminus: terminus,
-                isExpress: row.directAt == "1" || row.directAt == "7",
+                // 급행 표시가 빠져 오는 급행이 있어, 시각표의 급행 번호도 함께 본다.
+                isExpress: row.directAt == "1" || row.directAt == "7" || Express.isTimetabled(row.trainNo, line: line.name),
                 isLimited: row.directAt == "7",
                 isLast: row.lstcarAt == "1",
                 receivedAt: row.recptnDt.flatMap(Self.dateFormatter.date(from:)))
@@ -191,7 +192,8 @@ struct MockTrainService: TrainService {
                     : line.stations[increasing ? n - 1 : 0]
                 if let turn = line.turnIndex, index <= turn { terminus = "\(line.stations[turn])순환" }
                 result.append(Train(
-                    id: "\(line.name.prefix(1))\(increasing ? 0 : 5)\(String(format: "%02d", k + 1))",
+                    // 실제 열차 번호(숫자 4자리)와 겹치지 않게 앞에 글자를 붙인다. 겹치면 시각표의 급행으로 잘못 가려진다.
+                    id: "시연\(line.name.prefix(1))\(increasing ? 0 : 5)\(String(format: "%02d", k + 1))",
                     stationIndex: index,
                     status: status,
                     increasing: increasing,
