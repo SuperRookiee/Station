@@ -24,6 +24,9 @@ final class AppSettings {
     /// 위치 권한이 있으면 앱을 열 때 가까운 역을 출발역으로 잡는다.
     var autoDeparture: Bool { didSet { defaults.set(autoDeparture, forKey: "autoDeparture") } }
 
+    /// 경로가 여럿일 때 안내 화면에서 마지막으로 고른 기준. 고른 적이 없으면 nil이고, 그때는 앱이 알아서 정한다.
+    var routePreference: RouteOption.Kind? { didSet { defaults.set(routePreference?.rawValue, forKey: "routePreference") } }
+
     /// 화면 모드: "system"(기기 설정), "light", "dark"
     var appearance: String { didSet { defaults.set(appearance, forKey: "appearance") } }
 
@@ -38,6 +41,7 @@ final class AppSettings {
     init() {
         defaults.register(defaults: ["stationAlerts": true, "alightStopsBefore": 1, "keepAwake": true, "liveActivity": true, "autoDeparture": true])
         voiceGuide = defaults.bool(forKey: "voiceGuide")
+        routePreference = defaults.string(forKey: "routePreference").flatMap(RouteOption.Kind.init(rawValue:))
         autoDeparture = defaults.bool(forKey: "autoDeparture")
         liveActivity = defaults.bool(forKey: "liveActivity")
         keepAwake = defaults.bool(forKey: "keepAwake")
@@ -84,6 +88,10 @@ final class AppModel {
     private(set) var recents: [String]
     var departure: String? { didSet { UserDefaults.standard.set(departure, forKey: "departure") } }
     var trip: TripTracker?
+    /// 지금 안내의 출발·도착역으로 고를 수 있는 경로들. 하나뿐이면 고를 것이 없다.
+    private(set) var routeOptions: [RouteOption] = []
+    /// 지금 안내 중인 경로
+    private(set) var routeKind: RouteOption.Kind = .fastest
     var alertMessage: String?
     /// 지금 화면 위에 떠 있는 알림 배너
     private(set) var banner: InAppBanner?
@@ -217,24 +225,39 @@ final class AppModel {
             alertMessage = "출발역을 먼저 정해 주세요."
             return
         }
-        guard let legs = RoutePlanner.plan(from: departure, to: destination) else {
+        let options = RoutePlanner.options(from: departure, to: destination)
+        guard !options.isEmpty else {
             alertMessage = departure == destination
                 ? "출발역과 도착역이 같습니다."
                 : "\(departure)에서 \(destination)까지 가는 경로를 찾지 못했습니다."
             return
         }
+        routeOptions = options
+        let chosen = options.first { $0.kind == (settings.routePreference ?? RoutePlanner.suggestedKind(among: options)) } ?? options[0]
         recents.removeAll { $0 == destination }
         recents.insert(destination, at: 0)
         recents = Array(recents.prefix(8))
         UserDefaults.standard.set(recents, forKey: "recentStations")
 
-        trip?.stop()
-        liveActivity.end()
         Task {
             await notifier.requestAuthorization()
             await refreshNotificationStatus()
         }
-        let tracker = TripTracker(legs: legs, service: service, settings: settings, notifier: notifier)
+        begin(chosen)
+    }
+
+    /// 안내 화면에서 다른 경로를 골랐을 때. 열차를 타기 전에만 부른다.
+    func chooseRoute(_ kind: RouteOption.Kind) {
+        guard kind != routeKind, let option = routeOptions.first(where: { $0.kind == kind }) else { return }
+        settings.routePreference = kind
+        begin(option)
+    }
+
+    private func begin(_ option: RouteOption) {
+        trip?.stop()
+        liveActivity.end()
+        routeKind = option.kind
+        let tracker = TripTracker(legs: option.legs, service: service, settings: settings, notifier: notifier)
         trip = tracker
         tracker.onUpdate = { [weak self, weak tracker] in
             guard let self, let tracker, self.trip === tracker else { return }
@@ -250,6 +273,7 @@ final class AppModel {
     func endTrip() {
         trip?.stop()
         trip = nil
+        routeOptions = []
         banner = nil
         speaker.stop()
         liveActivity.end()

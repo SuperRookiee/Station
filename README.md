@@ -5,6 +5,7 @@
 ## 기능
 
 - **경로 안내**: 도착역을 검색하면 환승을 포함한 경로를 자동으로 찾습니다. 초성 검색(ㅎㅎ → 혜화)을 지원합니다.
+- **경로 선택**: 가장 빠른 경로와 환승이 적은 경로가 다르면 안내 화면에서 고를 수 있습니다. 열차를 타기 전까지 바꿀 수 있고, 고른 기준은 다음 안내에도 적용됩니다.
 - **실시간 열차 추적**: 승차역으로 오는 열차 가운데 탈 열차를 고르면, 그 열차의 위치로 남은 정거장을 계산합니다. 환승역에서는 다음 구간으로 자동으로 넘어갑니다.
 - **알림**: 정거장마다, 하차·환승 1~3정거장 전, 내릴 역 도착 시점에 알립니다. 설정에서 음성으로 읽게 할 수 있고, 무음 모드에서도 들립니다.
 - **잠금 화면·다이내믹 아일랜드**: 남은 정거장 수와 도착 예상 시각을 실시간 현황(Live Activity)으로 보여 줍니다.
@@ -15,12 +16,15 @@
 
 ## 지원 노선
 
-1~9호선, 경의중앙선, 공항철도, 경춘선, 수인분당선, 신분당선, 우이신설선, 서해선, 경강선, 신림선 (18개 노선, 557개 역)
+1~9호선, 경의중앙선, 공항철도, 경춘선, 수인분당선, 신분당선, 우이신설선, 서해선, 경강선, 신림선, GTX-A (19개 노선, 565개 역)
+
+- 1호선은 광명·서동탄 지선을, 6호선은 한 방향으로만 도는 응암순환 구간(역촌·불광·독바위·연신내·구산)을 포함합니다.
+- GTX-A는 운정중앙–서울역, 수서–동탄 두 구간이며 서울역과 수서 사이는 아직 이어지지 않아 다른 노선으로 안내합니다.
 
 다음은 빠져 있습니다.
 
-- GTX-A, 김포골드라인, 인천 1·2호선, 의정부경전철, 에버라인
-- 6호선 응암순환 구간 일부(역촌·독바위·구산 등), 1호선 광명·서동탄 지선, 경춘선 광운대 지선
+- 김포골드라인, 인천 1·2호선, 의정부경전철, 에버라인: 서울시 실시간 API가 열차 위치를 주지 않아 추적할 수 없습니다.
+- 경춘선 광운대 지선
 
 ## 실행 방법
 
@@ -45,7 +49,7 @@
 
 - **앱이 화면에 떠 있을 때만 실제 위치를 확인합니다.** 앱을 내려 두거나 화면이 꺼지면 예상 시각 기준의 알림만 울리고, 잠금 화면 표시도 예상 시각까지 남은 시간만 줄어듭니다. 내려 둔 상태에서 실제 위치를 반영하려면 푸시를 보내는 서버가 필요하며, 아직 없습니다.
 - **인증키는 암호화 없이 전송됩니다.** 서울시 실시간 지하철 서버가 HTTPS를 지원하지 않기 때문입니다. HTTP 예외는 그 서버(`swopenapi.seoul.go.kr`) 하나로 한정했습니다.
-- **도착 예상 시각은 어림값입니다.** 노선별 평균 역 간 소요 시간으로 계산합니다.
+- **도착 예상 시각은 어림값입니다.** 서울교통공사 운영 구간(1호선 서울역–청량리, 2·5·6호선 전 구간, 3호선 지축–오금, 4호선 불암산–남태령, 7호선 장암–온수, 8호선 암사역사공원–모란)은 역 사이 운행 시간 자료에 정차 시간 30초를 더해 계산하고, 나머지 구간은 노선별 평균값으로 계산합니다. 환승은 한 번에 7분으로 잡습니다.
 - **급행 정차역은 위키백과 기준입니다.** 타는 역이나 내릴 역에 서지 않는 급행은 목록에서 빼고, 열차에 따라 갈리는 역은 "정차 확인"으로 표시합니다. 운영사 시각표와 대조하지는 않았으니 급행을 탈 때는 안내 방송도 확인하세요.
 - **내리는 문 방향은 안내하지 않습니다.** 믿을 만한 공개 자료를 구하지 못했습니다.
 - 위치 정보는 기기 안에서 가까운 역을 찾는 데만 쓰고, 저장하거나 전송하지 않습니다.
@@ -63,12 +67,13 @@ Shared/             앱과 위젯 확장이 함께 쓰는 정의
 Config/             Info.plist, 원본 자료와 생성 스크립트
 ```
 
-`Station/Models`의 `LineCatalog.swift`, `StationCoordinates.swift`, `FastTransferData.swift`, `ExpressData.swift`는 스크립트가 만든 파일입니다. 직접 고치지 말고 원본을 고친 뒤 다시 만드세요.
+`Station/Models`의 `LineCatalog.swift`, `StationCoordinates.swift`, `FastTransferData.swift`, `ExpressData.swift`, `SegmentTimeData.swift`는 스크립트가 만든 파일입니다. 직접 고치지 말고 원본을 고친 뒤 다시 만드세요.
 
 ```bash
 python3 Config/gen_lines.py Config/lines.json Station/Models/LineCatalog.swift
 python3 Config/gen_fast_transfer.py Config/fast_transfer.json Station/Models/FastTransferData.swift
 python3 Config/gen_express.py Config/express.json Config/lines.json Station/Models/ExpressData.swift
+python3 Config/gen_segment_times.py Config/segment_times.json Config/lines.json Station/Models/SegmentTimeData.swift
 swift Config/gen_icon.swift Station/Assets.xcassets/AppIcon.appiconset
 ```
 
@@ -78,6 +83,7 @@ swift Config/gen_icon.swift Station/Assets.xcassets/AppIcon.appiconset
 
 - 열차 운행 정보: 서울특별시 공공데이터 ([서울 열린데이터광장](https://data.seoul.go.kr/)) 실시간 지하철 위치 정보
 - 빠른 환승 위치: 서울교통공사 「서울 도시철도 환승정보」 ([공공데이터포털](https://www.data.go.kr/data/15098252/fileData.do))
+- 역 사이 운행 시간: 서울교통공사 「역간거리 및 소요시간」 ([서울 열린데이터광장](https://data.seoul.go.kr/dataList/OA-12034/F/1/datasetView.do), 2024년 8월 기준)
 - 역 좌표: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL)
 - 역 목록과 급행 정차역: 한국어 위키백과의 각 노선 문서 (CC BY-SA)
 

@@ -17,6 +17,7 @@ struct TripView: View {
                     if tracker.phase == .arrived {
                         arrivedActions
                     } else {
+                        if canChooseRoute { routeChooser }
                         if tracker.legs.count > 1 { legChips }
                         RouteStrip(tracker: tracker)
                             .padding(.vertical, 14)
@@ -232,6 +233,51 @@ struct TripView: View {
     }
 
     /// 구간별 칩. 지금 가고 있는 구간만 진하게 보인다.
+    /// 첫 열차를 타기 전까지만 경로를 바꿀 수 있다.
+    private var canChooseRoute: Bool {
+        model.routeOptions.count > 1 && tracker.legIndex == 0 && !tracker.boarded
+    }
+
+    private var routeChooser: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                ForEach(model.routeOptions) { option in
+                    let selected = option.kind == model.routeKind
+                    Button {
+                        model.chooseRoute(option.kind)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(selected ? Color.accentColor : .secondary)
+                                Text(option.kind.title)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary)
+                            }
+                            Text("약 \(minutes(option.seconds))분 · \(option.transfers == 0 ? "환승 없음" : "환승 \(option.transfers)회")")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 14)
+                                .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 1.5)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(option.kind.title), 약 \(minutes(option.seconds))분, \(option.transfers == 0 ? "환승 없음" : "환승 \(option.transfers)회")")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            Text("열차를 기다리는 시간은 뺀 값입니다. 고른 기준은 다음 안내에도 적용됩니다.")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal)
+    }
+
     private var legChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
@@ -271,7 +317,7 @@ struct TripView: View {
         VStack(alignment: .leading, spacing: 10) {
             switch tracker.phase {
             case .choosing, .lost:
-                Text("\(tracker.leg.boardName)역으로 오는 \(line.name) \(line.label(increasing: tracker.leg.increasing)) 열차")
+                Text("\(tracker.leg.boardName)역으로 오는 \(line.name) \(line.label(increasing: tracker.leg.increasing, from: tracker.leg.board)) 열차")
                     .font(.subheadline.bold())
                     .padding(.horizontal, 4)
                 if tracker.candidates.isEmpty {
@@ -337,7 +383,7 @@ struct TripView: View {
 
     private func candidateRow(_ candidate: Candidate) -> some View {
         let line = tracker.leg.line, train = candidate.train
-        let wait = Double(candidate.stops) * line.secondsPerStop
+        let wait = line.seconds(from: train.stationIndex, to: tracker.leg.board, increasing: tracker.leg.increasing)
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -403,7 +449,7 @@ struct TripView: View {
                 .accessibilityLabel("지금 다시 확인")
             }
 
-            Text("도착 예상 시각은 노선별 평균 소요 시간으로 어림한 값입니다.")
+            Text("도착 예상 시각은 역 사이 평균 운행 시간으로 어림한 값입니다.")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
 

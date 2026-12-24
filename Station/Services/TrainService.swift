@@ -132,16 +132,20 @@ struct SeoulTrainService: TrainService {
 
         return rows.compactMap { row in
             // 지선 등 내장 역 목록에 없는 역의 열차는 건너뛴다.
-            guard let index = line.index(ofStationNamed: row.statnNm), let updn = Int(row.updnLine) else { return nil }
+            guard let updn = Int(row.updnLine) else { return nil }
+            let terminus = String((row.statnTnm ?? "").replacingOccurrences(of: "종착", with: "").prefix(20))
+            let located = line.oneWay
+                ? line.position(ofStationNamed: row.statnNm, terminus: terminus, outbound: updn == line.increasingCode)
+                : line.index(ofStationNamed: row.statnNm)
+            guard let index = located else { return nil }
             let status: Train.Status = switch row.trainSttus {
             case "1": .arrived
             case "2": .departed
             default: .approaching   // 0: 진입, 3: 전역 출발
             }
-            let terminus = String((row.statnTnm ?? "").replacingOccurrences(of: "종착", with: "").prefix(20))
             // 방향은 행선지가 현재 역의 어느 쪽인지로 정하고, 알 수 없을 때만 상·하행 코드를 쓴다.
-            var increasing = updn == line.increasingCode
-            if !line.isLoop, let t = line.index(ofStationNamed: terminus), t != index { increasing = t > index }
+            var increasing = line.oneWay || updn == line.increasingCode
+            if !line.isLoop, !line.oneWay, let t = line.index(ofStationNamed: terminus), t != index { increasing = t > index }
             return Train(
                 id: String(row.trainNo.prefix(12)),
                 stationIndex: index,
@@ -169,7 +173,7 @@ struct MockTrainService: TrainService {
         let clock = Date().timeIntervalSince1970 / secondsPerStop
         var result: [Train] = []
 
-        for increasing in [true, false] {
+        for increasing in line.oneWay ? [true] : [true, false] {
             for k in 0..<perDirection {
                 let progress = (clock + Double(k) * span / Double(perDirection)).truncatingRemainder(dividingBy: span)
                 var step = Int(progress)
@@ -182,9 +186,10 @@ struct MockTrainService: TrainService {
                     status = .departed
                 }
                 let index = increasing ? step % n : ((n - (line.isLoop ? 0 : 1) - step) % n + n) % n
-                let terminus = line.isLoop
+                var terminus = line.isLoop
                     ? line.label(increasing: increasing)
                     : line.stations[increasing ? n - 1 : 0]
+                if let turn = line.turnIndex, index <= turn { terminus = "\(line.stations[turn])순환" }
                 result.append(Train(
                     id: "\(line.name.prefix(1))\(increasing ? 0 : 5)\(String(format: "%02d", k + 1))",
                     stationIndex: index,
