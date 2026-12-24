@@ -1,0 +1,12 @@
+# macOS
+.DS_Store
+
+# Xcode
+xcuserdata/
+DerivedData/
+build/
+*.xcuserstate
+
+# 비밀 값은 저장소에 두지 않는다
+*.env
+Secrets.*

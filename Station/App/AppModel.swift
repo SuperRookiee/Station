@@ -1,0 +1,257 @@
+import SwiftUI
+import Observation
+
+@MainActor @Observable
+final class AppSettings {
+    private let defaults = UserDefaults.standard
+
+    /// 켜면 실제 API 대신 가짜 운행 데이터를 쓴다.
+    var demoMode: Bool { didSet { defaults.set(demoMode, forKey: "demoMode") } }
+    /// 인증키는 설정 파일이 아니라 키체인에 둔다.
+    var apiKey: String { didSet { Keychain.write(trimmedKey, account: "apiKey") } }
+    var stationAlerts: Bool { didSet { defaults.set(stationAlerts, forKey: "stationAlerts") } }
+    /// 하차·환승역 몇 정거장 전에 알릴지
+    var alightStopsBefore: Int { didSet { defaults.set(alightStopsBefore, forKey: "alightStopsBefore") } }
+
+    /// 안내 화면이 떠 있는 동안 화면이 꺼지지 않게 한다. (화면이 꺼지면 실제 위치 확인이 멈춘다)
+    var keepAwake: Bool { didSet { defaults.set(keepAwake, forKey: "keepAwake") } }
+
+    /// 안내 상황을 잠금 화면과 다이내믹 아일랜드에 띄운다.
+    var liveActivity: Bool { didSet { defaults.set(liveActivity, forKey: "liveActivity") } }
+
+    /// 하차·환승 알림을 소리 내어 읽는다. 무음 모드에서도 들린다.
+    var voiceGuide: Bool { didSet { defaults.set(voiceGuide, forKey: "voiceGuide") } }
+    /// 위치 권한이 있으면 앱을 열 때 가까운 역을 출발역으로 잡는다.
+    var autoDeparture: Bool { didSet { defaults.set(autoDeparture, forKey: "autoDeparture") } }
+
+    /// 화면 모드: "system"(기기 설정), "light", "dark"
+    var appearance: String { didSet { defaults.set(appearance, forKey: "appearance") } }
+
+    var colorScheme: ColorScheme? {
+        switch appearance {
+        case "light": .light
+        case "dark": .dark
+        default: nil
+        }
+    }
+
+    init() {
+        defaults.register(defaults: ["stationAlerts": true, "alightStopsBefore": 1, "keepAwake": true, "liveActivity": true, "autoDeparture": true])
+        voiceGuide = defaults.bool(forKey: "voiceGuide")
+        autoDeparture = defaults.bool(forKey: "autoDeparture")
+        liveActivity = defaults.bool(forKey: "liveActivity")
+        keepAwake = defaults.bool(forKey: "keepAwake")
+        appearance = defaults.string(forKey: "appearance") ?? "dark"   // 따로 고르지 않았다면 다크 모드
+        demoMode = defaults.bool(forKey: "demoMode")
+        // 예전 버전이 설정 파일에 평문으로 둔 키는 키체인으로 옮기고 지운다.
+        if let legacy = defaults.string(forKey: "apiKey") {
+            if Keychain.read("apiKey") == nil { Keychain.write(legacy.trimmingCharacters(in: .whitespacesAndNewlines), account: "apiKey") }
+            defaults.removeObject(forKey: "apiKey")
+        }
+        apiKey = Keychain.read("apiKey") ?? ""
+        stationAlerts = defaults.bool(forKey: "stationAlerts")
+        alightStopsBefore = min(max(defaults.integer(forKey: "alightStopsBefore"), 1), 3)
+    }
+
+    private var trimmedKey: String { apiKey.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var hasOwnKey: Bool { !trimmedKey.isEmpty }
+    /// 넣은 키에 영문·숫자가 아닌 글자가 섞여 있는지
+    var keyLooksWrong: Bool { hasOwnKey && !SeoulTrainService.isWellFormed(key: trimmedKey) }
+    /// 발급받은 키가 없으면 공개 샘플 키로 실시간 데이터를 받는다. (노선당 5대 제한)
+    var effectiveKey: String { hasOwnKey ? trimmedKey : SeoulTrainService.sampleKey }
+}
+
+/// 앱 안에서 그리는 알림 배너 한 장.
+struct InAppBanner: Identifiable, Equatable {
+    let id = UUID()
+    let title: String
+    let body: String
+}
+
+@MainActor @Observable
+final class AppModel {
+    let settings = AppSettings()
+    let notifier = Notifier()
+    private let liveActivity = LiveActivityController()
+    private let location = LocationService()
+    private let speaker = Speaker()
+    /// 출발역을 현재 위치로 잡았는지 (직접 고르면 거짓)
+    var departureIsAuto = false
+    private(set) var isLocating = false
+    private var lastAutoDetect: Date?
+    private(set) var commutes: [Commute] = []
+    private(set) var favorites: [String]
+    private(set) var recents: [String]
+    var departure: String? { didSet { UserDefaults.standard.set(departure, forKey: "departure") } }
+    var trip: TripTracker?
+    var alertMessage: String?
+    /// 지금 화면 위에 떠 있는 알림 배너
+    private(set) var banner: InAppBanner?
+    /// 사용자가 알림을 꺼 두어 하차 알림이 울리지 않는 상태
+    private(set) var notificationsDenied = false
+
+    init() {
+        let defaults = UserDefaults.standard
+        // 저장된 이름 가운데 지금 역 목록에 없는 것은 버린다.
+        let known = Set(StationDirectory.all.map(\.name))
+        favorites = (defaults.stringArray(forKey: "favoriteStations") ?? []).filter(known.contains)
+        recents = (defaults.stringArray(forKey: "recentStations") ?? []).filter(known.contains)
+        departure = defaults.string(forKey: "departure").flatMap { known.contains($0) ? $0 : nil }
+        liveActivity.endLeftovers()
+        if let data = defaults.data(forKey: "commutes"), let saved = try? JSONDecoder().decode([Commute].self, from: data) {
+            commutes = saved.filter { known.contains($0.from) && known.contains($0.to) }
+        }
+        notifier.onOpen = { [weak self] info in
+            guard let self, let raw = info["commute"], let kind = Commute.Kind(rawValue: raw) else { return }
+            // 이미 안내 중이면 건드리지 않는다.
+            if self.trip == nil { self.startCommute(kind) }
+        }
+        notifier.onForeground = { [weak self] title, body in self?.showBanner(title: title, body: body) }
+    }
+
+    private func showBanner(title: String, body: String) {
+        let new = InAppBanner(title: title, body: body)
+        banner = new
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            if banner?.id == new.id { banner = nil }
+        }
+    }
+
+    func dismissBanner() { banner = nil }
+
+    // MARK: - 출발역 자동 인식
+
+    /// 현재 위치에서 가장 가까운 역을 출발역으로 잡는다.
+    /// 사용자가 누른 경우에만 권한을 묻고 실패를 알린다. 자동으로 돌 때는 조용히 넘어간다.
+    func detectDeparture(userInitiated: Bool) async {
+        guard trip == nil, !isLocating else { return }
+        if !userInitiated {
+            guard settings.autoDeparture, location.isAuthorized else { return }
+            if let last = lastAutoDetect, Date().timeIntervalSince(last) < 120 { return }
+            lastAutoDetect = Date()
+        }
+        isLocating = true
+        defer { isLocating = false }
+        switch await location.nearestStation(prompt: userInitiated) {
+        case .success(let name):
+            if departure != name { departure = name }
+            departureIsAuto = true
+        case .failure(let failure):
+            if userInitiated { alertMessage = failure.message }
+        }
+    }
+
+    // MARK: - 출퇴근 경로
+
+    func commute(_ kind: Commute.Kind) -> Commute? { commutes.first { $0.kind == kind } }
+
+    func saveCommute(_ commute: Commute) {
+        commutes.removeAll { $0.kind == commute.kind }
+        commutes.append(commute)
+        commutesChanged(askPermission: commute.alarm)
+    }
+
+    func deleteCommute(_ kind: Commute.Kind) {
+        commutes.removeAll { $0.kind == kind }
+        commutesChanged(askPermission: false)
+    }
+
+    func startCommute(_ kind: Commute.Kind) {
+        guard let commute = commute(kind) else { return }
+        departure = commute.from
+        departureIsAuto = false
+        startTrip(to: commute.to)
+    }
+
+    private func commutesChanged(askPermission: Bool) {
+        UserDefaults.standard.set(try? JSONEncoder().encode(commutes), forKey: "commutes")
+        let current = commutes
+        Task {
+            if askPermission {
+                await notifier.requestAuthorization()
+                await refreshNotificationStatus()
+            }
+            await notifier.cancelAll(prefix: "commute-")
+            for commute in current where commute.alarm {
+                for weekday in commute.weekdays {
+                    notifier.scheduleWeekly(
+                        id: "commute-\(commute.id)-\(weekday)",
+                        title: "\(commute.kind.title) 시간입니다",
+                        body: "\(commute.from) → \(commute.to) · 눌러서 안내를 시작하세요.",
+                        weekday: weekday, hour: commute.hour, minute: commute.minute,
+                        info: ["commute": commute.id])
+                }
+            }
+        }
+    }
+
+    func refreshNotificationStatus() async {
+        notificationsDenied = await notifier.isDenied()
+    }
+
+    func removeRecent(_ station: String) {
+        recents.removeAll { $0 == station }
+        UserDefaults.standard.set(recents, forKey: "recentStations")
+    }
+
+    var service: TrainService {
+        settings.demoMode ? MockTrainService() : SeoulTrainService(key: settings.effectiveKey)
+    }
+
+    func isFavorite(_ station: String) -> Bool { favorites.contains(station) }
+
+    func toggleFavorite(_ station: String) {
+        if let i = favorites.firstIndex(of: station) { favorites.remove(at: i) } else { favorites.append(station) }
+        UserDefaults.standard.set(favorites, forKey: "favoriteStations")
+    }
+
+    func clearRecents() {
+        recents = []
+        UserDefaults.standard.set(recents, forKey: "recentStations")
+    }
+
+    /// 저장된 출발역에서 `destination`까지 경로를 찾아 안내를 시작한다.
+    func startTrip(to destination: String) {
+        guard let departure else {
+            alertMessage = "출발역을 먼저 정해 주세요."
+            return
+        }
+        guard let legs = RoutePlanner.plan(from: departure, to: destination) else {
+            alertMessage = departure == destination
+                ? "출발역과 도착역이 같습니다."
+                : "\(departure)에서 \(destination)까지 가는 경로를 찾지 못했습니다."
+            return
+        }
+        recents.removeAll { $0 == destination }
+        recents.insert(destination, at: 0)
+        recents = Array(recents.prefix(8))
+        UserDefaults.standard.set(recents, forKey: "recentStations")
+
+        trip?.stop()
+        liveActivity.end()
+        Task {
+            await notifier.requestAuthorization()
+            await refreshNotificationStatus()
+        }
+        let tracker = TripTracker(legs: legs, service: service, settings: settings, notifier: notifier)
+        trip = tracker
+        tracker.onUpdate = { [weak self, weak tracker] in
+            guard let self, let tracker, self.trip === tracker else { return }
+            self.liveActivity.sync(tracker, enabled: self.settings.liveActivity)
+        }
+        tracker.onImportant = { [weak self] text in
+            guard let self, self.settings.voiceGuide else { return }
+            self.speaker.speak(text)
+        }
+        tracker.start()
+    }
+
+    func endTrip() {
+        trip?.stop()
+        trip = nil
+        banner = nil
+        speaker.stop()
+        liveActivity.end()
+    }
+}

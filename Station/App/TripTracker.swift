@@ -1,0 +1,353 @@
+import Foundation
+import Observation
+
+/// 경로의 구간을 차례로 따라가며, 고른 열차의 위치로 진행 상황을 계산하고 알림을 보낸다.
+@MainActor @Observable
+final class TripTracker: Identifiable {
+    enum Phase: Equatable {
+        /// 탈 열차를 아직 고르지 않음
+        case choosing
+        /// 열차가 승차역까지 n정거장 남음
+        case waiting(Int)
+        /// 탑승 중, 현재 구간의 끝(환승역 또는 도착역)까지 n정거장 남음
+        case riding(Int)
+        case arrived
+        case lost
+    }
+
+    private static let fallbackID = "leg-end-fallback"
+
+    let legs: [Leg]
+    private(set) var legIndex = 0
+    private(set) var trainNo: String?
+    private(set) var train: Train?
+    private(set) var candidates: [Candidate] = []
+    private(set) var phase: Phase = .choosing
+    private(set) var boarded = false
+    private(set) var lastUpdated: Date?
+    private(set) var errorMessage: String?
+    private(set) var isRefreshing = false
+
+    @ObservationIgnored private let service: TrainService
+    @ObservationIgnored private let settings: AppSettings
+    @ObservationIgnored private let notifier: Notifier
+    @ObservationIgnored private var task: Task<Void, Never>?
+    /// 상태가 바뀔 수 있는 시점마다 불린다. 잠금 화면 현황을 맞추는 데 쓴다.
+    @ObservationIgnored var onUpdate: (() -> Void)?
+    /// 하차·환승처럼 놓치면 안 되는 알림의 문장. 음성 안내에 쓴다.
+    @ObservationIgnored var onImportant: ((String) -> Void)?
+    @ObservationIgnored private var missCount = 0
+    @ObservationIgnored private var lastAnnouncedStation: Int?
+    @ObservationIgnored private var soonSent = false
+    @ObservationIgnored private var endSent = false
+    /// 환승 뒤에는 가장 먼저 오는 열차를 자동으로 고른다.
+    @ObservationIgnored private var autoPick = false
+
+    init(legs: [Leg], service: TrainService, settings: AppSettings, notifier: Notifier) {
+        self.legs = legs
+        self.service = service
+        self.settings = settings
+        self.notifier = notifier
+    }
+
+    var leg: Leg { legs[legIndex] }
+    var isLastLeg: Bool { legIndex == legs.count - 1 }
+    var originName: String { legs[0].boardName }
+    var destName: String { legs[legs.count - 1].destName }
+    var isLive: Bool { service.isLive }
+
+    /// 지금 열차가 있는 역 이름. 열차를 고르기 전에는 승차역.
+    var currentStationName: String {
+        train.map { leg.line.stations[$0.stationIndex] } ?? leg.boardName
+    }
+
+    /// 현재 구간의 끝까지 남은 정거장 수
+    var stopsToLegEnd: Int {
+        if case .riding(let n) = phase { return n }
+        return phase == .arrived ? 0 : leg.stops
+    }
+
+    var stopsToFinal: Int {
+        phase == .arrived ? 0 : stopsToLegEnd + legs[(legIndex + 1)...].reduce(0) { $0 + $1.stops }
+    }
+
+    var secondsToLegEnd: TimeInterval {
+        var waitStops = 0
+        switch phase {
+        case .waiting(let n): waitStops = n
+        case .choosing: waitStops = candidates.first?.stops ?? 0
+        default: break
+        }
+        return Double(waitStops + stopsToLegEnd) * leg.line.secondsPerStop
+    }
+
+    var secondsToFinal: TimeInterval {
+        guard phase != .arrived else { return 0 }
+        let later = legs[(legIndex + 1)...]
+        return secondsToLegEnd
+            + later.reduce(0) { $0 + Double($1.stops) * $1.line.secondsPerStop }
+            + Double(later.count * RoutePlanner.transferSeconds)
+    }
+
+    /// 지금 구간에서 갈아타기 좋은 칸·문 ("3-2"). 마지막 구간이거나 자료가 없으면 nil.
+    var fastTransferDoor: String? {
+        isLastLeg ? nil : FastTransfer.door(from: leg, to: legs[legIndex + 1])
+    }
+
+    /// 전체 경로에서 지나온 비율 (0...1)
+    var progress: Double {
+        let total = legs.reduce(0) { $0 + $1.stops }
+        return total == 0 ? 1 : Double(total - stopsToFinal) / Double(total)
+    }
+
+    /// 고른 열차의 위치 정보가 서버에 들어온 지 얼마나 됐는지(초). 2분이 넘으면 화면에 알린다.
+    var dataAge: TimeInterval? {
+        guard isLive, let received = train?.receivedAt, let updated = lastUpdated else { return nil }
+        return max(0, updated.timeIntervalSince(received))
+    }
+
+    /// 수동 새로고침을 받아도 되는지. 하루 호출 한도를 아끼려고 직전 갱신 뒤 잠시 막는다.
+    var canRefreshManually: Bool {
+        guard phase != .arrived, !isRefreshing else { return false }
+        guard isLive, let lastUpdated else { return true }
+        return Date().timeIntervalSince(lastUpdated) >= 10
+    }
+
+    /// 화면의 노선 띠에 그릴 역들. 승차 전에는 열차가 오고 있는 구간을 앞에 덧붙인다.
+    var strip: [Int] {
+        let leg = leg
+        guard !boarded, let train,
+              let d = leg.line.distance(from: train.stationIndex, to: leg.board, increasing: leg.increasing),
+              d > 0, d <= 8 else { return leg.path }
+        return leg.line.path(from: train.stationIndex, to: leg.board, increasing: leg.increasing).dropLast() + leg.path
+    }
+
+    func start() {
+        task?.cancel()
+        task = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                await self.refresh()
+                if self.phase == .arrived { return }
+                // 실시간 API는 하루 호출 한도가 있고 30초보다 자주 불러도 값이 거의 바뀌지 않는다.
+                try? await Task.sleep(for: .seconds(self.service.isLive ? 30 : 3))
+            }
+        }
+    }
+
+    func stop() {
+        task?.cancel()
+        task = nil
+        notifier.cancel(id: Self.fallbackID)
+    }
+
+    func selectTrain(_ id: String) {
+        resetLegState()
+        trainNo = id
+        if let picked = candidates.first(where: { $0.id == id }) {
+            train = picked.train
+            phase = .waiting(picked.stops)
+        }
+        onUpdate?()
+        start()
+    }
+
+    /// 열차가 너무 붐빌 때 등, 다른 열차를 고르도록 선택을 푼다.
+    func clearTrain() {
+        resetLegState()
+        phase = .choosing
+        onUpdate?()
+        start()
+    }
+
+    private func resetLegState() {
+        trainNo = nil
+        train = nil
+        boarded = false
+        missCount = 0
+        lastAnnouncedStation = nil
+        soonSent = false
+        endSent = false
+        autoPick = false
+        notifier.cancel(id: Self.fallbackID)
+    }
+
+    func refresh() async {
+        let index = legIndex, leg = leg
+        isRefreshing = true
+        defer {
+            isRefreshing = false
+            onUpdate?()
+        }
+        do {
+            let trains = try await service.trains(on: leg.line)
+            guard !Task.isCancelled, index == legIndex else { return }
+            errorMessage = nil
+            lastUpdated = Date()
+            candidates = Self.candidates(in: trains, for: leg)
+            if trainNo == nil, autoPick, let first = candidates.first {
+                autoPick = false
+                trainNo = first.id
+            }
+            guard let trainNo else {
+                phase = .choosing
+                return
+            }
+            apply(trains.first { $0.id == trainNo })
+        } catch is CancellationError {
+        } catch {
+            if !Task.isCancelled { errorMessage = error.localizedDescription }
+        }
+    }
+
+    private static func candidates(in trains: [Train], for leg: Leg) -> [Candidate] {
+        trains.compactMap { train -> Candidate? in
+            guard train.increasing == leg.increasing,
+                  let d = leg.line.distance(from: train.stationIndex, to: leg.board, increasing: leg.increasing) else { return nil }
+            if leg.line.isLoop && d > leg.line.stations.count / 2 { return nil }
+            if d == 0 && train.status == .departed { return nil }   // 이미 승차역을 떠난 열차
+            if !leg.line.trainReaches(train, dest: leg.dest) { return nil }   // 다른 지선행이거나 중간 종착
+            return Candidate(train: train, stops: d)
+        }
+        .sorted { $0.stops < $1.stops }
+    }
+
+    private func apply(_ current: Train?) {
+        let leg = leg
+        guard let current else {
+            missCount += 1
+            if missCount >= 3 {
+                // 구간 끝 직전에 사라졌다면 종착 등으로 운행을 마친 것으로 본다.
+                if case .riding(let r) = phase, r <= 1 { legFinished() } else { phase = .lost }
+            }
+            return
+        }
+        missCount = 0
+        train = current
+
+        guard let position = leg.path.firstIndex(of: current.stationIndex) else {
+            if boarded {
+                legFinished()   // 내릴 역을 지나쳤다.
+            } else if let d = leg.line.distance(from: current.stationIndex, to: leg.board, increasing: leg.increasing),
+                      !leg.line.isLoop || d <= leg.line.stations.count / 2 {
+                phase = .waiting(d)
+            } else {
+                phase = .lost   // 승차역을 이미 지나간 열차
+            }
+            return
+        }
+
+        if position > 0 || current.status != .approaching { boarded = true }
+        guard boarded else {
+            phase = .waiting(0)
+            return
+        }
+
+        let remaining = leg.stops - position
+        phase = .riding(remaining)
+        announce(current, remaining: remaining)
+        if remaining == 0 && current.status != .approaching { legFinished() }
+    }
+
+    private var endTitle: String { isLastLeg ? "이번 역에서 내리세요" : "이번 역에서 환승하세요" }
+
+    private var endBody: String {
+        guard !isLastLeg else { return "\(leg.destName)역입니다." }
+        let next = legs[legIndex + 1]
+        return "\(leg.destName)역입니다. \(next.line.name) \(next.line.label(increasing: next.increasing)) 열차로 갈아타세요."
+    }
+
+    private func announce(_ current: Train, remaining: Int) {
+        let stationName = leg.line.stations[current.stationIndex]
+        let target = isLastLeg ? "\(leg.destName)역" : "환승역 \(leg.destName)"
+
+        if remaining == 0 {
+            if !endSent {
+                endSent = true
+                soonSent = true
+                notifier.cancel(id: Self.fallbackID)
+                notifier.send(title: endTitle, body: endBody)
+                onImportant?("\(endTitle). \(endBody)")
+            }
+            return
+        }
+
+        if !soonSent && remaining <= settings.alightStopsBefore {
+            soonSent = true
+            lastAnnouncedStation = current.stationIndex
+            notifier.cancel(id: Self.fallbackID)
+            let title = isLastLeg ? "곧 내리실 역입니다" : "곧 환승역입니다"
+            notifier.send(title: title, body: "\(target)까지 \(remaining)정거장 남았습니다. (현재 \(stationName))")
+            let hint = fastTransferDoor.map { " 빠른 환승은 \(FastTransfer.describe($0))입니다." } ?? ""
+            onImportant?("\(title). \(target)까지 \(remaining)정거장 남았습니다.\(hint)")
+        } else if settings.stationAlerts, current.status != .departed, lastAnnouncedStation != current.stationIndex {
+            lastAnnouncedStation = current.stationIndex
+            notifier.send(title: "이번 정거장: \(stationName)", body: "\(target)까지 \(remaining)정거장 남았습니다.")
+        }
+
+        // 앱이 백그라운드로 가면 폴링이 멈추므로, 예상 시각 기준 알림을 미리 걸어 두고 갱신할 때마다 다시 맞춘다.
+        if !soonSent {
+            notifier.send(id: Self.fallbackID,
+                          title: isLastLeg ? "곧 내리실 역입니다 (예상)" : "곧 환승역입니다 (예상)",
+                          body: "예상 시각 기준으로 \(target)에 가까워졌습니다. 앱을 열어 실제 위치를 확인하세요.",
+                          after: Double(remaining - settings.alightStopsBefore) * leg.line.secondsPerStop)
+        }
+    }
+
+    private func legFinished() {
+        notifier.cancel(id: Self.fallbackID)
+        if !endSent {
+            notifier.send(title: endTitle, body: endBody)
+            onImportant?("\(endTitle). \(endBody)")
+        }
+
+        if isLastLeg {
+            endSent = true
+            phase = .arrived
+            task?.cancel()
+            return
+        }
+
+        // 다음 구간으로 넘어가 갈아탈 열차를 찾는다.
+        legIndex += 1
+        resetLegState()
+        candidates = []
+        autoPick = true
+        phase = .choosing
+        start()
+    }
+}
+
+// MARK: - 화면과 잠금 화면에 함께 쓰는 문구
+
+extension TripTracker {
+    var headline: String {
+        switch phase {
+        case .choosing: "\(leg.boardName)역에서 탈 열차를 골라 주세요"
+        case .waiting(0): "열차가 들어오고 있어요"
+        case .waiting(let n): "열차가 \(n)정거장 전에 있어요"
+        case .riding(0): isLastLeg ? "이번 역에서 내리세요" : "이번 역에서 환승하세요"
+        case .riding: "이번 정거장은 \(currentStationName)"
+        case .arrived: "\(destName)역 도착"
+        case .lost: "열차를 찾을 수 없어요"
+        }
+    }
+
+    var subheadline: String {
+        switch phase {
+        case .arrived:
+            return "안내를 마쳤습니다. 좋은 하루 보내세요."
+        case .lost:
+            return "이미 지나갔거나 운행 정보가 끊겼습니다. 아래에서 다른 열차를 골라 주세요."
+        case .riding(0):
+            if !isLastLeg, legIndex + 1 < legs.count {
+                let next = legs[legIndex + 1]
+                return "\(next.line.name) \(next.line.label(increasing: next.increasing)) 열차로 갈아타세요."
+            }
+            return "\(destName)역입니다."
+        default:
+            let final = "\(destName)까지 \(stopsToFinal)정거장"
+            return isLastLeg ? final : "환승역 \(leg.destName)까지 \(stopsToLegEnd)정거장 · \(final)"
+        }
+    }
+}
