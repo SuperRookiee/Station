@@ -19,6 +19,7 @@ enum Express {
     }
 
     private struct Pattern {
+        let name: String
         let kind: String
         /// 항상 서는 역
         let stations: Set<String>
@@ -36,17 +37,11 @@ enum Express {
             var details: [String: ExpressData.Partial] = [:]
             for (station, value) in p.partialTrains { details[SubwayLine.normalize(station)] = value }
             map[p.line, default: []].append(Pattern(
-                kind: p.kind, stations: Set(p.stations.map(SubwayLine.normalize)), partial: Set(p.partial.map(SubwayLine.normalize)),
+                name: p.name, kind: p.kind, stations: Set(p.stations.map(SubwayLine.normalize)), partial: Set(p.partial.map(SubwayLine.normalize)),
                 ends: Set([p.stations.first, p.stations.last].compactMap { $0 }.map(SubwayLine.normalize)),
                 trains: p.trains, partialTrains: details))
         }
         return map
-    }()
-
-    private static let seoulCalendar: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Asia/Seoul") ?? .current
-        return calendar
     }()
 
     static func hasPatterns(line: String) -> Bool { byLine[line] != nil }
@@ -57,17 +52,11 @@ enum Express {
         byLine[line]?.contains { $0.trains.contains(number) } ?? false
     }
 
-    static func stop(of train: Train, on line: SubwayLine, at station: String, now: Date = Date()) -> Stop {
-        guard train.isExpress else { return .stops }
-        guard var patterns = byLine[line.name], !patterns.isEmpty else { return .unknown }
-        let name = SubwayLine.normalize(station)
-
-        // 시각표에 있는 번호면 그 계통의 정차역을 그대로 따른다.
-        if let own = patterns.first(where: { $0.trains.contains(train.id) }) {
-            if own.stations.contains(name) { return .stops }
-            guard own.partial.contains(name) else { return .passes }
-            return own.partialTrains[name].map { resolve(train.id, $0, now: now) } ?? .uncertain
-        }
+    /// 이 급행 열차가 속할 수 있는 계통. 시각표에 있는 번호면 그 계통 하나이고,
+    /// 번호를 모르면 종류(특급·급행)와 행선지로 좁힌 것들이다.
+    private static func patterns(for train: Train, on line: SubwayLine) -> (known: Bool, patterns: [Pattern]) {
+        guard var patterns = byLine[line.name], !patterns.isEmpty else { return (false, []) }
+        if let own = patterns.first(where: { $0.trains.contains(train.id) }) { return (true, [own]) }
 
         // 특급과 급행은 정차역이 다르다. 같은 종류의 패턴이 있으면 그것만 본다.
         let kind = train.isLimited ? "특급" : "급행"
@@ -80,6 +69,28 @@ enum Express {
         if !endsAtTerminus.isEmpty { patterns = endsAtTerminus }
         let toTerminus = patterns.filter { $0.stations.contains(terminus) || $0.partial.contains(terminus) }
         if !toTerminus.isEmpty { patterns = toTerminus }
+        return (false, patterns)
+    }
+
+    /// 급행 열차의 계통 이름. 하나로 정해지지 않으면 nil. 계통별 운행 시간을 고를 때 쓴다.
+    static func patternName(of train: Train, on line: SubwayLine) -> String? {
+        guard train.isExpress else { return nil }
+        let found = patterns(for: train, on: line).patterns
+        return found.count == 1 ? found[0].name : nil
+    }
+
+    static func stop(of train: Train, on line: SubwayLine, at station: String, now: Date = Date()) -> Stop {
+        guard train.isExpress else { return .stops }
+        let (known, patterns) = patterns(for: train, on: line)
+        guard let first = patterns.first else { return .unknown }
+        let name = SubwayLine.normalize(station)
+
+        // 시각표에 있는 번호면 그 계통의 정차역을 그대로 따른다.
+        if known {
+            if first.stations.contains(name) { return .stops }
+            guard first.partial.contains(name) else { return .passes }
+            return first.partialTrains[name].map { resolve(train.id, $0, now: now) } ?? .uncertain
+        }
 
         let always = patterns.filter { $0.stations.contains(name) }.count
         let sometimes = patterns.filter { $0.partial.contains(name) }.count
@@ -88,16 +99,21 @@ enum Express {
     }
 
     /// 일부 열차만 서는 역에 이 번호의 열차가 서는지.
-    /// 토·일요일은 휴일 시각표를 그대로 따른다. 월~금은 공휴일일 수 있으므로, 휴일 시각표와 어긋나는 번호는 확정하지 않는다.
+    /// 평일인지 휴일인지 아는 날은 그날의 시각표를 그대로 따른다.
+    /// 공휴일 목록이 없는 날의 월~금은 공휴일일 수 있으므로, 휴일 시각표와 어긋나는 번호는 확정하지 않는다.
     private static func resolve(_ number: String, _ partial: ExpressData.Partial, now: Date) -> Stop {
-        let weekday = seoulCalendar.component(.weekday, from: now)
-        if weekday == 1 || weekday == 7 {
+        switch Holidays.dayType(at: now) {
+        case .holiday:
             if partial.holidayStop.contains(number) { return .stops }
             return partial.holidayPass.contains(number) ? .passes : .uncertain
+        case .weekday:
+            if partial.weekdayStop.contains(number) { return .stops }
+            return partial.weekdayPass.contains(number) ? .passes : .uncertain
+        case .unknown:
+            if partial.weekdayStop.contains(number), !partial.holidayPass.contains(number) { return .stops }
+            if partial.weekdayPass.contains(number), !partial.holidayStop.contains(number) { return .passes }
+            return .uncertain
         }
-        if partial.weekdayStop.contains(number), !partial.holidayPass.contains(number) { return .stops }
-        if partial.weekdayPass.contains(number), !partial.holidayStop.contains(number) { return .passes }
-        return .uncertain
     }
 
     /// 타는 역과 내리는 역을 함께 본 결과. 둘 중 나쁜 쪽을 따른다.

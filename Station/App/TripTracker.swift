@@ -44,12 +44,61 @@ final class TripTracker: Identifiable {
     @ObservationIgnored private var autoPick = false
     /// 고른 열차가 보이는 동안 함께 보였던 열차 번호
     @ObservationIgnored private var knownTrainIDs: Set<String> = []
+    /// 탈 열차를 고르지 않았거나 열차를 놓친 채로 있기 시작한 때. 오래 그대로면 확인 간격을 늘린다.
+    @ObservationIgnored private var idleSince: Date?
+    /// 잇달아 실패한 횟수
+    @ObservationIgnored private var errorStreak = 0
+    /// 다시 불러도 소용없는 오류(호출 한도 초과, 잘못된 인증키)가 났는지
+    @ObservationIgnored private var blocked = false
 
     init(legs: [Leg], service: TrainService, settings: AppSettings, notifier: Notifier) {
         self.legs = legs
         self.service = service
         self.settings = settings
         self.notifier = notifier
+    }
+
+    // MARK: - 저장과 복원
+
+    /// 앱이 꺼졌다 켜져도 이어서 안내할 수 있게 저장해 두는 상태
+    struct Saved: Codable, Equatable {
+        var legIndex: Int
+        var trainNo: String?
+        var boarded: Bool
+        var soonSent: Bool
+        var endSent: Bool
+        var lastAnnouncedStation: Int?
+        /// 타기 전에는 열차가 승차역까지 남은 정거장, 탄 뒤에는 구간 끝까지 남은 정거장
+        var stops: Int?
+    }
+
+    var saved: Saved {
+        var stops: Int?
+        switch phase {
+        case .waiting(let n), .riding(let n): stops = n
+        default: stops = nil
+        }
+        return Saved(legIndex: legIndex, trainNo: trainNo, boarded: boarded, soonSent: soonSent, endSent: endSent,
+                     lastAnnouncedStation: lastAnnouncedStation, stops: stops)
+    }
+
+    /// 저장해 둔 상태로 되돌린다. `start()` 전에 부른다. 열차 위치는 다음 갱신에서 다시 맞춰진다.
+    func restore(_ saved: Saved) {
+        guard legs.indices.contains(saved.legIndex) else { return }
+        legIndex = saved.legIndex
+        trainNo = saved.trainNo
+        boarded = saved.trainNo != nil && saved.boarded
+        soonSent = saved.soonSent
+        endSent = saved.endSent
+        lastAnnouncedStation = saved.lastAnnouncedStation
+        if saved.trainNo == nil {
+            phase = .choosing
+            autoPick = saved.legIndex > 0   // 환승 뒤 열차를 기다리던 중이었다
+        } else if boarded {
+            phase = .riding(min(saved.stops ?? leg.stops, leg.stops))
+        } else {
+            phase = .waiting(saved.stops ?? 0)
+        }
     }
 
     var leg: Leg { legs[legIndex] }
@@ -80,12 +129,12 @@ final class TripTracker: Identifiable {
             return 0
         case .riding(let n):
             // 구간의 마지막 n칸
-            return line.seconds(along: Array(leg.path.suffix(n + 1)))
+            return line.seconds(along: Array(leg.path.suffix(n + 1)), by: train)
         default:
-            // 열차가 승차역까지 오는 시간 + 구간 전체
+            // 열차가 승차역까지 오는 시간 + 구간 전체. 탈 열차가 급행이면 급행 시각으로 잰다.
             let coming = phase == .choosing ? candidates.first?.train : train
-            let wait = coming.map { line.seconds(from: $0.stationIndex, to: leg.board, increasing: leg.increasing) } ?? 0
-            return wait + line.seconds(along: leg.path)
+            let wait = coming.map { line.seconds(from: $0.stationIndex, to: leg.board, increasing: leg.increasing, by: $0) } ?? 0
+            return wait + line.seconds(along: leg.path, by: coming)
         }
     }
 
@@ -136,15 +185,45 @@ final class TripTracker: Identifiable {
         return leg.line.path(from: train.stationIndex, to: leg.board, increasing: leg.increasing).dropLast() + leg.path
     }
 
+    /// 실시간 API를 다시 부르기까지 기다릴 시간(초).
+    /// 하루 호출 한도(키 하나에 1,000회)가 있고 30초보다 자주 불러도 값이 거의 바뀌지 않으므로 30초가 가장 짧다.
+    /// 열차가 아직 멀거나, 아무것도 고르지 않은 채 오래 켜 두었거나, 불러도 소용없을 때는 더 띄운다.
+    static func pollSeconds(phase: Phase, idle: TimeInterval, errors: Int, blocked: Bool, alightStopsBefore: Int) -> Double {
+        if blocked { return 300 }
+        if errors > 3 { return 60 }   // 터널에서 잠깐 끊긴 것일 수 있어 처음 몇 번은 바로 다시 해 본다.
+        switch phase {
+        case .choosing, .lost:
+            return idle < 10 * 60 ? 30 : idle < 30 * 60 ? 60 : 120
+        case .waiting(let stops):
+            return stops >= 6 ? 60 : 30
+        case .riding(let stops):
+            // 알림을 줄 역이 가까워지면 촘촘히 본다. 역 사이가 보통 1분 30초 이상이라 60초 간격으로도 역을 건너뛰지 않는다.
+            return stops > alightStopsBefore + 2 ? 60 : 30
+        case .arrived:
+            return 300
+        }
+    }
+
+    private var nextPollSeconds: Double {
+        Self.pollSeconds(phase: phase, idle: idleSince.map { Date().timeIntervalSince($0) } ?? 0, errors: errorStreak, blocked: blocked,
+                         alightStopsBefore: settings.alightStopsBefore)
+    }
+
+    /// 위치 확인을 (다시) 시작한다. 사용자가 열차를 고르거나 앱으로 돌아왔을 때도 불리므로, 오래 방치된 것으로 치던 시간을 지운다.
     func start() {
         task?.cancel()
+        idleSince = nil
         task = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
                 await self.refresh()
                 if self.phase == .arrived { return }
-                // 실시간 API는 하루 호출 한도가 있고 30초보다 자주 불러도 값이 거의 바뀌지 않는다.
-                try? await Task.sleep(for: .seconds(self.service.isLive ? 30 : 3))
+                if self.phase == .choosing || self.phase == .lost {
+                    if self.idleSince == nil { self.idleSince = Date() }
+                } else {
+                    self.idleSince = nil
+                }
+                try? await Task.sleep(for: .seconds(self.service.isLive ? self.nextPollSeconds : 3))
             }
         }
     }
@@ -198,6 +277,8 @@ final class TripTracker: Identifiable {
             let trains = try await service.trains(on: leg.line)
             guard !Task.isCancelled, index == legIndex else { return }
             errorMessage = nil
+            errorStreak = 0
+            blocked = false
             lastUpdated = Date()
             candidates = Self.candidates(in: trains, for: leg)
             // 환승 뒤 자동 선택은 내릴 역에 서는 것이 확실한 열차만 고른다.
@@ -217,7 +298,16 @@ final class TripTracker: Identifiable {
             }
         } catch is CancellationError {
         } catch {
-            if !Task.isCancelled { errorMessage = error.localizedDescription }
+            if !Task.isCancelled {
+                errorMessage = error.localizedDescription
+                errorStreak += 1
+                if case let failure as TrainServiceError = error {
+                    switch failure {
+                    case .quotaExceeded, .invalidKey: blocked = true
+                    default: blocked = false
+                    }
+                }
+            }
         }
     }
 
@@ -332,7 +422,8 @@ final class TripTracker: Identifiable {
                           title: isLastLeg ? "곧 내리실 역입니다 (예상)" : "곧 환승역입니다 (예상)",
                           body: "예상 시각 기준으로 \(target)에 가까워졌습니다. 앱을 열어 실제 위치를 확인하세요.",
                           // 지금 역에서 알림을 줄 역(내릴 역의 몇 정거장 전)까지 걸리는 시간
-                          after: leg.line.seconds(along: Array(leg.path.suffix(remaining + 1).dropLast(settings.alightStopsBefore))))
+                          after: leg.line.seconds(along: Array(leg.path.suffix(remaining + 1).dropLast(settings.alightStopsBefore)),
+                                                  by: current))
         }
     }
 

@@ -134,20 +134,28 @@ struct SubwayLine: Identifiable {
         return d >= 0 ? d : nil
     }
 
-    /// 이웃한 두 역 사이를 가는 데 걸리는 시간(초)
-    func seconds(between a: Int, and b: Int) -> Double {
+    /// 이웃한 두 역 사이를 가는 데 걸리는 시간(초).
+    /// `pattern`(급행 계통 이름)을 주면, 그 계통의 급행 시각 자료가 있는 구간은 그 값을 쓴다.
+    func seconds(between a: Int, and b: Int, pattern: String? = nil) -> Double {
         let low = min(a, b), high = max(a, b)
         // 순환선에서 끝 역과 첫 역은 이웃이다.
-        return segmentSeconds[isLoop && low == 0 && high == stations.count - 1 ? high : low]
+        let i = isLoop && low == 0 && high == stations.count - 1 ? high : low
+        if let pattern {
+            let from = stations[i], to = stations[(i + 1) % stations.count]
+            let express = SegmentTimeData.express["\(name)|\(pattern)|\(from)|\(to)"] ?? SegmentTimeData.express["\(name)|\(pattern)|\(to)|\(from)"]
+            if let express { return Double(express) }
+        }
+        return segmentSeconds[i]
     }
 
-    /// 역 위치를 차례로 지나는 데 걸리는 시간(초)
-    func seconds(along path: [Int]) -> Double {
-        zip(path, path.dropFirst()).reduce(0) { $0 + seconds(between: $1.0, and: $1.1) }
+    /// 역 위치를 차례로 지나는 데 걸리는 시간(초). 열차가 급행이면 그 급행 계통의 시각으로 잰다.
+    func seconds(along path: [Int], by train: Train? = nil) -> Double {
+        let pattern = train.flatMap { Express.patternName(of: $0, on: self) }
+        return zip(path, path.dropFirst()).reduce(0) { $0 + seconds(between: $1.0, and: $1.1, pattern: pattern) }
     }
 
-    func seconds(from a: Int, to b: Int, increasing: Bool) -> Double {
-        seconds(along: path(from: a, to: b, increasing: increasing))
+    func seconds(from a: Int, to b: Int, increasing: Bool, by train: Train? = nil) -> Double {
+        seconds(along: path(from: a, to: b, increasing: increasing), by: train)
     }
 
     func path(from a: Int, to b: Int, increasing: Bool) -> [Int] {

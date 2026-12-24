@@ -10,3 +10,6 @@ build/
 # 비밀 값은 저장소에 두지 않는다
 *.env
 Secrets.*
+
+# Python
+__pycache__/
