@@ -72,6 +72,27 @@ enum StationDirectory {
     }
 }
 
+/// 같은 출발·도착역에 대해 고를 수 있는 경로 하나.
+struct RouteOption: Identifiable {
+    enum Kind: String {
+        case fastest, fewestTransfers
+
+        var title: String {
+            switch self {
+            case .fastest: "가장 빠른 경로"
+            case .fewestTransfers: "환승 적은 경로"
+            }
+        }
+    }
+
+    let kind: Kind
+    let legs: [Leg]
+    /// 열차를 기다리는 시간을 뺀 예상 소요 시간(초)
+    let seconds: Double
+    var id: Kind { kind }
+    var transfers: Int { legs.count - 1 }
+}
+
 /// 역 이름 두 개로 환승을 포함한 최단 경로를 찾는다.
 enum RoutePlanner {
     /// 환승 한 번의 비용(초). 걷는 시간과 다음 열차를 기다리는 시간을 합친 어림값이다.
@@ -96,7 +117,39 @@ enum RoutePlanner {
         return map
     }()
 
-    static func plan(from: String, to: String) -> [Leg]? {
+    /// 환승 적은 경로가 가장 빠른 경로보다 이만큼(초) 넘게 느리면 선택지로 내놓지 않는다.
+    static let maxExtraSeconds = 20.0 * 60
+
+    /// 두 구간 사이를 갈아타는 데 드는 시간(초)
+    static func transferSeconds(from a: Leg, to b: Leg) -> Double {
+        Double(transferSeconds + a.line.extraTransferSeconds + b.line.extraTransferSeconds)
+    }
+
+    /// 경로 전체의 예상 소요 시간(초). 첫 열차를 기다리는 시간은 들어 있지 않다.
+    static func seconds(for legs: [Leg]) -> Double {
+        legs.reduce(0) { $0 + $1.line.seconds(along: $1.path) }
+            + zip(legs, legs.dropFirst()).reduce(0) { $0 + transferSeconds(from: $1.0, to: $1.1) }
+    }
+
+    /// 고를 수 있는 경로들. 맨 앞은 항상 가장 빠른 경로이고, 환승이 더 적으면서 많이 느리지 않은 경로가 있으면 뒤에 붙는다.
+    static func options(from: String, to: String) -> [RouteOption] {
+        guard let fast = plan(from: from, to: to) else { return [] }
+        let fastest = RouteOption(kind: .fastest, legs: fast, seconds: seconds(for: fast))
+        // 환승에 아주 큰 값을 매기면 환승 횟수가 가장 적은 경로 가운데 가장 빠른 것이 나온다.
+        guard fast.count > 1, let few = plan(from: from, to: to, transferPenalty: 1_000_000), few.count < fast.count else { return [fastest] }
+        let fewest = RouteOption(kind: .fewestTransfers, legs: few, seconds: seconds(for: few))
+        return fewest.seconds - fastest.seconds <= maxExtraSeconds ? [fastest, fewest] : [fastest]
+    }
+
+    /// 사용자가 기준을 고른 적이 없을 때 권하는 경로. 환승 한 번을 줄이는 데 3분 이하만 더 걸리면 환승 적은 쪽을 권한다.
+    static func suggestedKind(among options: [RouteOption]) -> RouteOption.Kind {
+        guard options.count > 1 else { return .fastest }
+        let extra = options[1].seconds - options[0].seconds
+        let saved = Double(options[0].transfers - options[1].transfers)
+        return extra <= saved * 180 ? .fewestTransfers : .fastest
+    }
+
+    static func plan(from: String, to: String, transferPenalty: Int = 0) -> [Leg]? {
         let lines = SubwayLine.all
         let fromKey = SubwayLine.transferKey(from), toKey = SubwayLine.transferKey(to)
         guard fromKey != toKey, let starts = nodesByKey[fromKey], let goals = nodesByKey[toKey] else { return nil }
@@ -122,13 +175,15 @@ enum RoutePlanner {
                     prev[next] = current
                 }
             }
-            for step in [1, -1] {
+            for step in line.oneWay ? [1] : [1, -1] {
                 var s = node.station + step
                 if line.isLoop { s = (s + n) % n }
-                if s >= 0 && s < n { relax(offsets[node.line] + s, Int(line.secondsPerStop)) }
+                if s >= 0 && s < n { relax(offsets[node.line] + s, Int(line.seconds(between: node.station, and: s))) }
             }
-            for other in nodesByKey[SubwayLine.transferKey(line.stations[node.station])] ?? [] where nodes[other].line != node.line {
-                relax(other, transferSeconds)
+            for other in nodesByKey[SubwayLine.transferKey(line.stations[node.station])] ?? []
+            // 한 방향 계통에서는 같은 역의 반대편(들어가는 쪽 ↔ 나오는 쪽)으로 갈아탈 수 있다.
+            where nodes[other].line != node.line || (line.oneWay && other != current) {
+                relax(other, transferPenalty + transferSeconds + line.extraTransferSeconds + lines[nodes[other].line].extraTransferSeconds)
             }
         }
 
@@ -148,7 +203,8 @@ enum RoutePlanner {
             legs.append(Leg(line: line, increasing: increasing, path: run.map(\.station)))
         }
         for node in sequence {
-            if let last = run.last, last.line != node.line { flush(); run = [] }
+            if let last = run.last,
+               last.line != node.line || (lines[node.line].oneWay && node.station != last.station + 1) { flush(); run = [] }
             run.append(node)
         }
         flush()

@@ -16,14 +16,28 @@ struct SubwayLine: Identifiable {
     let badge: String
     let stations: [String]
     let isLoop: Bool
+    /// 첫 역에서 끝 역 쪽으로만 달리는 계통. 6호선 응암순환처럼 한 방향으로만 도는 구간을 지나는 운행을
+    /// 한 줄로 편 것이라, 같은 역이 두 번(들어갈 때와 나올 때) 나올 수 있다.
+    let oneWay: Bool
+    /// 한 방향 계통에서 순환 구간으로 들어가기 직전 역의 위치 (응암). 여기까지는 "○○순환"행으로 달린다.
+    let turnIndex: Int?
     /// 인덱스가 증가하는 방향으로 달리는 열차의 API `updnLine` 값. 행선지로 방향을 알 수 없을 때만 쓴다.
     let increasingCode: Int
-    /// 정거장 사이 평균 소요 시간(초). 경로 선택과 도착 예상 시각에 쓰는 어림값이다.
+    /// 정거장 사이 평균 소요 시간(초). 구간별 자료가 없는 곳에 쓰는 어림값이다.
     let secondsPerStop: Double
+    /// i번째 역에서 다음 역까지 걸리는 시간(초). 순환선은 마지막 칸이 끝 역에서 첫 역까지다.
+    /// 자료가 있는 구간은 운행 시간에 정차 시간을 더한 값이고, 없는 구간은 `secondsPerStop`이다.
+    private let segmentSeconds: [Double]
+    /// 구간별 자료에 더하는 역 정차 시간(초). 자료에는 달리는 시간만 들어 있다.
+    static let dwellSeconds = 30.0
+    /// 이 노선으로 갈아타거나 이 노선에서 갈아탈 때 더 드는 시간(초). 승강장이 깊고 배차가 긴 노선에 둔다.
+    let extraTransferSeconds: Int
     private let indexByName: [String: Int]
+    private let positionsByName: [String: [Int]]
 
-    init(id: String, name: String, color: Color, hex: UInt32, badgeColor: Color, badge: String, isLoop: Bool, increasingCode: Int,
-         secondsPerStop: Double, stations: [String]) {
+    init(id: String, name: String, color: Color, hex: UInt32, badgeColor: Color, badge: String, isLoop: Bool, oneWay: Bool = false,
+         increasingCode: Int, secondsPerStop: Double, extraTransferSeconds: Int = 0, stations: [String]) {
+        self.extraTransferSeconds = extraTransferSeconds
         self.id = id
         self.name = name
         self.color = color
@@ -35,8 +49,23 @@ struct SubwayLine: Identifiable {
         self.secondsPerStop = secondsPerStop
         self.stations = stations
         var map: [String: Int] = [:]
-        for (i, s) in stations.enumerated() { map[Self.normalize(s)] = i }
+        var positions: [String: [Int]] = [:]
+        for (i, s) in stations.enumerated() {
+            map[Self.normalize(s)] = i
+            positions[Self.normalize(s), default: []].append(i)
+        }
         indexByName = map
+        positionsByName = positions
+        self.oneWay = oneWay
+        segmentSeconds = stations.indices.map { i in
+            let a = stations[i], b = stations[(i + 1) % stations.count]
+            let run = SegmentTimeData.seconds["\(name)|\(a)|\(b)"] ?? SegmentTimeData.seconds["\(name)|\(b)|\(a)"]
+            return run.map { Double($0) + Self.dwellSeconds } ?? secondsPerStop
+        }
+        // 두 번 나오는 역 바로 뒤에 한 번만 나오는 역이 오는 첫 자리가 순환 구간의 입구다.
+        turnIndex = oneWay ? stations.indices.dropLast().first { i in
+            positions[Self.normalize(stations[i])]?.count == 2 && positions[Self.normalize(stations[i + 1])]?.count == 1
+        } : nil
     }
 
     /// API와 내장 데이터의 역 이름 표기 차이
@@ -73,17 +102,52 @@ struct SubwayLine: Identifiable {
 
     func index(ofStationNamed name: String) -> Int? { indexByName[Self.normalize(name)] }
 
-    func label(increasing: Bool) -> String {
+    /// 그 이름의 역이 놓인 모든 위치. 한 방향 계통에서만 둘일 수 있다.
+    func positions(ofStationNamed name: String) -> [Int] { positionsByName[Self.normalize(name)] ?? [] }
+
+    /// 한 방향 계통에서 열차가 지금 어느 위치인지. 같은 역이 두 번 나오면 행선지가 더 가까운 쪽으로 본다.
+    /// 행선지로 가릴 수 없으면 상·하행 코드(`outbound`: 끝 역 쪽으로 가는 열차)를 따른다.
+    func position(ofStationNamed name: String, terminus: String, outbound: Bool) -> Int? {
+        let here = positions(ofStationNamed: name)
+        guard here.count > 1 else { return here.first }
+        let ends = positions(ofStationNamed: terminus)
+        let gaps = here.map { h in ends.filter { $0 >= h }.map { $0 - h }.min() }
+        if let a = gaps[0], let b = gaps[1], a != b { return a < b ? here[0] : here[1] }
+        if gaps[0] != nil, gaps[1] == nil { return here[0] }
+        if gaps[0] == nil, gaps[1] != nil { return here[1] }
+        return outbound ? here[1] : here[0]
+    }
+
+    /// `board`는 타는 역의 위치. 한 방향 계통은 어디서 타느냐에 따라 열차의 행선지 표기가 다르다.
+    func label(increasing: Bool, from board: Int? = nil) -> String {
         if isLoop { return increasing ? "내선순환" : "외선순환" }
+        if let turnIndex, let board, board <= turnIndex { return "\(stations[turnIndex])순환 방면" }
         return "\(stations[increasing ? stations.count - 1 : 0]) 방면"
     }
 
     /// `from`에서 `to`까지 해당 방향으로 몇 정거장인지. 그 방향으로 갈 수 없으면 nil.
     func distance(from a: Int, to b: Int, increasing: Bool) -> Int? {
         let n = stations.count
+        if oneWay && !increasing { return nil }
         if isLoop { return increasing ? (b - a + n) % n : (a - b + n) % n }
         let d = increasing ? b - a : a - b
         return d >= 0 ? d : nil
+    }
+
+    /// 이웃한 두 역 사이를 가는 데 걸리는 시간(초)
+    func seconds(between a: Int, and b: Int) -> Double {
+        let low = min(a, b), high = max(a, b)
+        // 순환선에서 끝 역과 첫 역은 이웃이다.
+        return segmentSeconds[isLoop && low == 0 && high == stations.count - 1 ? high : low]
+    }
+
+    /// 역 위치를 차례로 지나는 데 걸리는 시간(초)
+    func seconds(along path: [Int]) -> Double {
+        zip(path, path.dropFirst()).reduce(0) { $0 + seconds(between: $1.0, and: $1.1) }
+    }
+
+    func seconds(from a: Int, to b: Int, increasing: Bool) -> Double {
+        seconds(along: path(from: a, to: b, increasing: increasing))
     }
 
     func path(from a: Int, to b: Int, increasing: Bool) -> [Int] {
@@ -100,9 +164,15 @@ struct SubwayLine: Identifiable {
     /// 행선지를 어느 계통에서도 찾을 수 없으면 간다고 본다.
     func trainReaches(_ train: Train, dest: Int) -> Bool {
         if isLoop { return true }
+        if oneWay {
+            guard dest >= train.stationIndex else { return false }
+            guard let end = positions(ofStationNamed: train.terminus).first(where: { $0 >= train.stationIndex }) else { return true }
+            // "○○순환"행은 순환 구간을 돌고 번호를 바꿔 끝 역 쪽으로 다시 나간다.
+            return end >= dest || end == turnIndex
+        }
         let current = stations[train.stationIndex], destName = stations[dest]
         var terminusKnown = false
-        for route in SubwayLine.all where route.name == name && !route.isLoop {
+        for route in SubwayLine.all where route.name == name && !route.isLoop && !route.oneWay {
             guard let t = route.index(ofStationNamed: train.terminus) else { continue }
             terminusKnown = true
             if let c = route.index(ofStationNamed: current), let d = route.index(ofStationNamed: destName),
@@ -123,6 +193,8 @@ extension SubwayLine {
         var increasingCode = 1
         /// 정거장 사이 평균 소요 시간(분)
         var minutes = 2.0
+        /// 환승에 더 드는 시간(분)
+        var transferExtra = 0.0
     }
 
     private static let styles: [String: Style] = [
@@ -144,6 +216,7 @@ extension SubwayLine {
         "서해선": Style(color: 0x6FA516, badge: "서해", minutes: 3),
         "경강선": Style(color: 0x003DA5, badge: "경강", minutes: 5),
         "신림선": Style(color: 0x6789CA, badge: "신림"),
+        "GTX-A": Style(color: 0x9A6292, badge: "GTX-A", minutes: 5, transferExtra: 5),
     ]
 
     /// 내장된 모든 운행 계통. 역 목록은 `LineCatalog`(생성 파일)에 있다.
@@ -153,8 +226,9 @@ extension SubwayLine {
                           badgeColor: Color(red: Double((style.color >> 16) & 0xFF) / 255, green: Double((style.color >> 8) & 0xFF) / 255,
                                             blue: Double(style.color & 0xFF) / 255),
                           badge: style.badge,
-                          isLoop: route.isLoop, increasingCode: style.increasingCode,
-                          secondsPerStop: style.minutes * 60, stations: route.stations)
+                          isLoop: route.isLoop, oneWay: route.oneWay, increasingCode: style.increasingCode,
+                          secondsPerStop: style.minutes * 60, extraTransferSeconds: Int(style.transferExtra * 60),
+                          stations: route.stations)
     }
 }
 

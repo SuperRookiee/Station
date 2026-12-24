@@ -42,6 +42,8 @@ final class TripTracker: Identifiable {
     @ObservationIgnored private var endSent = false
     /// 환승 뒤에는 가장 먼저 오는 열차를 자동으로 고른다.
     @ObservationIgnored private var autoPick = false
+    /// 고른 열차가 보이는 동안 함께 보였던 열차 번호
+    @ObservationIgnored private var knownTrainIDs: Set<String> = []
 
     init(legs: [Leg], service: TrainService, settings: AppSettings, notifier: Notifier) {
         self.legs = legs
@@ -72,21 +74,27 @@ final class TripTracker: Identifiable {
     }
 
     var secondsToLegEnd: TimeInterval {
-        var waitStops = 0
+        let line = leg.line
         switch phase {
-        case .waiting(let n): waitStops = n
-        case .choosing: waitStops = candidates.first?.stops ?? 0
-        default: break
+        case .arrived:
+            return 0
+        case .riding(let n):
+            // 구간의 마지막 n칸
+            return line.seconds(along: Array(leg.path.suffix(n + 1)))
+        default:
+            // 열차가 승차역까지 오는 시간 + 구간 전체
+            let coming = phase == .choosing ? candidates.first?.train : train
+            let wait = coming.map { line.seconds(from: $0.stationIndex, to: leg.board, increasing: leg.increasing) } ?? 0
+            return wait + line.seconds(along: leg.path)
         }
-        return Double(waitStops + stopsToLegEnd) * leg.line.secondsPerStop
     }
 
     var secondsToFinal: TimeInterval {
         guard phase != .arrived else { return 0 }
         let later = legs[(legIndex + 1)...]
         return secondsToLegEnd
-            + later.reduce(0) { $0 + Double($1.stops) * $1.line.secondsPerStop }
-            + Double(later.count * RoutePlanner.transferSeconds)
+            + RoutePlanner.seconds(for: Array(later))
+            + (later.first.map { RoutePlanner.transferSeconds(from: leg, to: $0) } ?? 0)
     }
 
     /// 지금 구간에서 갈아타기 좋은 칸·문 ("3-2"). 마지막 구간이거나 자료가 없으면 nil.
@@ -175,6 +183,7 @@ final class TripTracker: Identifiable {
         soonSent = false
         endSent = false
         autoPick = false
+        knownTrainIDs = []
         notifier.cancel(id: Self.fallbackID)
     }
 
@@ -200,7 +209,12 @@ final class TripTracker: Identifiable {
                 phase = .choosing
                 return
             }
-            apply(trains.first { $0.id == trainNo })
+            if let current = trains.first(where: { $0.id == trainNo }) {
+                knownTrainIDs.formUnion(trains.map(\.id))
+                apply(current)
+            } else {
+                apply(successor(in: trains))
+            }
         } catch is CancellationError {
         } catch {
             if !Task.isCancelled { errorMessage = error.localizedDescription }
@@ -221,13 +235,31 @@ final class TripTracker: Identifiable {
         .sorted { $0.stops < $1.stops }
     }
 
+    /// 순환 구간 입구(6호선 응암)에서는 열차 번호가 바뀐다. 입구 근처에서 사라진 열차를 이어받은 열차를 찾는다.
+    /// 번호가 바뀐 열차는 이전에 본 적 없는 번호로, 순환 구간의 첫 두 역 안에 나타난다.
+    private func successor(in trains: [Train]) -> Train? {
+        guard awaitingRenumber, let turn = leg.line.turnIndex else { return nil }
+        let next = trains.filter { !knownTrainIDs.contains($0.id) && $0.stationIndex > turn && $0.stationIndex <= turn + 2 }
+            .min { $0.stationIndex < $1.stationIndex }
+        if let next { trainNo = next.id }
+        return next
+    }
+
+    private var awaitingRenumber: Bool {
+        guard let turn = leg.line.turnIndex, let last = train else { return false }
+        return (turn - 1...turn).contains(last.stationIndex) && leg.dest > turn
+    }
+
     private func apply(_ current: Train?) {
         let leg = leg
         guard let current else {
             missCount += 1
-            if missCount >= 3 {
-                // 구간 끝 직전에 사라졌다면 종착 등으로 운행을 마친 것으로 본다.
-                if case .riding(let r) = phase, r <= 1 { legFinished() } else { phase = .lost }
+            // 구간 끝 직전에 사라졌다면 종착 등으로 운행을 마친 것으로 본다.
+            if missCount >= 3, case .riding(let r) = phase, r <= 1 {
+                legFinished()
+            } else if missCount >= (awaitingRenumber ? 10 : 3) {
+                // 번호가 바뀌는 곳에서는 새 번호의 열차가 보일 때까지 더 기다린다.
+                phase = .lost
             }
             return
         }
@@ -263,7 +295,7 @@ final class TripTracker: Identifiable {
     private var endBody: String {
         guard !isLastLeg else { return "\(leg.destName)역입니다." }
         let next = legs[legIndex + 1]
-        return "\(leg.destName)역입니다. \(next.line.name) \(next.line.label(increasing: next.increasing)) 열차로 갈아타세요."
+        return "\(leg.destName)역입니다. \(next.line.name) \(next.line.label(increasing: next.increasing, from: next.board)) 열차로 갈아타세요."
     }
 
     private func announce(_ current: Train, remaining: Int) {
@@ -299,7 +331,8 @@ final class TripTracker: Identifiable {
             notifier.send(id: Self.fallbackID,
                           title: isLastLeg ? "곧 내리실 역입니다 (예상)" : "곧 환승역입니다 (예상)",
                           body: "예상 시각 기준으로 \(target)에 가까워졌습니다. 앱을 열어 실제 위치를 확인하세요.",
-                          after: Double(remaining - settings.alightStopsBefore) * leg.line.secondsPerStop)
+                          // 지금 역에서 알림을 줄 역(내릴 역의 몇 정거장 전)까지 걸리는 시간
+                          after: leg.line.seconds(along: Array(leg.path.suffix(remaining + 1).dropLast(settings.alightStopsBefore))))
         }
     }
 
@@ -351,7 +384,7 @@ extension TripTracker {
         case .riding(0):
             if !isLastLeg, legIndex + 1 < legs.count {
                 let next = legs[legIndex + 1]
-                return "\(next.line.name) \(next.line.label(increasing: next.increasing)) 열차로 갈아타세요."
+                return "\(next.line.name) \(next.line.label(increasing: next.increasing, from: next.board)) 열차로 갈아타세요."
             }
             return "\(destName)역입니다."
         default:
