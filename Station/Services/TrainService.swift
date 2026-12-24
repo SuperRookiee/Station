@@ -149,6 +149,7 @@ struct SeoulTrainService: TrainService {
                 increasing: increasing,
                 terminus: terminus,
                 isExpress: row.directAt == "1" || row.directAt == "7",
+                isLimited: row.directAt == "7",
                 isLast: row.lstcarAt == "1",
                 receivedAt: row.recptnDt.flatMap(Self.dateFormatter.date(from:)))
         }
@@ -190,7 +191,8 @@ struct MockTrainService: TrainService {
                     status: status,
                     increasing: increasing,
                     terminus: terminus,
-                    isExpress: false,
+                    // 급행 정차역 자료가 있는 노선에서는 셋 중 한 대를 급행으로 만들어, 걸러내는 동작을 볼 수 있게 한다.
+                    isExpress: k % 3 == 2 && Express.hasPatterns(line: line.name),
                     isLast: false,
                     receivedAt: Date()))
             }

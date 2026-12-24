@@ -304,8 +304,9 @@ struct TripView: View {
                             HStack(spacing: 6) {
                                 Text("\(train.terminus)행")
                                     .font(.callout.weight(.semibold))
-                                if train.isExpress { Tag(text: "급행", color: .red) }
+                                if train.isExpress { Tag(text: train.isLimited ? "특급" : "급행", color: .red) }
                                 if train.isLast { Tag(text: "막차", color: .purple) }
+                                if tracker.expressNeedsCheck { Tag(text: "정차 확인", color: .orange) }
                             }
                             Text("\(line.stations[train.stationIndex]) \(train.status.text) · 열차번호 \(train.id)")
                                 .font(.footnote)
@@ -342,12 +343,18 @@ struct TripView: View {
                 HStack(spacing: 6) {
                     Text(candidate.stops == 0 ? "곧 도착" : "\(candidate.stops)정거장 전")
                         .font(.headline)
-                    if train.isExpress { Tag(text: "급행", color: .red) }
+                    if train.isExpress { Tag(text: train.isLimited ? "특급" : "급행", color: .red) }
                     if train.isLast { Tag(text: "막차", color: .purple) }
+                    if !candidate.express.isReliable { Tag(text: "정차 확인", color: .orange) }
                 }
                 Text("\(train.terminus)행 · \(line.stations[train.stationIndex]) \(train.status.text)")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                if !candidate.express.isReliable {
+                    Text("\(tracker.leg.destName)역에 서는 급행인지 확인하고 타세요.")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
             }
             Spacer()
             if candidate.stops > 0 {
