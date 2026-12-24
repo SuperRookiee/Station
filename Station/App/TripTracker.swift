@@ -94,6 +94,12 @@ final class TripTracker: Identifiable {
         isLastLeg ? nil : FastTransfer.door(from: leg, to: legs[legIndex + 1])
     }
 
+    /// 고른 열차가 급행인데 내릴 역에 서는지 확신할 수 없는 경우
+    var expressNeedsCheck: Bool {
+        guard let train, train.isExpress else { return false }
+        return !Express.stop(of: train, for: leg).isReliable
+    }
+
     /// 전체 경로에서 지나온 비율 (0...1)
     var progress: Double {
         let total = legs.reduce(0) { $0 + $1.stops }
@@ -185,7 +191,8 @@ final class TripTracker: Identifiable {
             errorMessage = nil
             lastUpdated = Date()
             candidates = Self.candidates(in: trains, for: leg)
-            if trainNo == nil, autoPick, let first = candidates.first {
+            // 환승 뒤 자동 선택은 내릴 역에 서는 것이 확실한 열차만 고른다.
+            if trainNo == nil, autoPick, let first = candidates.first(where: { $0.express.isReliable }) {
                 autoPick = false
                 trainNo = first.id
             }
@@ -207,7 +214,9 @@ final class TripTracker: Identifiable {
             if leg.line.isLoop && d > leg.line.stations.count / 2 { return nil }
             if d == 0 && train.status == .departed { return nil }   // 이미 승차역을 떠난 열차
             if !leg.line.trainReaches(train, dest: leg.dest) { return nil }   // 다른 지선행이거나 중간 종착
-            return Candidate(train: train, stops: d)
+            let express = Express.stop(of: train, for: leg)
+            if express == .passes { return nil }   // 타는 역이나 내릴 역에 서지 않는 급행
+            return Candidate(train: train, stops: d, express: express)
         }
         .sorted { $0.stops < $1.stops }
     }

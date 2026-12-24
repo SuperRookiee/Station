@@ -46,7 +46,7 @@
 - **앱이 화면에 떠 있을 때만 실제 위치를 확인합니다.** 앱을 내려 두거나 화면이 꺼지면 예상 시각 기준의 알림만 울리고, 잠금 화면 표시도 예상 시각까지 남은 시간만 줄어듭니다. 내려 둔 상태에서 실제 위치를 반영하려면 푸시를 보내는 서버가 필요하며, 아직 없습니다.
 - **인증키는 암호화 없이 전송됩니다.** 서울시 실시간 지하철 서버가 HTTPS를 지원하지 않기 때문입니다. HTTP 예외는 그 서버(`swopenapi.seoul.go.kr`) 하나로 한정했습니다.
 - **도착 예상 시각은 어림값입니다.** 노선별 평균 역 간 소요 시간으로 계산합니다.
-- **급행 열차는 표시만 합니다.** 내릴 역에 서는지는 확인하지 않습니다.
+- **급행 정차역은 위키백과 기준입니다.** 타는 역이나 내릴 역에 서지 않는 급행은 목록에서 빼고, 열차에 따라 갈리는 역은 "정차 확인"으로 표시합니다. 운영사 시각표와 대조하지는 않았으니 급행을 탈 때는 안내 방송도 확인하세요.
 - **내리는 문 방향은 안내하지 않습니다.** 믿을 만한 공개 자료를 구하지 못했습니다.
 - 위치 정보는 기기 안에서 가까운 역을 찾는 데만 쓰고, 저장하거나 전송하지 않습니다.
 
@@ -63,11 +63,12 @@ Shared/             앱과 위젯 확장이 함께 쓰는 정의
 Config/             Info.plist, 원본 자료와 생성 스크립트
 ```
 
-`Station/Models`의 `LineCatalog.swift`, `StationCoordinates.swift`, `FastTransferData.swift`는 스크립트가 만든 파일입니다. 직접 고치지 말고 원본을 고친 뒤 다시 만드세요.
+`Station/Models`의 `LineCatalog.swift`, `StationCoordinates.swift`, `FastTransferData.swift`, `ExpressData.swift`는 스크립트가 만든 파일입니다. 직접 고치지 말고 원본을 고친 뒤 다시 만드세요.
 
 ```bash
 python3 Config/gen_lines.py Config/lines.json Station/Models/LineCatalog.swift
 python3 Config/gen_fast_transfer.py Config/fast_transfer.json Station/Models/FastTransferData.swift
+python3 Config/gen_express.py Config/express.json Config/lines.json Station/Models/ExpressData.swift
 swift Config/gen_icon.swift Station/Assets.xcassets/AppIcon.appiconset
 ```
 
@@ -78,6 +79,6 @@ swift Config/gen_icon.swift Station/Assets.xcassets/AppIcon.appiconset
 - 열차 운행 정보: 서울특별시 공공데이터 ([서울 열린데이터광장](https://data.seoul.go.kr/)) 실시간 지하철 위치 정보
 - 빠른 환승 위치: 서울교통공사 「서울 도시철도 환승정보」 ([공공데이터포털](https://www.data.go.kr/data/15098252/fileData.do))
 - 역 좌표: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL)
-- 역 목록: 한국어 위키백과의 각 노선 문서
+- 역 목록과 급행 정차역: 한국어 위키백과의 각 노선 문서 (CC BY-SA)
 
 운행 정보는 실제 운행과 차이가 날 수 있습니다.

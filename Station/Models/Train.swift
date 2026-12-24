@@ -20,6 +20,8 @@ struct Train: Identifiable, Hashable {
     let increasing: Bool
     let terminus: String
     let isExpress: Bool
+    /// 급행 가운데 특급인지 (정차역이 더 적다)
+    var isLimited = false
     let isLast: Bool
     let receivedAt: Date?
 }
@@ -28,5 +30,7 @@ struct Train: Identifiable, Hashable {
 struct Candidate: Identifiable {
     let train: Train
     let stops: Int
+    /// 급행이 타는 역·내리는 역에 서는지. 일반 열차는 항상 `.stops`
+    var express: Express.Stop = .stops
     var id: String { train.id }
 }
