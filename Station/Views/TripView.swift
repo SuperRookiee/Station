@@ -383,7 +383,7 @@ struct TripView: View {
 
     private func candidateRow(_ candidate: Candidate) -> some View {
         let line = tracker.leg.line, train = candidate.train
-        let wait = line.seconds(from: train.stationIndex, to: tracker.leg.board, increasing: tracker.leg.increasing)
+        let wait = line.seconds(from: train.stationIndex, to: tracker.leg.board, increasing: tracker.leg.increasing, by: train)
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {

@@ -1,7 +1,7 @@
 {
  "source": "서울교통공사 「역간거리 및 소요시간」 (서울 열린데이터광장 OA-12034, 파일 '서울교통공사 역간거리 및 소요시간_240810.csv', 이용허락범위 제한 없음)",
  "url": "https://data.seoul.go.kr/dataList/OA-12034/F/1/datasetView.do",
- "note": "seconds는 앞 역에서 다음 역까지의 운행 시간이며 정차 시간은 들어 있지 않다. 서울교통공사 운영 구간(1~8호선의 일부)만 있다.",
+ "note": "seconds는 앞 역에서 다음 역까지의 운행 시간이며 정차 시간은 들어 있지 않다. src가 없는 구간은 서울교통공사 자료, src가 korail인 구간과 expressSegments는 코레일 시각표에서 계산한 값이다(Config/gen_segment_times_korail.py).",
  "segments": [
   {
    "line": "1호선",
@@ -1899,6 +1899,5189 @@
    "to": "모란",
    "seconds": 90,
    "km": 1.0
+  },
+  {
+   "line": "1호선",
+   "from": "두정",
+   "to": "천안",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "직산",
+   "to": "두정",
+   "seconds": 270,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "성환",
+   "to": "직산",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "평택",
+   "to": "성환",
+   "seconds": 390,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "평택지제",
+   "to": "평택",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "서정리",
+   "to": "평택지제",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "송탄",
+   "to": "서정리",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "진위",
+   "to": "송탄",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "오산",
+   "to": "진위",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "오산대",
+   "to": "오산",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "세마",
+   "to": "오산대",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "병점",
+   "to": "세마",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "세류",
+   "to": "병점",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "수원",
+   "to": "세류",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "화서",
+   "to": "수원",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "성균관대",
+   "to": "화서",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "의왕",
+   "to": "성균관대",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "당정",
+   "to": "의왕",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "군포",
+   "to": "당정",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "금정",
+   "to": "군포",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "명학",
+   "to": "금정",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "안양",
+   "to": "명학",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "관악",
+   "to": "안양",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "석수",
+   "to": "관악",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "금천구청",
+   "to": "석수",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "독산",
+   "to": "금천구청",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "가산디지털단지",
+   "to": "독산",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "구로",
+   "to": "가산디지털단지",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "신도림",
+   "to": "구로",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "영등포",
+   "to": "신도림",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "신길",
+   "to": "영등포",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "대방",
+   "to": "신길",
+   "seconds": 60,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "노량진",
+   "to": "대방",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "용산",
+   "to": "노량진",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "남영",
+   "to": "용산",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "서울역",
+   "to": "남영",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "온양온천",
+   "to": "신창",
+   "seconds": 270,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "배방",
+   "to": "온양온천",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "탕정",
+   "to": "배방",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "아산",
+   "to": "탕정",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "쌍용",
+   "to": "아산",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "봉명",
+   "to": "쌍용",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "천안",
+   "to": "봉명",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "회기",
+   "to": "청량리",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "외대앞",
+   "to": "회기",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "신이문",
+   "to": "외대앞",
+   "seconds": 60,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "석계",
+   "to": "신이문",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "광운대",
+   "to": "석계",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "병점",
+   "to": "서동탄",
+   "seconds": 330,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "의정부",
+   "to": "회룡",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "회룡",
+   "to": "망월사",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "망월사",
+   "to": "도봉산",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "도봉산",
+   "to": "도봉",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "도봉",
+   "to": "방학",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "방학",
+   "to": "창동",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "창동",
+   "to": "녹천",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "녹천",
+   "to": "월계",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "월계",
+   "to": "광운대",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "가능",
+   "to": "의정부",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "녹양",
+   "to": "가능",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "양주",
+   "to": "녹양",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "덕계",
+   "to": "양주",
+   "seconds": 270,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "덕정",
+   "to": "덕계",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "지행",
+   "to": "덕정",
+   "seconds": 270,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "동두천중앙",
+   "to": "지행",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "보산",
+   "to": "동두천중앙",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "동두천",
+   "to": "보산",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "소요산",
+   "to": "동두천",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "청산",
+   "to": "소요산",
+   "seconds": 315,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "전곡",
+   "to": "청산",
+   "seconds": 225,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "연천",
+   "to": "전곡",
+   "seconds": 450,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "부개",
+   "to": "부평",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "송내",
+   "to": "부개",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "중동",
+   "to": "송내",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "부천",
+   "to": "중동",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "소사",
+   "to": "부천",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "역곡",
+   "to": "소사",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "온수",
+   "to": "역곡",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "오류동",
+   "to": "온수",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "개봉",
+   "to": "오류동",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "구일",
+   "to": "개봉",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "구로",
+   "to": "구일",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "동인천",
+   "to": "인천",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "도원",
+   "to": "동인천",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "제물포",
+   "to": "도원",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "도화",
+   "to": "제물포",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "주안",
+   "to": "도화",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "간석",
+   "to": "주안",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "동암",
+   "to": "간석",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "백운",
+   "to": "동암",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "부평",
+   "to": "백운",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "from": "금천구청",
+   "to": "광명",
+   "seconds": 300,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "금곡",
+   "to": "평내호평",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "사릉",
+   "to": "금곡",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "퇴계원",
+   "to": "사릉",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "별내",
+   "to": "퇴계원",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "갈매",
+   "to": "별내",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "신내",
+   "to": "갈매",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "망우",
+   "to": "신내",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "상봉",
+   "to": "망우",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "남춘천",
+   "to": "춘천",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "김유정",
+   "to": "남춘천",
+   "seconds": 300,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "강촌",
+   "to": "김유정",
+   "seconds": 330,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "백양리",
+   "to": "강촌",
+   "seconds": 270,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "굴봉산",
+   "to": "백양리",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "가평",
+   "to": "굴봉산",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "상천",
+   "to": "가평",
+   "seconds": 330,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "청평",
+   "to": "상천",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "대성리",
+   "to": "청평",
+   "seconds": 360,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "마석",
+   "to": "대성리",
+   "seconds": 330,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "천마산",
+   "to": "마석",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "평내호평",
+   "to": "천마산",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "중랑",
+   "to": "상봉",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "회기",
+   "to": "중랑",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "from": "청량리",
+   "to": "회기",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "왕십리",
+   "to": "청량리",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "응봉",
+   "to": "왕십리",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "옥수",
+   "to": "응봉",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "한남",
+   "to": "옥수",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "서빙고",
+   "to": "한남",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "이촌",
+   "to": "서빙고",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "용산",
+   "to": "이촌",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "효창공원앞",
+   "to": "용산",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "공덕",
+   "to": "효창공원앞",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "서강대",
+   "to": "공덕",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "홍대입구",
+   "to": "서강대",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "가좌",
+   "to": "홍대입구",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "디지털미디어시티",
+   "to": "가좌",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "수색",
+   "to": "디지털미디어시티",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "한국항공대",
+   "to": "수색",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "강매",
+   "to": "한국항공대",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "행신",
+   "to": "강매",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "능곡",
+   "to": "행신",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "대곡",
+   "to": "능곡",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "곡산",
+   "to": "대곡",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "백마",
+   "to": "곡산",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "풍산",
+   "to": "백마",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "일산",
+   "to": "풍산",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "탄현",
+   "to": "일산",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "야당",
+   "to": "탄현",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "운정",
+   "to": "야당",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "금릉",
+   "to": "운정",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "금촌",
+   "to": "금릉",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "월롱",
+   "to": "금촌",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "파주",
+   "to": "월롱",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "문산",
+   "to": "파주",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "양정",
+   "to": "덕소",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "도농",
+   "to": "양정",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "구리",
+   "to": "도농",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "양원",
+   "to": "구리",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "망우",
+   "to": "양원",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "상봉",
+   "to": "망우",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "중랑",
+   "to": "상봉",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "회기",
+   "to": "중랑",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "청량리",
+   "to": "회기",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "원덕",
+   "to": "용문",
+   "seconds": 270,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "양평(경의중앙)",
+   "to": "원덕",
+   "seconds": 330,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "오빈",
+   "to": "양평(경의중앙)",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "아신",
+   "to": "오빈",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "국수",
+   "to": "아신",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "신원",
+   "to": "국수",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "양수",
+   "to": "신원",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "운길산",
+   "to": "양수",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "팔당",
+   "to": "운길산",
+   "seconds": 300,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "도심",
+   "to": "팔당",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "덕소",
+   "to": "도심",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "용문",
+   "to": "지평",
+   "seconds": 270,
+   "src": "korail"
+  },
+  {
+   "line": "서해선",
+   "from": "시우",
+   "to": "원시",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "서해선",
+   "from": "초지",
+   "to": "시우",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "서해선",
+   "from": "선부",
+   "to": "초지",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "서해선",
+   "from": "달미",
+   "to": "선부",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "서해선",
+   "from": "시흥능곡",
+   "to": "달미",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "서해선",
+   "from": "시흥시청",
+   "to": "시흥능곡",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "서해선",
+   "from": "신현",
+   "to": "시흥시청",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "서해선",
+   "from": "신천",
+   "to": "신현",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "서해선",
+   "from": "시흥대야",
+   "to": "신천",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "서해선",
+   "from": "소새울",
+   "to": "시흥대야",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "서해선",
+   "from": "소사",
+   "to": "소새울",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "서해선",
+   "from": "부천종합운동장",
+   "to": "소사",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "서해선",
+   "from": "원종",
+   "to": "부천종합운동장",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "서해선",
+   "from": "김포공항",
+   "to": "원종",
+   "seconds": 270,
+   "src": "korail"
+  },
+  {
+   "line": "서해선",
+   "from": "능곡",
+   "to": "김포공항",
+   "seconds": 390,
+   "src": "korail"
+  },
+  {
+   "line": "서해선",
+   "from": "대곡",
+   "to": "능곡",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "서해선",
+   "from": "곡산",
+   "to": "대곡",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "서해선",
+   "from": "백마",
+   "to": "곡산",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "서해선",
+   "from": "풍산",
+   "to": "백마",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "서해선",
+   "from": "일산",
+   "to": "풍산",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "가좌",
+   "to": "신촌(경의중앙)",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "from": "신촌(경의중앙)",
+   "to": "서울역",
+   "seconds": 330,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "오리",
+   "to": "죽전",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "미금",
+   "to": "오리",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "정자",
+   "to": "미금",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "수내",
+   "to": "정자",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "서현",
+   "to": "수내",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "이매",
+   "to": "서현",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "야탑",
+   "to": "이매",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "모란",
+   "to": "야탑",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "태평",
+   "to": "모란",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "가천대",
+   "to": "태평",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "복정",
+   "to": "가천대",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "수서",
+   "to": "복정",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "대모산입구",
+   "to": "수서",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "개포동",
+   "to": "대모산입구",
+   "seconds": 60,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "구룡",
+   "to": "개포동",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "도곡",
+   "to": "구룡",
+   "seconds": 60,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "한티",
+   "to": "도곡",
+   "seconds": 60,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "선릉",
+   "to": "한티",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "선정릉",
+   "to": "선릉",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "강남구청",
+   "to": "선정릉",
+   "seconds": 60,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "압구정로데오",
+   "to": "강남구청",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "서울숲",
+   "to": "압구정로데오",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "왕십리",
+   "to": "서울숲",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "수원",
+   "to": "고색",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "매교",
+   "to": "수원",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "수원시청",
+   "to": "매교",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "매탄권선",
+   "to": "수원시청",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "망포",
+   "to": "매탄권선",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "영통",
+   "to": "망포",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "청명",
+   "to": "영통",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "상갈",
+   "to": "청명",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "기흥",
+   "to": "상갈",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "신갈",
+   "to": "기흥",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "구성",
+   "to": "신갈",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "보정",
+   "to": "구성",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "죽전",
+   "to": "보정",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "정왕",
+   "to": "오이도",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "신길온천",
+   "to": "정왕",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "안산",
+   "to": "신길온천",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "초지",
+   "to": "안산",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "고잔",
+   "to": "초지",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "중앙",
+   "to": "고잔",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "한대앞",
+   "to": "중앙",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "사리",
+   "to": "한대앞",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "야목",
+   "to": "사리",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "어천",
+   "to": "야목",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "오목천",
+   "to": "어천",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "고색",
+   "to": "오목천",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "신포",
+   "to": "인천",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "숭의",
+   "to": "신포",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "인하대",
+   "to": "숭의",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "송도",
+   "to": "인하대",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "연수",
+   "to": "송도",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "원인재",
+   "to": "연수",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "남동인더스파크",
+   "to": "원인재",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "호구포",
+   "to": "남동인더스파크",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "인천논현",
+   "to": "호구포",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "소래포구",
+   "to": "인천논현",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "월곶",
+   "to": "소래포구",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "달월",
+   "to": "월곶",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "오이도",
+   "to": "달월",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "from": "청량리",
+   "to": "왕십리",
+   "seconds": 300,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "별내별가람",
+   "to": "불암산",
+   "seconds": 300,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "오남",
+   "to": "별내별가람",
+   "seconds": 390,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "진접",
+   "to": "오남",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "금정",
+   "to": "산본",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "범계",
+   "to": "금정",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "평촌",
+   "to": "범계",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "인덕원",
+   "to": "평촌",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "정부과천청사",
+   "to": "인덕원",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "과천",
+   "to": "정부과천청사",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "대공원",
+   "to": "과천",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "경마공원",
+   "to": "대공원",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "선바위",
+   "to": "경마공원",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "남태령",
+   "to": "선바위",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "초지",
+   "to": "안산",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "고잔",
+   "to": "초지",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "중앙",
+   "to": "고잔",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "한대앞",
+   "to": "중앙",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "상록수",
+   "to": "한대앞",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "반월",
+   "to": "상록수",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "대야미",
+   "to": "반월",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "수리산",
+   "to": "대야미",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "산본",
+   "to": "수리산",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "정왕",
+   "to": "오이도",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "신길온천",
+   "to": "정왕",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "from": "안산",
+   "to": "신길온천",
+   "seconds": 150,
+   "src": "korail"
   }
- ]
+ ],
+ "expressSegments": [
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "온양온천",
+   "to": "신창",
+   "seconds": 270,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "배방",
+   "to": "온양온천",
+   "seconds": 270,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "탕정",
+   "to": "배방",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "아산",
+   "to": "탕정",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "쌍용",
+   "to": "아산",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "봉명",
+   "to": "쌍용",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "천안",
+   "to": "봉명",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "두정",
+   "to": "천안",
+   "seconds": 270,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "직산",
+   "to": "두정",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "성환",
+   "to": "직산",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "평택",
+   "to": "성환",
+   "seconds": 420,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "평택지제",
+   "to": "평택",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "서정리",
+   "to": "평택지제",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "송탄",
+   "to": "서정리",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "진위",
+   "to": "송탄",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "오산",
+   "to": "진위",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "오산대",
+   "to": "오산",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "세마",
+   "to": "오산대",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "병점",
+   "to": "세마",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "세류",
+   "to": "병점",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "수원",
+   "to": "세류",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "화서",
+   "to": "수원",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "성균관대",
+   "to": "화서",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "의왕",
+   "to": "성균관대",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "당정",
+   "to": "의왕",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "군포",
+   "to": "당정",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "금정",
+   "to": "군포",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "명학",
+   "to": "금정",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "안양",
+   "to": "명학",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "관악",
+   "to": "안양",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "석수",
+   "to": "관악",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "금천구청",
+   "to": "석수",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "독산",
+   "to": "금천구청",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "가산디지털단지",
+   "to": "독산",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "구로",
+   "to": "가산디지털단지",
+   "seconds": 270,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "신도림",
+   "to": "구로",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "영등포",
+   "to": "신도림",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "신길",
+   "to": "영등포",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "대방",
+   "to": "신길",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "노량진",
+   "to": "대방",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "용산",
+   "to": "노량진",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "남영",
+   "to": "용산",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "서울역",
+   "to": "남영",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "시청",
+   "to": "서울역",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "종각",
+   "to": "시청",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "종로3가",
+   "to": "종각",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "종로5가",
+   "to": "종로3가",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "동대문",
+   "to": "종로5가",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "동묘앞",
+   "to": "동대문",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "신설동",
+   "to": "동묘앞",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "제기동",
+   "to": "신설동",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 급행",
+   "from": "청량리",
+   "to": "제기동",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "동인천",
+   "to": "인천",
+   "seconds": 225,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "도원",
+   "to": "동인천",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "제물포",
+   "to": "도원",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "도화",
+   "to": "제물포",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "주안",
+   "to": "도화",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "간석",
+   "to": "주안",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "동암",
+   "to": "간석",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "백운",
+   "to": "동암",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "부평",
+   "to": "백운",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "부개",
+   "to": "부평",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "송내",
+   "to": "부개",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "중동",
+   "to": "송내",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "부천",
+   "to": "중동",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "소사",
+   "to": "부천",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "역곡",
+   "to": "소사",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "온수",
+   "to": "역곡",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "오류동",
+   "to": "온수",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "개봉",
+   "to": "오류동",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "구일",
+   "to": "개봉",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "구로",
+   "to": "구일",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "신도림",
+   "to": "구로",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "영등포",
+   "to": "신도림",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "신길",
+   "to": "영등포",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "대방",
+   "to": "신길",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "노량진",
+   "to": "대방",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "용산",
+   "to": "노량진",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "남영",
+   "to": "용산",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "서울역",
+   "to": "남영",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "시청",
+   "to": "서울역",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "종각",
+   "to": "시청",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "종로3가",
+   "to": "종각",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "종로5가",
+   "to": "종로3가",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "동대문",
+   "to": "종로5가",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "동묘앞",
+   "to": "동대문",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "신설동",
+   "to": "동묘앞",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "제기동",
+   "to": "신설동",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "청량리",
+   "to": "제기동",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "회기",
+   "to": "청량리",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "외대앞",
+   "to": "회기",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "신이문",
+   "to": "외대앞",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "석계",
+   "to": "신이문",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "광운대",
+   "to": "석계",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "월계",
+   "to": "광운대",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "녹천",
+   "to": "월계",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "창동",
+   "to": "녹천",
+   "seconds": 60,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "방학",
+   "to": "창동",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "도봉",
+   "to": "방학",
+   "seconds": 60,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "도봉산",
+   "to": "도봉",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "망월사",
+   "to": "도봉산",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "회룡",
+   "to": "망월사",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "의정부",
+   "to": "회룡",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "가능",
+   "to": "의정부",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "녹양",
+   "to": "가능",
+   "seconds": 60,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "양주",
+   "to": "녹양",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "덕계",
+   "to": "양주",
+   "seconds": 300,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "덕정",
+   "to": "덕계",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "지행",
+   "to": "덕정",
+   "seconds": 300,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "동두천중앙",
+   "to": "지행",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "보산",
+   "to": "동두천중앙",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경원선 급행",
+   "from": "동두천",
+   "to": "보산",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "소사",
+   "to": "부천",
+   "seconds": 75,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "역곡",
+   "to": "소사",
+   "seconds": 105,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "온수",
+   "to": "역곡",
+   "seconds": 105,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "오류동",
+   "to": "온수",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "개봉",
+   "to": "오류동",
+   "seconds": 135,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "구일",
+   "to": "개봉",
+   "seconds": 105,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "구로",
+   "to": "구일",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "신도림",
+   "to": "구로",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "영등포",
+   "to": "신도림",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "신길",
+   "to": "영등포",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "대방",
+   "to": "신길",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "노량진",
+   "to": "대방",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "용산",
+   "to": "노량진",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "도원",
+   "to": "동인천",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "제물포",
+   "to": "도원",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "도화",
+   "to": "제물포",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "주안",
+   "to": "도화",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "간석",
+   "to": "주안",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "동암",
+   "to": "간석",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "백운",
+   "to": "동암",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "부평",
+   "to": "백운",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "부개",
+   "to": "부평",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "송내",
+   "to": "부개",
+   "seconds": 75,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "중동",
+   "to": "송내",
+   "seconds": 105,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경인선 급행",
+   "from": "부천",
+   "to": "중동",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "두정",
+   "to": "천안",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "직산",
+   "to": "두정",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "성환",
+   "to": "직산",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "평택",
+   "to": "성환",
+   "seconds": 450,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "평택지제",
+   "to": "평택",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "서정리",
+   "to": "평택지제",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "송탄",
+   "to": "서정리",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "진위",
+   "to": "송탄",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "오산",
+   "to": "진위",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "오산대",
+   "to": "오산",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "세마",
+   "to": "오산대",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "병점",
+   "to": "세마",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "세류",
+   "to": "병점",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "수원",
+   "to": "세류",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "화서",
+   "to": "수원",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "성균관대",
+   "to": "화서",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "의왕",
+   "to": "성균관대",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "용산",
+   "to": "노량진",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "온양온천",
+   "to": "신창",
+   "seconds": 300,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "배방",
+   "to": "온양온천",
+   "seconds": 270,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "탕정",
+   "to": "배방",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "아산",
+   "to": "탕정",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "쌍용",
+   "to": "아산",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "봉명",
+   "to": "쌍용",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "1호선",
+   "pattern": "경부선 서울역 급행",
+   "from": "천안",
+   "to": "봉명",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "남춘천",
+   "to": "춘천",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "김유정",
+   "to": "남춘천",
+   "seconds": 300,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "강촌",
+   "to": "김유정",
+   "seconds": 330,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "백양리",
+   "to": "강촌",
+   "seconds": 270,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "굴봉산",
+   "to": "백양리",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "가평",
+   "to": "굴봉산",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "상천",
+   "to": "가평",
+   "seconds": 330,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "청평",
+   "to": "상천",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "대성리",
+   "to": "청평",
+   "seconds": 360,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "마석",
+   "to": "대성리",
+   "seconds": 330,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "천마산",
+   "to": "마석",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "평내호평",
+   "to": "천마산",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "금곡",
+   "to": "평내호평",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "사릉",
+   "to": "금곡",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "퇴계원",
+   "to": "사릉",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "별내",
+   "to": "퇴계원",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "갈매",
+   "to": "별내",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "신내",
+   "to": "갈매",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "망우",
+   "to": "신내",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "상봉",
+   "to": "망우",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "중랑",
+   "to": "상봉",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "회기",
+   "to": "중랑",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경춘선",
+   "pattern": "경춘선 급행",
+   "from": "청량리",
+   "to": "회기",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "원덕",
+   "to": "용문",
+   "seconds": 300,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "양평(경의중앙)",
+   "to": "원덕",
+   "seconds": 360,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "오빈",
+   "to": "양평(경의중앙)",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "아신",
+   "to": "오빈",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "국수",
+   "to": "아신",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "신원",
+   "to": "국수",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "양수",
+   "to": "신원",
+   "seconds": 270,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "운길산",
+   "to": "양수",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "팔당",
+   "to": "운길산",
+   "seconds": 330,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "도심",
+   "to": "팔당",
+   "seconds": 270,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "덕소",
+   "to": "도심",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "양정",
+   "to": "덕소",
+   "seconds": 225,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "도농",
+   "to": "양정",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "구리",
+   "to": "도농",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "양원",
+   "to": "구리",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "망우",
+   "to": "양원",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "상봉",
+   "to": "망우",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "중랑",
+   "to": "상봉",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "회기",
+   "to": "중랑",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "청량리",
+   "to": "회기",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "왕십리",
+   "to": "청량리",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "응봉",
+   "to": "왕십리",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "옥수",
+   "to": "응봉",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "한남",
+   "to": "옥수",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "서빙고",
+   "to": "한남",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "이촌",
+   "to": "서빙고",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "용산",
+   "to": "이촌",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "효창공원앞",
+   "to": "용산",
+   "seconds": 165,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "공덕",
+   "to": "효창공원앞",
+   "seconds": 135,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "서강대",
+   "to": "공덕",
+   "seconds": 135,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "홍대입구",
+   "to": "서강대",
+   "seconds": 105,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "가좌",
+   "to": "홍대입구",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "디지털미디어시티",
+   "to": "가좌",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "수색",
+   "to": "디지털미디어시티",
+   "seconds": 105,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "한국항공대",
+   "to": "수색",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "강매",
+   "to": "한국항공대",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "행신",
+   "to": "강매",
+   "seconds": 75,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "능곡",
+   "to": "행신",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "대곡",
+   "to": "능곡",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "곡산",
+   "to": "대곡",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "백마",
+   "to": "곡산",
+   "seconds": 135,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "풍산",
+   "to": "백마",
+   "seconds": 135,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "일산",
+   "to": "풍산",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "탄현",
+   "to": "일산",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "야당",
+   "to": "탄현",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "운정",
+   "to": "야당",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "금릉",
+   "to": "운정",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "금촌",
+   "to": "금릉",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "월롱",
+   "to": "금촌",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "파주",
+   "to": "월롱",
+   "seconds": 135,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "문산",
+   "to": "파주",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "원덕",
+   "to": "용문",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "양평(경의중앙)",
+   "to": "원덕",
+   "seconds": 330,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "오빈",
+   "to": "양평(경의중앙)",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "아신",
+   "to": "오빈",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "국수",
+   "to": "아신",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "신원",
+   "to": "국수",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "양수",
+   "to": "신원",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "운길산",
+   "to": "양수",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "팔당",
+   "to": "운길산",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "도심",
+   "to": "팔당",
+   "seconds": 225,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "덕소",
+   "to": "도심",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "양정",
+   "to": "덕소",
+   "seconds": 165,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "도농",
+   "to": "양정",
+   "seconds": 195,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "구리",
+   "to": "도농",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "양원",
+   "to": "구리",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "망우",
+   "to": "양원",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "상봉",
+   "to": "망우",
+   "seconds": 105,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "중랑",
+   "to": "상봉",
+   "seconds": 105,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "회기",
+   "to": "중랑",
+   "seconds": 165,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "청량리",
+   "to": "회기",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "왕십리",
+   "to": "청량리",
+   "seconds": 255,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "응봉",
+   "to": "왕십리",
+   "seconds": 105,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "옥수",
+   "to": "응봉",
+   "seconds": 135,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "한남",
+   "to": "옥수",
+   "seconds": 105,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "서빙고",
+   "to": "한남",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "이촌",
+   "to": "서빙고",
+   "seconds": 135,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "용산",
+   "to": "이촌",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "효창공원앞",
+   "to": "용산",
+   "seconds": 225,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "공덕",
+   "to": "효창공원앞",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "서강대",
+   "to": "공덕",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "홍대입구",
+   "to": "서강대",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "가좌",
+   "to": "홍대입구",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "디지털미디어시티",
+   "to": "가좌",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "수색",
+   "to": "디지털미디어시티",
+   "seconds": 105,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 급행",
+   "from": "용문",
+   "to": "지평",
+   "seconds": 300,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "문산",
+   "to": "파주",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "파주",
+   "to": "월롱",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "월롱",
+   "to": "금촌",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "금촌",
+   "to": "금릉",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "금릉",
+   "to": "운정",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "운정",
+   "to": "야당",
+   "seconds": 135,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "야당",
+   "to": "탄현",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "탄현",
+   "to": "일산",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "일산",
+   "to": "풍산",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "풍산",
+   "to": "백마",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "백마",
+   "to": "곡산",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "곡산",
+   "to": "대곡",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "대곡",
+   "to": "능곡",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "능곡",
+   "to": "행신",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "행신",
+   "to": "강매",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "강매",
+   "to": "한국항공대",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "중앙선 급행",
+   "from": "한국항공대",
+   "to": "수색",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 서울역 급행",
+   "from": "문산",
+   "to": "파주",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 서울역 급행",
+   "from": "파주",
+   "to": "월롱",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 서울역 급행",
+   "from": "월롱",
+   "to": "금촌",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 서울역 급행",
+   "from": "금촌",
+   "to": "금릉",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 서울역 급행",
+   "from": "금릉",
+   "to": "운정",
+   "seconds": 195,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 서울역 급행",
+   "from": "운정",
+   "to": "야당",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 서울역 급행",
+   "from": "야당",
+   "to": "탄현",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 서울역 급행",
+   "from": "탄현",
+   "to": "일산",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 서울역 급행",
+   "from": "일산",
+   "to": "풍산",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 서울역 급행",
+   "from": "풍산",
+   "to": "백마",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 서울역 급행",
+   "from": "백마",
+   "to": "곡산",
+   "seconds": 135,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 서울역 급행",
+   "from": "곡산",
+   "to": "대곡",
+   "seconds": 165,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 서울역 급행",
+   "from": "대곡",
+   "to": "능곡",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 서울역 급행",
+   "from": "능곡",
+   "to": "행신",
+   "seconds": 135,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 서울역 급행",
+   "from": "행신",
+   "to": "강매",
+   "seconds": 105,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 서울역 급행",
+   "from": "강매",
+   "to": "한국항공대",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 서울역 급행",
+   "from": "한국항공대",
+   "to": "수색",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 서울역 급행",
+   "from": "수색",
+   "to": "디지털미디어시티",
+   "seconds": 105,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 서울역 급행",
+   "from": "디지털미디어시티",
+   "to": "가좌",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 서울역 급행",
+   "from": "가좌",
+   "to": "신촌(경의중앙)",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "경의중앙선",
+   "pattern": "경의선 서울역 급행",
+   "from": "신촌(경의중앙)",
+   "to": "서울역",
+   "seconds": 345,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "수원",
+   "to": "고색",
+   "seconds": 225,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "매교",
+   "to": "수원",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "수원시청",
+   "to": "매교",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "매탄권선",
+   "to": "수원시청",
+   "seconds": 135,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "망포",
+   "to": "매탄권선",
+   "seconds": 135,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "영통",
+   "to": "망포",
+   "seconds": 135,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "청명",
+   "to": "영통",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "상갈",
+   "to": "청명",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "기흥",
+   "to": "상갈",
+   "seconds": 135,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "신갈",
+   "to": "기흥",
+   "seconds": 105,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "구성",
+   "to": "신갈",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "보정",
+   "to": "구성",
+   "seconds": 75,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "죽전",
+   "to": "보정",
+   "seconds": 105,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "오리",
+   "to": "죽전",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "미금",
+   "to": "오리",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "정자",
+   "to": "미금",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "수내",
+   "to": "정자",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "서현",
+   "to": "수내",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "이매",
+   "to": "서현",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "야탑",
+   "to": "이매",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "모란",
+   "to": "야탑",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "태평",
+   "to": "모란",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "가천대",
+   "to": "태평",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "복정",
+   "to": "가천대",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "수서",
+   "to": "복정",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "대모산입구",
+   "to": "수서",
+   "seconds": 240,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "개포동",
+   "to": "대모산입구",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "구룡",
+   "to": "개포동",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "도곡",
+   "to": "구룡",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "한티",
+   "to": "도곡",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "선릉",
+   "to": "한티",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "선정릉",
+   "to": "선릉",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "강남구청",
+   "to": "선정릉",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "압구정로데오",
+   "to": "강남구청",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "서울숲",
+   "to": "압구정로데오",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "왕십리",
+   "to": "서울숲",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "수인선 급행",
+   "from": "신포",
+   "to": "인천",
+   "seconds": 60,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "수인선 급행",
+   "from": "숭의",
+   "to": "신포",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "수인선 급행",
+   "from": "인하대",
+   "to": "숭의",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "수인선 급행",
+   "from": "송도",
+   "to": "인하대",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "수인선 급행",
+   "from": "연수",
+   "to": "송도",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "수인선 급행",
+   "from": "원인재",
+   "to": "연수",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "수인선 급행",
+   "from": "남동인더스파크",
+   "to": "원인재",
+   "seconds": 60,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "수인선 급행",
+   "from": "호구포",
+   "to": "남동인더스파크",
+   "seconds": 60,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "수인선 급행",
+   "from": "인천논현",
+   "to": "호구포",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "수인선 급행",
+   "from": "소래포구",
+   "to": "인천논현",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "수인선 급행",
+   "from": "월곶",
+   "to": "소래포구",
+   "seconds": 60,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "수인선 급행",
+   "from": "달월",
+   "to": "월곶",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "수인선 급행",
+   "from": "오이도",
+   "to": "달월",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "수인분당선",
+   "pattern": "분당선 급행",
+   "from": "청량리",
+   "to": "왕십리",
+   "seconds": 420,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "정왕",
+   "to": "오이도",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "신길온천",
+   "to": "정왕",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "안산",
+   "to": "신길온천",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "초지",
+   "to": "안산",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "고잔",
+   "to": "초지",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "중앙",
+   "to": "고잔",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "한대앞",
+   "to": "중앙",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "상록수",
+   "to": "한대앞",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "반월",
+   "to": "상록수",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "대야미",
+   "to": "반월",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "수리산",
+   "to": "대야미",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "산본",
+   "to": "수리산",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "금정",
+   "to": "산본",
+   "seconds": 270,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "범계",
+   "to": "금정",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "평촌",
+   "to": "범계",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "인덕원",
+   "to": "평촌",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "정부과천청사",
+   "to": "인덕원",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "과천",
+   "to": "정부과천청사",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "대공원",
+   "to": "과천",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "경마공원",
+   "to": "대공원",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "선바위",
+   "to": "경마공원",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "남태령",
+   "to": "선바위",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "사당",
+   "to": "남태령",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "총신대입구",
+   "to": "사당",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "동작",
+   "to": "총신대입구",
+   "seconds": 180,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "이촌",
+   "to": "동작",
+   "seconds": 210,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "신용산",
+   "to": "이촌",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "삼각지",
+   "to": "신용산",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "숙대입구",
+   "to": "삼각지",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "서울역",
+   "to": "숙대입구",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "회현",
+   "to": "서울역",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "명동",
+   "to": "회현",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "충무로",
+   "to": "명동",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "동대문역사문화공원",
+   "to": "충무로",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "동대문",
+   "to": "동대문역사문화공원",
+   "seconds": 90,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "혜화",
+   "to": "동대문",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "한성대입구",
+   "to": "혜화",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "성신여대입구",
+   "to": "한성대입구",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "길음",
+   "to": "성신여대입구",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "미아사거리",
+   "to": "길음",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "미아",
+   "to": "미아사거리",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "수유",
+   "to": "미아",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "쌍문",
+   "to": "수유",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "창동",
+   "to": "쌍문",
+   "seconds": 150,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "노원",
+   "to": "창동",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "상계",
+   "to": "노원",
+   "seconds": 120,
+   "src": "korail"
+  },
+  {
+   "line": "4호선",
+   "pattern": "4호선 급행",
+   "from": "불암산",
+   "to": "상계",
+   "seconds": 150,
+   "src": "korail"
+  }
+ ],
+ "korailSource": "한국철도공사 광역전철 시각표 (korail.com 열차운임/시간표, 2026.9.1. 기준)에서 계산"
 }

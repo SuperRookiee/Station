@@ -115,6 +115,57 @@ final class AppModel {
             if self.trip == nil { self.startCommute(kind) }
         }
         notifier.onForeground = { [weak self] title, body in self?.showBanner(title: title, body: body) }
+        restoreTrip()
+    }
+
+    // MARK: - 안내 저장과 복원
+
+    /// 안내 중에 앱이 꺼졌을 때 이어서 안내하려고 저장해 두는 것
+    private struct SavedTrip: Codable {
+        var from: String
+        var to: String
+        var kind: String
+        /// 저장할 때의 경로. 역 목록이나 경로 계산이 바뀌어 달라졌으면 복원하지 않는다.
+        var legs: [String]
+        var demo: Bool
+        var savedAt: Date
+        var state: TripTracker.Saved
+    }
+
+    private static let savedTripKey = "activeTrip"
+    /// 이보다 오래된 안내는 이미 끝났다고 보고 버린다.
+    private static let restoreLimit: TimeInterval = 3 * 3600
+
+    private static func signature(_ legs: [Leg]) -> [String] {
+        legs.map { "\($0.line.id)|\($0.boardName)|\($0.destName)|\($0.increasing)" }
+    }
+
+    private func saveTrip(_ tracker: TripTracker) {
+        guard tracker.phase != .arrived else {
+            UserDefaults.standard.removeObject(forKey: Self.savedTripKey)
+            return
+        }
+        let saved = SavedTrip(from: tracker.originName, to: tracker.destName, kind: routeKind.rawValue, legs: Self.signature(tracker.legs),
+                              demo: settings.demoMode, savedAt: Date(), state: tracker.saved)
+        UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: Self.savedTripKey)
+    }
+
+    private func restoreTrip() {
+        let defaults = UserDefaults.standard
+        guard let data = defaults.data(forKey: Self.savedTripKey) else { return }
+        guard let saved = try? JSONDecoder().decode(SavedTrip.self, from: data),
+              Date().timeIntervalSince(saved.savedAt) < Self.restoreLimit, saved.demo == settings.demoMode,
+              let kind = RouteOption.Kind(rawValue: saved.kind) else {
+            defaults.removeObject(forKey: Self.savedTripKey)
+            return
+        }
+        let options = RoutePlanner.options(from: saved.from, to: saved.to)
+        guard let option = options.first(where: { $0.kind == kind }), Self.signature(option.legs) == saved.legs else {
+            defaults.removeObject(forKey: Self.savedTripKey)
+            return
+        }
+        routeOptions = options
+        begin(option, restoring: saved.state)
     }
 
     private func showBanner(title: String, body: String) {
@@ -253,7 +304,7 @@ final class AppModel {
         begin(option)
     }
 
-    private func begin(_ option: RouteOption) {
+    private func begin(_ option: RouteOption, restoring state: TripTracker.Saved? = nil) {
         trip?.stop()
         liveActivity.end()
         routeKind = option.kind
@@ -262,17 +313,20 @@ final class AppModel {
         tracker.onUpdate = { [weak self, weak tracker] in
             guard let self, let tracker, self.trip === tracker else { return }
             self.liveActivity.sync(tracker, enabled: self.settings.liveActivity)
+            self.saveTrip(tracker)
         }
         tracker.onImportant = { [weak self] text in
             guard let self, self.settings.voiceGuide else { return }
             self.speaker.speak(text)
         }
+        if let state { tracker.restore(state) }
         tracker.start()
     }
 
     func endTrip() {
         trip?.stop()
         trip = nil
+        UserDefaults.standard.removeObject(forKey: Self.savedTripKey)
         routeOptions = []
         banner = nil
         speaker.stop()
