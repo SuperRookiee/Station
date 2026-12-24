@@ -375,7 +375,7 @@ struct TripView: View {
 
     private var emptyCandidatesText: String {
         if tracker.lastUpdated == nil { return tracker.errorMessage == nil ? "열차 위치를 불러오는 중…" : "열차 위치를 아직 받지 못했습니다." }
-        if tracker.isLive && !model.settings.hasOwnKey {
+        if model.settings.usesSampleKey {
             return "지금 보이는 열차가 없습니다. 샘플 키로는 노선당 5대만 보여서 그럴 수 있습니다. 잠시 뒤 다시 확인합니다."
         }
         return "지금 보이는 열차가 없습니다. 잠시 뒤 자동으로 다시 확인합니다."
@@ -433,7 +433,7 @@ struct TripView: View {
 
             HStack(spacing: 6) {
                 if let updated = tracker.lastUpdated {
-                    Text("\(tracker.isLive ? "실시간" : "시연용 데이터") · \(updated.formatted(date: .omitted, time: .standard)) 갱신")
+                    Text("실시간 · \(updated.formatted(date: .omitted, time: .standard)) 갱신")
                         .foregroundStyle(.secondary)
                 }
                 Button {

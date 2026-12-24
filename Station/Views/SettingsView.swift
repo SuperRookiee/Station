@@ -79,7 +79,7 @@ struct SettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(.red)
                 }
-                if settings.hasOwnKey && !settings.keyLooksWrong {
+                if !settings.usesSampleKey && !settings.keyLooksWrong {
                     Button {
                         Task { await checkKey() }
                     } label: {
@@ -106,11 +106,10 @@ struct SettingsView: View {
                         Label("서울 열린데이터광장에서 키 발급받기", systemImage: "arrow.up.right.square")
                     }
                 }
-                Toggle("시연 모드 (가짜 운행 데이터)", isOn: $settings.demoMode)
             } header: {
                 Text("데이터")
             } footer: {
-                Text("‘실시간 지하철 인증키’를 발급받아 넣으세요. 비워 두면 공개 샘플 키를 써서 노선당 열차가 5대까지만 보입니다. 키는 이 기기의 키체인에만 저장되며, 서울시 서버가 암호화 연결(HTTPS)을 지원하지 않아 조회할 때는 암호화 없이 전송됩니다. 공용 와이파이에서는 유의해 주세요.")
+                Text((settings.usesBuiltInKey ? "지금은 빌드할 때 넣은 인증키를 쓰고 있습니다. 여기에 다른 키를 넣으면 그 키를 씁니다. " : "‘실시간 지하철 인증키’를 발급받아 넣으세요. 비워 두면 공개 샘플 키를 써서 노선당 열차가 5대까지만 보입니다. ") + "여기에 넣은 키는 이 기기의 키체인에만 저장되며, 서울시 서버가 암호화 연결(HTTPS)을 지원하지 않아 조회할 때는 암호화 없이 전송됩니다. 공용 와이파이에서는 유의해 주세요.")
             }
 
             Section {
@@ -132,7 +131,7 @@ struct SettingsView: View {
         .onDisappear { showingKey = false }
     }
 
-    /// 넣은 키로 2호선을 한 번 조회해 본다.
+    /// 지금 쓰는 키로 2호선을 한 번 조회해 본다.
     private func checkKey() async {
         guard let line = SubwayLine.all.first(where: { $0.name == "2호선" }) else { return }
         keyCheck = .running

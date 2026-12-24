@@ -24,8 +24,6 @@ struct TripActivityAttributes: ActivityAttributes {
         var arrival: Date
         /// 전체 경로에서 지나온 비율 (0...1)
         var progress: Double
-        /// 실제 운행 데이터인지 (시연 모드가 아닌지)
-        var isLive: Bool
     }
 
     var origin: String

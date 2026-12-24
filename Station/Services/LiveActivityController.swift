@@ -27,7 +27,7 @@ final class LiveActivityController {
         lastState = state
 
         // 다음 갱신이 오지 않으면(앱이 내려감) 이 시각부터 "예상 시각 기준"으로 표시된다.
-        let staleDate = tracker.phase == .arrived ? nil : Date().addingTimeInterval(tracker.isLive ? 75 : 12)
+        let staleDate = tracker.phase == .arrived ? nil : Date().addingTimeInterval(75)
         let content = ActivityContent(state: state, staleDate: staleDate)
 
         if let activity {
@@ -84,7 +84,6 @@ extension TripTracker {
             lineBadge: leg.line.badge,
             lineColor: leg.line.hex,
             arrival: Date().addingTimeInterval(secondsToFinal),
-            progress: progress,
-            isLive: isLive)
+            progress: progress)
     }
 }
