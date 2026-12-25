@@ -90,30 +90,37 @@ struct HomeView: View {
 
     private var home: some View {
         List {
+            // 어디서 어디로 갈지. 이 화면의 색 판이다.
             Section {
-                departureRow
-                viaRow
-                Button {
-                    searching = true
-                } label: {
-                    placeRow(symbol: "mappin.circle.fill", tint: .red, title: "도착", value: nil, placeholder: "도착역 검색")
+                Group {
+                    departureRow
+                    viaRow
+                    Button {
+                        searching = true
+                    } label: {
+                        placeRow(symbol: "mappin.and.ellipse", title: "도착", value: nil, placeholder: "도착역 검색")
+                    }
                 }
+                .tint(.black)
+                .environment(\.colorScheme, .light)
             } footer: {
                 if model.departure == nil {
-                    Text("처음이라면 출발역부터 정해 주세요. 한 번 정하면 기억해 둡니다.")
+                    Text("처음이라면 출발역부터 정해 주세요. 한 번 정하면 기억해 둡니다.").note()
                 } else if model.via != nil {
-                    Text("경유역은 이번 안내에만 쓰입니다. 왼쪽으로 밀면 지울 수 있습니다.")
+                    Text("경유역은 이번 안내에만 쓰입니다. 왼쪽으로 밀면 지울 수 있습니다.").note()
                 }
             }
+            .listRowBackground(Theme.lime)
+            .listRowSeparatorTint(Theme.blockRule)
 
             Section {
                 shortcuts
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
             } header: {
-                Text("즐겨찾기")
+                Text("즐겨찾기").eyebrow()
             } footer: {
-                Text("누르면 바로 안내를 시작합니다. 길게 누르면 고치거나 뺄 수 있습니다.")
+                Text("누르면 바로 안내를 시작합니다. 길게 누르면 고치거나 뺄 수 있습니다.").note()
             }
 
             if !model.recents.isEmpty {
@@ -132,19 +139,21 @@ struct HomeView: View {
                                    systemImage: model.isFavorite(station) ? "star.slash.fill" : "star.fill") {
                                 model.toggleFavorite(station)
                             }
-                            .tint(.yellow)
+                            .tint(Theme.magenta)
                         }
                         .accessibilityHint("이 역까지 안내를 시작합니다")
                     }
                 } header: {
                     HStack {
-                        Text("최근")
+                        Text("최근").eyebrow()
                         Spacer()
                         Button("모두 지우기") { model.clearRecents() }
-                            .font(.subheadline)
+                            .font(.footnote.weight(.medium))
                             .textCase(nil)
                     }
                 }
+                .listRowBackground(Theme.surfaceSoft)
+                .listRowSeparatorTint(Theme.hairline)
             }
 
             if let notice = dataNotice {
@@ -153,28 +162,30 @@ struct HomeView: View {
                         Label {
                             Text(notice)
                                 .font(.footnote)
-                                .foregroundStyle(.secondary)
                         } icon: {
                             Image(systemName: "info.circle.fill")
-                                .foregroundStyle(.orange)
                         }
+                        .foregroundStyle(Color.black)
                     }
+                    .environment(\.colorScheme, .light)
                 }
+                .listRowBackground(Theme.cream)
             }
         }
         .listStyle(.insetGrouped)
-        .headerProminence(.increased)
+        .scrollContentBackground(.hidden)
+        .background(Theme.canvas)
     }
 
     // MARK: - 출발 · 경유 · 도착
 
     private var departureRow: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 8) {
             Button {
                 stack.append(.search(.departure))
             } label: {
-                placeRow(symbol: "smallcircle.filled.circle", tint: .accentColor,
-                         title: model.departure != nil && model.departureIsAuto ? "출발 · 현재 위치에서 가까운 역" : "출발",
+                placeRow(symbol: "smallcircle.filled.circle",
+                         title: model.departure != nil && model.departureIsAuto ? "출발 · 가까운 역" : "출발",
                          value: model.departure, placeholder: "출발역 선택")
             }
             .buttonStyle(.plain)
@@ -182,17 +193,13 @@ struct HomeView: View {
             Button {
                 Task { await model.detectDeparture(userInitiated: true) }
             } label: {
-                Group {
-                    if model.isLocating {
-                        ProgressView()
-                    } else {
-                        Image(systemName: "location.fill")
-                    }
+                if model.isLocating {
+                    ProgressView()
+                } else {
+                    Image(systemName: "location.fill")
                 }
-                .frame(width: 44, height: 36)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(CircleIconButtonStyle(size: 38, onBlock: true))
             .disabled(model.isLocating)
             .accessibilityLabel("현재 위치에서 가까운 역을 출발역으로")
         }
@@ -202,8 +209,7 @@ struct HomeView: View {
         Button {
             stack.append(.search(.via))
         } label: {
-            placeRow(symbol: "arrow.triangle.turn.up.right.circle.fill", tint: .orange,
-                     title: "경유", value: model.via, placeholder: "경유역 추가")
+            placeRow(symbol: "arrow.triangle.turn.up.right.circle", title: "경유", value: model.via, placeholder: "경유역 추가")
         }
         .swipeActions(edge: .trailing) {
             if model.via != nil {
@@ -213,23 +219,25 @@ struct HomeView: View {
     }
 
     /// 경로를 정하는 한 줄: 아이콘, 작은 이름표, 역 이름(없으면 할 일), 노선 배지.
-    private func placeRow(symbol: String, tint: Color, title: String, value: String?, placeholder: String) -> some View {
+    /// 정한 역은 굵게, 아직 정하지 않은 자리는 가늘게 적어 굵기로 구분한다.
+    private func placeRow(symbol: String, title: String, value: String?, placeholder: String) -> some View {
         let lines = value.map(StationDirectory.lines(of:)) ?? []
-        return HStack(spacing: 12) {
+        return HStack(spacing: 14) {
             Image(systemName: symbol)
-                .font(.title3)
-                .foregroundStyle(tint)
-                .frame(width: 28)
+                .font(.body.weight(.medium))
+                .foregroundStyle(Color.black)
+                .frame(width: 24)
             // 글씨가 크거나 노선이 많아 자리가 모자라면 배지를 줄인다.
             ViewThatFits(in: .horizontal) {
                 ForEach([3, 1, 0], id: \.self) { count in
                     HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 1) {
+                        VStack(alignment: .leading, spacing: 3) {
                             Text(title)
-                                .font(.caption)
-                                .foregroundStyle(Color.secondary)
+                                .eyebrow()
                             Text(value ?? placeholder)
-                                .foregroundStyle(value == nil ? Color.accentColor : Color.primary)
+                                .font(.title3.weight(value == nil ? .light : .semibold))
+                                .tracking(-0.2)
+                                .foregroundStyle(Color.black)
                         }
                         .lineLimit(1)
                         .fixedSize(horizontal: count > 0, vertical: false)
@@ -241,6 +249,7 @@ struct HomeView: View {
                 }
             }
         }
+        .padding(.vertical, 4)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title), \(value ?? placeholder)")
@@ -262,7 +271,7 @@ struct HomeView: View {
                         Shortcut(title: station, subtitle: line?.name) {
                             Group {
                                 if let line, line.badge.count <= 2 {
-                                    Text(line.badge).font(.title3.bold())
+                                    Text(line.badge).font(.title3.weight(.semibold))
                                 } else {
                                     Image(systemName: "tram.fill").font(.title3)
                                 }
@@ -283,9 +292,9 @@ struct HomeView: View {
                     stack.append(.search(.favorite))
                 } label: {
                     Shortcut(title: "추가", subtitle: nil) {
-                        Image(systemName: "plus").font(.title3.weight(.medium)).foregroundStyle(Color.accentColor)
+                        Image(systemName: "plus").font(.title3.weight(.medium)).foregroundStyle(Theme.ink)
                     } background: {
-                        Color(.secondarySystemGroupedBackground)
+                        Theme.surfaceSoft
                     }
                 }
                 .buttonStyle(.plain)
@@ -302,10 +311,11 @@ struct HomeView: View {
         return Button {
             if commute != nil { model.startCommute(kind) } else { editingCommute = kind }
         } label: {
-            Shortcut(title: kind.title, subtitle: commute?.to ?? "등록", subtitleTint: commute == nil ? .accentColor : nil) {
-                Image(systemName: kind.icon).font(.title3).foregroundStyle(Color.accentColor)
+            // 등록한 경로는 검은 동그라미로 채워, 아직 비어 있는 것과 구분한다.
+            Shortcut(title: kind.title, subtitle: commute?.to ?? "등록") {
+                Image(systemName: kind.icon).font(.title3).foregroundStyle(commute == nil ? Theme.ink : Theme.onInk)
             } background: {
-                Color(.secondarySystemGroupedBackground)
+                commute == nil ? Theme.surfaceSoft : Theme.ink
             }
         }
         .buttonStyle(.plain)
@@ -330,28 +340,27 @@ struct HomeView: View {
 private struct Shortcut<Symbol: View, Background: ShapeStyle>: View {
     let title: String
     let subtitle: String?
-    var subtitleTint: Color?
     @ViewBuilder var symbol: Symbol
     var background: () -> Background
     /// 글씨를 키우면 이름이 들어갈 자리도 함께 넓힌다.
     @ScaledMetric(relativeTo: .footnote) private var width: CGFloat = 70
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 7) {
             symbol
                 .frame(width: 60, height: 60)
                 .background(background(), in: Circle())
-            VStack(spacing: 1) {
+            VStack(spacing: 2) {
                 Text(title)
-                    .font(.footnote)
-                    .foregroundStyle(.primary)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Theme.ink)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
                     .minimumScaleFactor(0.8)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.caption2)
-                        .foregroundStyle(subtitleTint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(Theme.ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }

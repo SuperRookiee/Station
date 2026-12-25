@@ -30,10 +30,10 @@ struct StationRow: View {
         HStack(spacing: 10) {
             if let icon {
                 Image(systemName: icon)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(Theme.ink)
             }
             Text(name)
-                .foregroundStyle(Color.primary)
+                .foregroundStyle(Theme.ink)
                 .lineLimit(1)
         }
     }
@@ -85,14 +85,19 @@ struct StationResults: View {
                 group("가까운 역", symbol: "location.fill", nearby)
                 group("최근", symbol: "clock", recents)
                 group("즐겨찾기", symbol: "star.fill", favorites)
-                Section(nearby.isEmpty && recents.isEmpty && favorites.isEmpty ? "" : "모든 역") {
+                Section {
                     rows(results.map(\.name))
+                } header: {
+                    if !(nearby.isEmpty && recents.isEmpty && favorites.isEmpty) { Text("모든 역").eyebrow() }
                 }
             } else {
                 rows(results.map(\.name))
             }
         }
         .listStyle(.plain)
+        .listRowSeparatorTint(Theme.hairline)
+        .scrollContentBackground(.hidden)
+        .background(Theme.canvas)
         .overlay {
             if results.isEmpty {
                 ContentUnavailableView("찾는 역이 없어요", systemImage: "magnifyingglass",
@@ -110,6 +115,7 @@ struct StationResults: View {
                 rows(names)
             } header: {
                 Label(title, systemImage: symbol)
+                    .eyebrow()
             }
         }
     }
@@ -121,6 +127,7 @@ struct StationResults: View {
             } label: {
                 StationRow(name: name)
             }
+            .listRowBackground(Theme.canvas)
         }
     }
 }
