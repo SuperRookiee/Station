@@ -104,13 +104,13 @@ struct CommuteEditView: View {
                     }
                 }
                 }
-                .listRowBackground(Theme.surfaceSoft)
+                .listRowBackground(Theme.row)
                 .listRowSeparatorTint(Theme.hairline)
             }
             .toggleStyle(SwitchToggleStyle(tint: Theme.success))
             .scrollContentBackground(.hidden)
             .background(Theme.canvas)
-            .tint(Theme.ink)
+            .tint(Theme.tint)
             .navigationTitle("\(kind.title) 경로")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -162,7 +162,7 @@ struct CommuteEditView: View {
                     }
                 } else {
                     Text(field == .via ? "없음" : "선택")
-                        .fontWeight(.light)
+                        .fontWeight(Theme.detailWeight)
                         .foregroundStyle(Theme.ink)
                 }
                 Chevron()

@@ -22,25 +22,25 @@ struct SettingsView: View {
                     Button {
                         if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
                     } label: {
-                        SettingLabel(icon: "bell.slash.fill", color: Theme.coral, title: "알림이 꺼져 있습니다",
+                        SettingLabel(icon: "bell.slash.fill", color: Theme.blockAlert, title: "알림이 꺼져 있습니다",
                                      subtitle: "눌러서 켜 주세요. 꺼져 있으면 하차 알림이 울리지 않습니다.")
                     }
                 }
                 Toggle(isOn: $settings.stationAlerts) {
-                    SettingLabel(icon: "bell.badge.fill", color: Theme.pink, title: "1정거장마다 알림 받기")
+                    SettingLabel(icon: "bell.badge.fill", color: Theme.blockExtra, title: "1정거장마다 알림 받기")
                 }
                 Stepper(value: $settings.alightStopsBefore, in: 1...3) {
-                    SettingLabel(icon: "figure.walk.departure", color: Theme.coral, title: "하차·환승 알림",
+                    SettingLabel(icon: "figure.walk.departure", color: Theme.blockAlert, title: "하차·환승 알림",
                                  subtitle: "\(settings.alightStopsBefore)정거장 전에 알립니다")
                 }
                 Toggle(isOn: $settings.voiceGuide) {
-                    SettingLabel(icon: "speaker.wave.2.fill", color: Theme.lilac, title: "음성으로 읽기", subtitle: "하차·환승 알림을 소리 내어 읽습니다")
+                    SettingLabel(icon: "speaker.wave.2.fill", color: Theme.blockArrival, title: "음성으로 읽기", subtitle: "하차·환승 알림을 소리 내어 읽습니다")
                 }
                 Toggle(isOn: $settings.keepAwake) {
-                    SettingLabel(icon: "sun.max.fill", color: Theme.cream, title: "안내 중 화면 켜 두기")
+                    SettingLabel(icon: "sun.max.fill", color: Theme.blockNotice, title: "안내 중 화면 켜 두기")
                 }
                 Toggle(isOn: $settings.liveActivity) {
-                    SettingLabel(icon: "lock.iphone", color: Theme.mint, title: "잠금 화면에 표시", subtitle: "다이내믹 아일랜드에도 함께 나옵니다")
+                    SettingLabel(icon: "lock.iphone", color: Theme.blockDone, title: "잠금 화면에 표시", subtitle: "다이내믹 아일랜드에도 함께 나옵니다")
                 }
             } header: {
                 Text("알림").eyebrow()
@@ -50,7 +50,7 @@ struct SettingsView: View {
 
             Section {
                 Toggle(isOn: $settings.autoDeparture) {
-                    SettingLabel(icon: "location.fill", color: Theme.lime, title: "가까운 역을 출발역으로", subtitle: "앱을 열 때 현재 위치로 정합니다")
+                    SettingLabel(icon: "location.fill", color: Theme.blockDone, title: "가까운 역을 출발역으로", subtitle: "앱을 열 때 현재 위치로 정합니다")
                 }
             } header: {
                 Text("출발역").eyebrow()
@@ -64,14 +64,22 @@ struct SettingsView: View {
                     Text("라이트").tag("light")
                     Text("다크").tag("dark")
                 } label: {
-                    SettingLabel(icon: "circle.lefthalf.filled", color: Theme.lilac, title: "화면 모드")
+                    SettingLabel(icon: "circle.lefthalf.filled", color: Theme.blockArrival, title: "화면 모드")
+                }
+                NavigationLink(value: Screen.themes) {
+                    HStack(spacing: 8) {
+                        SettingLabel(icon: "paintpalette.fill", color: Theme.blockExtra, title: "테마")
+                        Spacer(minLength: 8)
+                        Text(settings.theme.spec.name)
+                            .foregroundStyle(Theme.ink)
+                    }
                 }
             } header: {
                 Text("화면").eyebrow()
             }
 
             Section {
-                SettingLabel(icon: "key.fill", color: Theme.mint, title: "실시간 지하철 인증키",
+                SettingLabel(icon: "key.fill", color: Theme.blockDone, title: "실시간 지하철 인증키",
                              subtitle: settings.hasOwnKey ? "직접 넣은 키를 쓰는 중" : settings.usesBuiltInKey ? "빌드에 넣은 키를 쓰는 중" : "공개 샘플 키를 쓰는 중")
                 HStack {
                     Group {
@@ -131,7 +139,7 @@ struct SettingsView: View {
                                 .fontWeight(.medium)
                             Spacer()
                             Text("서울 열린데이터광장")
-                                .fontWeight(.light)
+                                .fontWeight(Theme.detailWeight)
                             Image(systemName: "arrow.up.right")
                                 .font(.footnote.weight(.medium))
                         }
@@ -148,7 +156,7 @@ struct SettingsView: View {
                     if let url = URL(string: "shortcuts://") { openURL(url) }
                 } label: {
                     HStack {
-                        SettingLabel(icon: "mic.fill", color: Theme.lilac, title: "단축어 앱 열기")
+                        SettingLabel(icon: "mic.fill", color: Theme.blockArrival, title: "단축어 앱 열기")
                         Spacer()
                         Image(systemName: "arrow.up.forward")
                             .font(.footnote.weight(.medium))
@@ -165,7 +173,7 @@ struct SettingsView: View {
             Section {
                 LabeledContent("버전") {
                     Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-")
-                        .font(.body.monospacedDigit().weight(.light))
+                        .font(.body.monospacedDigit().weight(Theme.detailWeight))
                         .foregroundStyle(Theme.ink)
                 }
             } header: {
@@ -174,7 +182,7 @@ struct SettingsView: View {
                 Text("열차 운행 정보는 서울특별시 공공데이터(서울 열린데이터광장)를 사용하며, 실제 운행과 차이가 날 수 있습니다. 역 위치는 © OpenStreetMap contributors, 빠른 환승 위치와 역 사이 운행 시간은 서울교통공사(공공데이터포털·서울 열린데이터광장) 자료를, 코레일 구간의 운행 시간과 급행 정차역은 한국철도공사 시각표를 썼습니다. 이 앱은 위치 정보를 포함해 어떤 개인 정보도 수집하거나 외부로 보내지 않습니다.").note()
             }
             }
-            .listRowBackground(Theme.surfaceSoft)
+            .listRowBackground(Theme.row)
             .listRowSeparatorTint(Theme.hairline)
         }
         .toggleStyle(SwitchToggleStyle(tint: Theme.success))

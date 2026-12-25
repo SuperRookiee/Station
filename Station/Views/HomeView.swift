@@ -7,6 +7,7 @@ enum Screen: Hashable {
 
     case search(SearchPurpose)
     case settings
+    case themes
 }
 
 struct HomeView: View {
@@ -61,6 +62,8 @@ struct HomeView: View {
                     }
                 case .settings:
                     SettingsView()
+                case .themes:
+                    ThemePickerView()
                 }
             }
             .alert("확인해 주세요", isPresented: Binding(
@@ -101,8 +104,7 @@ struct HomeView: View {
                         placeRow(symbol: "mappin.and.ellipse", title: "도착", value: nil, placeholder: "도착역 검색")
                     }
                 }
-                .tint(.black)
-                .environment(\.colorScheme, .light)
+                .onBlock()
             } footer: {
                 if model.departure == nil {
                     Text("처음이라면 출발역부터 정해 주세요. 한 번 정하면 기억해 둡니다.").note()
@@ -110,7 +112,7 @@ struct HomeView: View {
                     Text("경유역은 이번 안내에만 쓰입니다. 왼쪽으로 밀면 지울 수 있습니다.").note()
                 }
             }
-            .listRowBackground(Theme.lime)
+            .listRowBackground(Theme.blockRoute)
             .listRowSeparatorTint(Theme.blockRule)
 
             Section {
@@ -139,7 +141,7 @@ struct HomeView: View {
                                    systemImage: model.isFavorite(station) ? "star.slash.fill" : "star.fill") {
                                 model.toggleFavorite(station)
                             }
-                            .tint(Theme.magenta)
+                            .tint(Theme.accent)
                         }
                         .accessibilityHint("이 역까지 안내를 시작합니다")
                     }
@@ -152,7 +154,7 @@ struct HomeView: View {
                             .textCase(nil)
                     }
                 }
-                .listRowBackground(Theme.surfaceSoft)
+                .listRowBackground(Theme.row)
                 .listRowSeparatorTint(Theme.hairline)
             }
 
@@ -165,11 +167,10 @@ struct HomeView: View {
                         } icon: {
                             Image(systemName: "info.circle.fill")
                         }
-                        .foregroundStyle(Color.black)
                     }
-                    .environment(\.colorScheme, .light)
+                    .onBlock()
                 }
-                .listRowBackground(Theme.cream)
+                .listRowBackground(Theme.blockNotice)
             }
         }
         .listStyle(.insetGrouped)
@@ -225,7 +226,7 @@ struct HomeView: View {
         return HStack(spacing: 14) {
             Image(systemName: symbol)
                 .font(.body.weight(.medium))
-                .foregroundStyle(Color.black)
+                .foregroundStyle(Theme.onBlock)
                 .frame(width: 24)
             // 글씨가 크거나 노선이 많아 자리가 모자라면 배지를 줄인다.
             ViewThatFits(in: .horizontal) {
@@ -235,9 +236,9 @@ struct HomeView: View {
                             Text(title)
                                 .eyebrow()
                             Text(value ?? placeholder)
-                                .font(.title3.weight(value == nil ? .light : .semibold))
+                                .font(.title3.weight(value == nil ? Theme.detailWeight : .semibold))
                                 .tracking(-0.2)
-                                .foregroundStyle(Color.black)
+                                .foregroundStyle(Theme.onBlock)
                         }
                         .lineLimit(1)
                         .fixedSize(horizontal: count > 0, vertical: false)
