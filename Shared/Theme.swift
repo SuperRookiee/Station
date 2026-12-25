@@ -82,7 +82,8 @@ extension View {
     func eyebrow() -> some View {
         font(.caption.weight(.medium))
             .tracking(0.6)
-            .textCase(.uppercase)
+            // 목록 머리글이 영문을 대문자로 바꾸지 않게 한다 ("Siri"가 "SIRI"가 되지 않도록).
+            .textCase(nil)
             .foregroundStyle(Theme.ink)
     }
 

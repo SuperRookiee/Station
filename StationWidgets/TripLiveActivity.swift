@@ -2,60 +2,62 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
+/// 잠금 화면과 다이내믹 아일랜드의 안내 현황. 앱 화면과 같은 규칙(`Theme`)을 따른다.
+/// 잠금 화면은 앱의 도착 예상 칸과 같은 라일락 색 판이고, 다이내믹 아일랜드는 검은 바탕에 흰 글씨다.
+/// 노선 색은 노선 배지에만 쓴다.
 struct TripLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TripActivityAttributes.self) { context in
             LockScreenView(context: context)
-                .activityBackgroundTint(Color.black.opacity(0.82))
+                .activityBackgroundTint(Theme.lilac)
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             let state = context.state
-            let color = Color(lineHex: state.lineColor, lifted: true)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 6) {
                         LineChip(state: state)
                         Text(state.isTransfer ? "환승" : "하차")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .font(.caption2.weight(.medium))
+                            .tracking(0.6)
                     }
                     .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     if state.stage != .arrived {
-                        ArrivalClock(state: state, isStale: context.isStale)
+                        ArrivalClock(state: state)
                             .padding(.trailing, 4)
                     }
                 }
                 DynamicIslandExpandedRegion(.center) {
                     Text(state.target)
-                        .font(.headline)
+                        .font(.headline.weight(.semibold))
                         .lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 7) {
                         Text(state.title)
-                            .font(.subheadline.weight(.semibold))
+                            .font(.title3.weight(.light))
+                            .tracking(-0.3)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                         Text(context.isStale && state.stage != .arrived ? "예상 시각 기준 · 앱을 열면 실제 위치로 갱신됩니다" : state.detail)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
                             .lineLimit(1)
-                        ProgressView(value: state.progress)
-                            .tint(color)
+                        ProgressBar(value: state.progress, fill: .white, track: .white.opacity(0.22))
                     }
                     .padding(.horizontal, 4)
+                    // 아래 모서리가 둥글어서 막대 양끝이 잘리지 않게 띄운다.
+                    .padding(.bottom, 8)
                 }
             } compactLeading: {
                 LineChip(state: state)
             } compactTrailing: {
                 StopsLabel(state: state)
-                    .foregroundStyle(color)
             } minimal: {
                 StopsLabel(state: state, short: true)
-                    .foregroundStyle(color)
             }
-            .keylineTint(color)
+            .keylineTint(Color(lineHex: state.lineColor, lifted: true))
         }
     }
 }
@@ -63,82 +65,110 @@ struct TripLiveActivity: Widget {
 /// 잠금 화면과 알림 배너에 보이는 모양.
 private struct LockScreenView: View {
     let context: ActivityViewContext<TripActivityAttributes>
+    /// 화면이 어둡게 켜져 있는 상태(항상 켜짐). 이때는 밝은 색 판 대신 검은 바탕에 흰 글씨로 바꾼다.
+    @Environment(\.isLuminanceReduced) private var dimmed
 
     var body: some View {
         let state = context.state
-        let color = Color(lineHex: state.lineColor, lifted: true)
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .center, spacing: 12) {
-                ZStack {
-                    Circle().fill(color.opacity(0.22))
-                    StopsBadge(state: state)
-                        .foregroundStyle(color)
+        let ink: Color = dimmed ? .white : .black
+        let paper: Color = dimmed ? .black : Theme.lilac
+        VStack(alignment: .leading, spacing: 12) {
+            // 맨 위 줄: 어느 노선으로 어디서 어디까지, 그리고 지금 값이 실제 위치인지.
+            HStack(spacing: 6) {
+                LineChip(state: state)
+                Text("\(context.attributes.origin) → \(context.attributes.destination)")
+                    .font(.caption2.weight(.medium))
+                    .tracking(0.6)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if state.stage != .arrived {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(context.isStale ? Color.clear : Theme.success)
+                            .overlay { if context.isStale { Circle().strokeBorder(ink, lineWidth: 1) } }
+                            .frame(width: 6, height: 6)
+                        Text(context.isStale ? "예상 시각 기준" : "실시간")
+                            .font(.caption2.weight(context.isStale ? .semibold : .regular))
+                            .lineLimit(1)
+                    }
                 }
-                .frame(width: 52, height: 52)
+            }
+
+            HStack(alignment: .center, spacing: 12) {
+                StopsBadge(state: state)
+                    .foregroundStyle(paper)
+                    .frame(width: 50, height: 50)
+                    .background(ink, in: Circle())
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(state.title)
-                        .font(.headline)
-                        .foregroundStyle(.white)
+                        .font(.title3.weight(.light))
+                        .tracking(-0.3)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Text(context.isStale && state.stage != .arrived ? "앱을 열면 실제 위치로 갱신됩니다" : state.detail)
+                        .font(.caption)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                    Text(state.detail)
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.7))
-                        .lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 if state.stage != .arrived {
-                    ArrivalClock(state: state, isStale: context.isStale)
-                        .foregroundStyle(.white)
+                    ArrivalClock(state: state)
                 }
             }
 
             if state.stage != .arrived {
-                ProgressView(value: state.progress)
-                    .tint(color)
-                HStack(spacing: 6) {
-                    LineChip(state: state)
-                    Text("\(context.attributes.origin) → \(context.attributes.destination)")
-                        .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.7))
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    Text(context.isStale ? "예상 시각 기준 · 앱을 열면 갱신" : "실시간")
-                        .font(.caption2)
-                        .foregroundStyle(context.isStale ? Color.orange : Color.white.opacity(0.55))
-                        .lineLimit(1)
-                }
+                ProgressBar(value: state.progress, fill: ink, track: ink.opacity(0.16))
             }
         }
+        .foregroundStyle(ink)
         .padding(16)
+        .frame(maxWidth: .infinity)
+        // 시스템의 바탕 색조는 반투명 유리로 처리되어 배경화면에 따라 어두워진다.
+        // 검은 글씨가 묻히지 않게 색 판을 직접 불투명하게 칠한다.
+        .background(paper)
     }
-
 }
 
 /// 도착 예상 시각과 남은 시간. 남은 시간은 갱신이 없어도 스스로 줄어든다.
 private struct ArrivalClock: View {
     let state: TripActivityAttributes.ContentState
-    let isStale: Bool
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 2) {
+        VStack(alignment: .trailing, spacing: 1) {
             Text(state.arrival, style: .time)
-                .font(.subheadline.weight(.semibold))
+                .font(.title3.weight(.light))
+                .tracking(-0.3)
                 .monospacedDigit()
             if state.arrival > Date() {
                 Text(timerInterval: Date()...state.arrival, countsDown: true)
-                    .font(.caption2)
-                    .monospacedDigit()
+                    .font(.caption2.monospaced())
                     .multilineTextAlignment(.trailing)
-                    .frame(maxWidth: 56, alignment: .trailing)
-                    .opacity(0.7)
+                    .frame(maxWidth: 60, alignment: .trailing)
             } else {
                 Text("도착 예상")
                     .font(.caption2)
-                    .opacity(0.7)
             }
         }
+    }
+}
+
+/// 지나온 만큼 채워지는 가는 막대
+private struct ProgressBar: View {
+    let value: Double
+    let fill: Color
+    let track: Color
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(track)
+                Capsule().fill(fill)
+                    .frame(width: max(proxy.size.height, proxy.size.width * min(max(value, 0), 1)))
+            }
+        }
+        .frame(height: 4)
+        .accessibilityHidden(true)
     }
 }
 
@@ -165,13 +195,14 @@ private struct StopsBadge: View {
         case .riding:
             VStack(spacing: -2) {
                 Text("\(state.stopsLeft)")
-                    .font(.system(size: 22, weight: .bold, design: .rounded))
+                    .font(.system(size: 22, weight: .medium))
+                    .monospacedDigit()
                 Text("정거장")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 9, weight: .medium))
             }
         default:
             Image(systemName: icon(for: state))
-                .font(.title3.bold())
+                .font(.title3.weight(.medium))
         }
     }
 }
@@ -185,11 +216,11 @@ private struct StopsLabel: View {
         switch state.stage {
         case .riding:
             Text(short ? "\(state.stopsLeft)" : "\(state.stopsLeft)정거장")
-                .font(.caption.bold())
+                .font(.caption.weight(.semibold))
                 .monospacedDigit()
         default:
             Image(systemName: icon(for: state))
-                .font(.caption.bold())
+                .font(.caption.weight(.semibold))
         }
     }
 }

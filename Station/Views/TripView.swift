@@ -19,7 +19,7 @@ struct TripView: View {
             ScrollView {
                 VStack(spacing: 20) {
                     if model.notificationsDenied && tracker.phase != .arrived { notificationBanner }
-                    header
+                    if tracker.phase == .arrived { arrivedCard } else { header }
                     sign
                     if tracker.phase == .arrived {
                         arrivedActions
@@ -85,7 +85,7 @@ struct TripView: View {
         .tint(Theme.ink)
         .overlay(alignment: .top) {
             if let banner = model.banner {
-                BannerView(banner: banner, color: tracker.leg.line.color) { model.dismissBanner() }
+                BannerView(banner: banner) { model.dismissBanner() }
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .id(banner.id)
             }
@@ -139,6 +139,26 @@ struct TripView: View {
         .padding(.horizontal, 20)
         .accessibilityElement(children: .combine)
         .animation(.default, value: tracker.phase)
+    }
+
+    /// 도착했을 때 제목 자리에 놓는 색 판. 이 화면에서 색 판은 이것 하나다.
+    private var arrivedCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("안내 완료", systemImage: "checkmark")
+                .eyebrow()
+            Text(tracker.headline)
+                .font(.largeTitle.weight(.light))
+                .tracking(-0.8)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(tracker.subheadline)
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(22)
+        .colorBlock(Theme.mint)
+        .padding(.horizontal)
+        .accessibilityElement(children: .combine)
     }
 
     /// 이전 역 · 이번 역 · 다음 역. 열차를 골랐으면 열차가 있는 역이, 아니면 타는 역이 가운데에 온다.
@@ -587,16 +607,15 @@ struct TripView: View {
 /// 앱이 열려 있을 때 시스템 배너 대신 띄우는 알림. 앱의 화면 모드(다크·라이트)를 따른다.
 private struct BannerView: View {
     let banner: InAppBanner
-    let color: Color
     let dismiss: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "bell.fill")
                 .font(.subheadline)
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.onInk)
                 .frame(width: 36, height: 36)
-                .background(color, in: Circle())
+                .background(Theme.ink, in: Circle())
             VStack(alignment: .leading, spacing: 2) {
                 Text(banner.title)
                     .font(.subheadline.weight(.semibold))
