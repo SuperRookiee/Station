@@ -208,4 +208,10 @@ extension View {
             .background(Theme.canvas)
             .contentMargins(.horizontal, CardSlice.margin + CardSlice.overhang, for: .scrollContent)
     }
+
+    /// 구역 제목 줄의 오른쪽 끝을 카드의 가장자리까지 내민다.
+    /// 제목은 카드 안의 글과 줄을 맞추지만, 끝에 두는 알약 단추는 제 여백이 있어 카드의 끝에 붙여야 가지런하다.
+    func pillAtCardEdge() -> some View {
+        padding(.trailing, -CardSlice.padding)
+    }
 }

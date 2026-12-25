@@ -189,6 +189,7 @@ struct HomeView: View {
                             .headerPill()
                     }
                 }
+                .pillAtCardEdge()
                 .padding(.bottom, 4)
             } footer: {
                 Text("누르면 바로 안내를 시작합니다. 길게 눌러도 고치거나 뺄 수 있습니다.").finePrint()
@@ -225,6 +226,7 @@ struct HomeView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    .pillAtCardEdge()
                     .padding(.bottom, 4)
                 }
             }
