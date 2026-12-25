@@ -26,7 +26,21 @@ final class AppSettings {
     var routePreference: RouteOption.Kind? { didSet { defaults.set(routePreference?.rawValue, forKey: "routePreference") } }
 
     /// 화면 모드: "system"(기기 설정), "light", "dark"
-    var appearance: String { didSet { defaults.set(appearance, forKey: "appearance") } }
+    var appearance: String {
+        didSet {
+            defaults.set(appearance, forKey: "appearance")
+            ThemeStore.shared.appearance = appearance
+        }
+    }
+
+    /// 고른 테마. 바꾸면 화면이 곧바로 그 테마로 바뀐다.
+    var theme: ThemeStyle {
+        didSet {
+            defaults.set(theme.rawValue, forKey: "theme")
+            Theme.style = theme
+            ThemeBars.apply(theme)
+        }
+    }
 
     var colorScheme: ColorScheme? {
         switch appearance {
@@ -44,6 +58,7 @@ final class AppSettings {
         liveActivity = defaults.bool(forKey: "liveActivity")
         keepAwake = defaults.bool(forKey: "keepAwake")
         appearance = defaults.string(forKey: "appearance") ?? "dark"   // 따로 고르지 않았다면 다크 모드
+        theme = defaults.string(forKey: "theme").flatMap(ThemeStyle.init(rawValue:)) ?? .standard
         defaults.removeObject(forKey: "demoMode")   // 예전 버전의 시연 모드 설정
         // 예전 버전이 설정 파일에 평문으로 둔 키는 키체인으로 옮기고 지운다.
         if let legacy = defaults.string(forKey: "apiKey") {
@@ -53,6 +68,8 @@ final class AppSettings {
         apiKey = Keychain.read("apiKey") ?? ""
         stationAlerts = defaults.bool(forKey: "stationAlerts")
         alightStopsBefore = min(max(defaults.integer(forKey: "alightStopsBefore"), 1), 3)
+        ThemeStore.shared.appearance = appearance
+        Theme.style = theme
     }
 
     private var trimmedKey: String { apiKey.trimmingCharacters(in: .whitespacesAndNewlines) }

@@ -8,7 +8,7 @@ struct StationApp: App {
         let model = AppModel()
         _model = State(initialValue: model)
         AppModel.current = model
-        Theme.applyBarAppearance()
+        ThemeBars.apply(model.settings.theme)
         StationShortcuts.updateAppShortcutParameters()
     }
 
@@ -17,7 +17,9 @@ struct StationApp: App {
             HomeView()
                 .environment(model)
                 .preferredColorScheme(model.settings.colorScheme)
-                .tint(Theme.ink)
+                .tint(Theme.tint)
+                .fontDesign(Theme.fontDesign)
+                .environment(\.themeStyle, Theme.style)
         }
     }
 }

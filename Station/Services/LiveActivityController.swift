@@ -84,6 +84,8 @@ extension TripTracker {
             lineBadge: leg.line.badge,
             lineColor: leg.line.hex,
             arrival: Date().addingTimeInterval(secondsToFinal),
-            progress: progress)
+            progress: progress,
+            theme: Theme.style.rawValue,
+            appearance: ThemeStore.shared.appearance)
     }
 }

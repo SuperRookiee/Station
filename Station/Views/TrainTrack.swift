@@ -177,7 +177,7 @@ struct TrainTrack: View {
         let emphasized = mark != nil
         return VStack(spacing: 0) {
             Circle()
-                .fill(emphasized && !passed ? AnyShapeStyle(color) : AnyShapeStyle(Theme.canvas))
+                .fill(emphasized && !passed ? AnyShapeStyle(color) : AnyShapeStyle(Theme.card))
                 .stroke(passed ? Color(.systemGray3) : color, lineWidth: 2.5)
                 .frame(width: emphasized ? 14 : 9, height: emphasized ? 14 : 9)
                 .frame(height: 14)
@@ -215,11 +215,11 @@ struct TrainTrack: View {
                     .minimumScaleFactor(0.7)
                 Text(train.isExpress ? (train.isLimited ? "특급" : "급행") : train.id)
                     .font(.system(size: 9, weight: train.isExpress ? .bold : .regular, design: .monospaced))
-                    .foregroundStyle(train.isExpress ? AnyShapeStyle(Theme.magenta) : AnyShapeStyle(Theme.ink))
+                    .foregroundStyle(train.isExpress ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Theme.ink))
             }
             .padding(.horizontal, 6)
             .frame(width: Self.cell - 6, height: 30)
-            .background(selected ? AnyShapeStyle(Theme.canvas) : AnyShapeStyle(Theme.surfaceSoft),
+            .background(selected ? AnyShapeStyle(Theme.card) : AnyShapeStyle(Theme.surfaceSoft),
                         in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay {
                 if selected { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(color, lineWidth: 1.5) }
@@ -233,8 +233,8 @@ struct TrainTrack: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(selected ? tracker.legs[legIndex].line.onBadge : color)
                 .frame(width: 28, height: 28)
-                .background(selected ? AnyShapeStyle(color) : AnyShapeStyle(Theme.canvas), in: Circle())
-                .overlay { Circle().strokeBorder(selected ? Theme.canvas : color, lineWidth: 2) }
+                .background(selected ? AnyShapeStyle(color) : AnyShapeStyle(Theme.card), in: Circle())
+                .overlay { Circle().strokeBorder(selected ? Theme.card : color, lineWidth: 2) }
         }
         // 열차 동그라미의 가운데가 선에 오도록 맞춘다.
         .padding(.top, trackY - 14 - gap - 30)

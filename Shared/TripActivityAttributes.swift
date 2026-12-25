@@ -25,10 +25,19 @@ struct TripActivityAttributes: ActivityAttributes {
         var arrival: Date
         /// 전체 경로에서 지나온 비율 (0...1)
         var progress: Double
+        /// 앱에서 고른 테마 (`ThemeStyle`의 값). 위젯은 앱의 설정을 읽지 못하므로 함께 보낸다.
+        var theme: String
+        /// 앱에서 고른 화면 모드: "system", "light", "dark"
+        var appearance: String
     }
 
     var origin: String
     var destination: String
+}
+
+extension TripActivityAttributes.ContentState {
+    /// 앱에서 고른 테마의 값. 모르는 이름이면 기본 테마로 그린다.
+    var spec: ThemeSpec { (ThemeStyle(rawValue: theme) ?? .standard).spec }
 }
 
 extension Color {

@@ -87,7 +87,7 @@ struct TripView: View {
                 .preferredColorScheme(model.settings.colorScheme)
             }
         }
-        .tint(Theme.ink)
+        .tint(Theme.tint)
         .overlay(alignment: .top) {
             if let banner = model.banner {
                 BannerView(banner: banner) { model.dismissBanner() }
@@ -128,7 +128,7 @@ struct TripView: View {
                     Text(tracker.headline)
                 }
             }
-            .font(.title.weight(.light))
+            .font(.title.weight(Theme.displayWeight))
             .tracking(-0.6)
             .fixedSize(horizontal: false, vertical: true)
             Text(tracker.subheadline)
@@ -153,7 +153,7 @@ struct TripView: View {
             Label("안내 완료", systemImage: "checkmark")
                 .eyebrow()
             Text(tracker.headline)
-                .font(.largeTitle.weight(.light))
+                .font(.largeTitle.weight(Theme.displayWeight))
                 .tracking(-0.8)
                 .fixedSize(horizontal: false, vertical: true)
             Text(tracker.subheadline)
@@ -162,7 +162,7 @@ struct TripView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(22)
-        .colorBlock(Theme.mint)
+        .colorBlock(Theme.blockDone)
         .padding(.horizontal)
         .accessibilityElement(children: .combine)
     }
@@ -278,11 +278,11 @@ struct TripView: View {
                     .eyebrow()
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(clock(tracker.secondsToFinal))
-                        .font(.largeTitle.weight(.light))
+                        .font(.largeTitle.weight(Theme.displayWeight))
                         .tracking(-1)
                         .monospacedDigit()
                     Text("약 \(minutes(tracker.secondsToFinal))분")
-                        .font(.title3.weight(.light))
+                        .font(.title3.weight(Theme.detailWeight))
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -306,7 +306,7 @@ struct TripView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .colorBlock(Theme.lilac)
+        .colorBlock(Theme.blockArrival)
         .padding(.horizontal)
         .accessibilityElement(children: .combine)
     }
@@ -335,7 +335,7 @@ struct TripView: View {
         .padding(.leading, 16)
         .padding(.trailing, 12)
         .padding(.vertical, 12)
-        .colorBlock(Theme.cream, radius: 16)
+        .colorBlock(Theme.blockNotice, radius: 16)
         .padding(.horizontal)
     }
 
@@ -364,8 +364,8 @@ struct TripView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 12)
-                        .background(selected ? Theme.ink : Theme.surfaceSoft, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .background(selected ? Theme.ink : Theme.surfaceSoft, in: RoundedRectangle(cornerRadius: min(Theme.radiusLarge, 20), style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: min(Theme.radiusLarge, 20), style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(option.kind.title), 약 \(minutes(option.seconds))분, \(option.transfers == 0 ? "환승 없음" : "환승 \(option.transfers)회")")
@@ -584,7 +584,7 @@ struct TripView: View {
                     .monospacedDigit()
             } else if candidate.stops > 0 {
                 Text("약 \(minutes(wait))분")
-                    .fontWeight(.light)
+                    .fontWeight(Theme.detailWeight)
                     .monospacedDigit()
             }
             // 고른 열차가 있을 때만 체크 자리를 둔다.
@@ -724,10 +724,10 @@ struct Tag: View {
     var body: some View {
         Text(text)
             .font(.caption2.weight(.semibold))
-            .foregroundStyle(kind == .solid ? Theme.onInk : kind == .alert ? Color.white : Theme.ink)
+            .foregroundStyle(kind == .solid ? Theme.onInk : kind == .alert ? Theme.onAccent : Theme.ink)
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
-            .background(kind == .solid ? Theme.ink : kind == .alert ? Theme.magenta : Color.clear, in: Capsule())
+            .background(kind == .solid ? Theme.ink : kind == .alert ? Theme.accent : Color.clear, in: Capsule())
             .overlay { if kind == .outline { Capsule().strokeBorder(Theme.ink, lineWidth: 1) } }
     }
 }

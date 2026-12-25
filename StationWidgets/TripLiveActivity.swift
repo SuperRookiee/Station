@@ -2,17 +2,18 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-/// 잠금 화면과 다이내믹 아일랜드의 안내 현황. 앱 화면과 같은 규칙(`Theme`)을 따른다.
-/// 잠금 화면은 앱의 도착 예상 칸과 같은 라일락 색 판이고, 다이내믹 아일랜드는 검은 바탕에 흰 글씨다.
+/// 잠금 화면과 다이내믹 아일랜드의 안내 현황. 앱에서 고른 테마를 따른다.
+/// 잠금 화면은 앱의 도착 예상 칸과 같은 색 판이고, 다이내믹 아일랜드는 검은 바탕에 흰 글씨다.
 /// 노선 색은 노선 배지에만 쓴다.
 struct TripLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TripActivityAttributes.self) { context in
             LockScreenView(context: context)
-                .activityBackgroundTint(Theme.lilac)
+                .activityBackgroundTint(context.state.spec.blockArrival.color)
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             let state = context.state
+            let spec = state.spec
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 6) {
@@ -37,7 +38,7 @@ struct TripLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 7) {
                         Text(state.title)
-                            .font(.title3.weight(.light))
+                            .font(.title3.weight(spec.displayWeight))
                             .tracking(-0.3)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
@@ -49,6 +50,7 @@ struct TripLiveActivity: Widget {
                     .padding(.horizontal, 4)
                     // 아래 모서리가 둥글어서 막대 양끝이 잘리지 않게 띄운다.
                     .padding(.bottom, 8)
+                    .fontDesign(spec.fontDesign)
                 }
             } compactLeading: {
                 LineChip(state: state)
@@ -67,11 +69,20 @@ private struct LockScreenView: View {
     let context: ActivityViewContext<TripActivityAttributes>
     /// 화면이 어둡게 켜져 있는 상태(항상 켜짐). 이때는 밝은 색 판 대신 검은 바탕에 흰 글씨로 바꾼다.
     @Environment(\.isLuminanceReduced) private var dimmed
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let state = context.state
-        let ink: Color = dimmed ? .white : .black
-        let paper: Color = dimmed ? .black : Theme.lilac
+        let spec = state.spec
+        let ink: Color = dimmed ? .white : spec.onBlock.color
+        let paper: Color = dimmed ? .black : spec.blockArrival.color
+        content(state: state, spec: spec, ink: ink, paper: paper)
+            .fontDesign(spec.fontDesign)
+            // 앱에서 화면 모드를 따로 정했다면 잠금 화면의 색 판도 그 모드를 따른다.
+            .environment(\.colorScheme, state.appearance == "light" ? .light : state.appearance == "dark" ? .dark : scheme)
+    }
+
+    private func content(state: TripActivityAttributes.ContentState, spec: ThemeSpec, ink: Color, paper: Color) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             // 맨 위 줄: 어느 노선으로 어디서 어디까지, 그리고 지금 값이 실제 위치인지.
             HStack(spacing: 6) {
@@ -84,7 +95,7 @@ private struct LockScreenView: View {
                 if state.stage != .arrived {
                     HStack(spacing: 4) {
                         Circle()
-                            .fill(context.isStale ? Color.clear : Theme.success)
+                            .fill(context.isStale ? Color.clear : spec.success.color)
                             .overlay { if context.isStale { Circle().strokeBorder(ink, lineWidth: 1) } }
                             .frame(width: 6, height: 6)
                         Text(context.isStale ? "예상 시각 기준" : "실시간")
@@ -102,7 +113,7 @@ private struct LockScreenView: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(state.title)
-                        .font(.title3.weight(.light))
+                        .font(.title3.weight(spec.displayWeight))
                         .tracking(-0.3)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
@@ -137,7 +148,7 @@ private struct ArrivalClock: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 1) {
             Text(state.arrival, style: .time)
-                .font(.title3.weight(.light))
+                .font(.title3.weight(state.spec.displayWeight))
                 .tracking(-0.3)
                 .monospacedDigit()
             if state.arrival > Date() {
