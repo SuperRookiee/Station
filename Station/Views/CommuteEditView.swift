@@ -11,13 +11,22 @@ struct CommuteEditView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var from: String?
     @State private var to: String?
+    @State private var via: String?
     @State private var alarm = false
     @State private var time = Date()
     @State private var weekdays: Set<Int> = [2, 3, 4, 5, 6]
     @State private var picking: Field?
 
     private enum Field: Hashable {
-        case from, to
+        case from, via, to
+
+        var title: String {
+            switch self {
+            case .from: "출발역"
+            case .via: "경유역"
+            case .to: "도착역"
+            }
+        }
     }
 
     private var canSave: Bool {
@@ -27,77 +36,70 @@ struct CommuteEditView: View {
 
     var body: some View {
         NavigationStack {
-            CardScreen {
-                CardGroup("경로") {
-                    VStack(spacing: 8) {
-                        stationRow("출발역", value: from, field: .from)
-                        stationRow("도착역", value: to, field: .to)
-                    }
-                    if from != nil || to != nil {
-                        Button {
-                            withAnimation { swap(&from, &to) }
-                        } label: {
-                            Label("출발역과 도착역 바꾸기", systemImage: "arrow.up.arrow.down")
+            Form {
+                Section {
+                    stationRow(.from, value: from)
+                    stationRow(.via, value: via)
+                        .swipeActions(edge: .trailing) {
+                            if via != nil {
+                                Button("지우기", systemImage: "xmark", role: .destructive) { via = nil }
+                            }
                         }
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
-                        .controlSize(.small)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    stationRow(.to, value: to)
+                    if from != nil || to != nil {
+                        Button("출발역과 도착역 바꾸기", systemImage: "arrow.up.arrow.down") {
+                            withAnimation { swap(&from, &to) }
+                        }
                     }
+                } header: {
+                    Text("경로")
+                } footer: {
                     if let from, let to, SubwayLine.transferKey(from) == SubwayLine.transferKey(to) {
-                        Label("출발역과 도착역이 같습니다.", systemImage: "exclamationmark.triangle.fill")
-                            .font(.footnote)
+                        Text("출발역과 도착역이 같습니다.")
                             .foregroundStyle(.red)
-                            .padding(.horizontal, 4)
+                    } else if via != nil {
+                        Text("경유역은 왼쪽으로 밀면 지울 수 있습니다.")
+                    } else {
+                        Text("경유역을 정하면 그 역을 거치는 길로 안내합니다.")
                     }
                 }
 
-                CardGroup("알림", footer: alarm ? "알림을 누르면 이 경로로 바로 안내를 시작합니다." : "켜 두면 고른 요일의 그 시각에 알림이 울립니다.") {
-                    Card(padding: 0) {
-                        VStack(spacing: 0) {
-                            CardToggle(icon: "alarm.fill", color: .orange, title: "정해진 시각에 알림", isOn: $alarm.animation())
-                            if alarm {
-                                CardDivider()
-                                CardRow(icon: "clock.fill", color: .blue, title: "시각") {
-                                    DatePicker("시각", selection: $time, displayedComponents: .hourAndMinute)
-                                        .labelsHidden()
+                Section {
+                    Toggle("정해진 시각에 알림", isOn: $alarm.animation())
+                    if alarm {
+                        DatePicker("시각", selection: $time, displayedComponents: .hourAndMinute)
+                        HStack(spacing: 6) {
+                            ForEach(Commute.weekdayOrder, id: \.self) { day in
+                                let on = weekdays.contains(day)
+                                Button {
+                                    if on { weekdays.remove(day) } else { weekdays.insert(day) }
+                                } label: {
+                                    Text(Commute.weekdayNames[day] ?? "")
+                                        .font(.subheadline.weight(.medium))
+                                        .frame(maxWidth: .infinity, minHeight: 36)
+                                        .background(on ? Color.accentColor : Color(.tertiarySystemFill), in: Circle())
+                                        .foregroundStyle(on ? Color.white : Color.primary)
                                 }
-                                Divider()
-                                HStack(spacing: 6) {
-                                    ForEach(Commute.weekdayOrder, id: \.self) { day in
-                                        let on = weekdays.contains(day)
-                                        Button {
-                                            if on { weekdays.remove(day) } else { weekdays.insert(day) }
-                                        } label: {
-                                            Text(Commute.weekdayNames[day] ?? "")
-                                                .font(.subheadline.weight(.semibold))
-                                                .frame(maxWidth: .infinity, minHeight: 38)
-                                                .background(on ? Color.accentColor : Color(.tertiarySystemFill), in: Circle())
-                                                .foregroundStyle(on ? Color.white : Color.primary)
-                                        }
-                                        .buttonStyle(.plain)
-                                        .accessibilityLabel("\(Commute.weekdayNames[day] ?? "")요일")
-                                        .accessibilityAddTraits(on ? .isSelected : [])
-                                    }
-                                }
-                                .padding(14)
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("\(Commute.weekdayNames[day] ?? "")요일")
+                                .accessibilityAddTraits(on ? .isSelected : [])
                             }
                         }
+                        .padding(.vertical, 2)
                     }
+                } header: {
+                    Text("알림")
+                } footer: {
+                    Text(alarm ? "알림을 누르면 이 경로로 바로 안내를 시작합니다." : "켜 두면 고른 요일의 그 시각에 알림이 울립니다.")
                 }
 
                 if model.commute(kind) != nil {
-                    Button(role: .destructive) {
-                        model.deleteCommute(kind)
-                        dismiss()
-                    } label: {
-                        Text("\(kind.title) 경로 지우기")
-                            .foregroundStyle(.red)
-                            .frame(maxWidth: .infinity, minHeight: 50)
-                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .contentShape(RoundedRectangle(cornerRadius: 16))
+                    Section {
+                        Button("\(kind.title) 경로 지우기", role: .destructive) {
+                            model.deleteCommute(kind)
+                            dismiss()
+                        }
                     }
-                    .buttonStyle(.plain)
                 }
             }
             .navigationTitle("\(kind.title) 경로")
@@ -112,8 +114,12 @@ struct CommuteEditView: View {
                 }
             }
             .navigationDestination(item: $picking) { field in
-                StationSearchView(title: field == .from ? "출발역" : "도착역", prompt: "역 이름 또는 초성") { station in
-                    if field == .from { from = station } else { to = station }
+                StationSearchView(title: field.title, prompt: "역 이름 또는 초성") { station in
+                    switch field {
+                    case .from: from = station
+                    case .via: via = station
+                    case .to: to = station
+                    }
                     picking = nil
                 }
             }
@@ -121,30 +127,31 @@ struct CommuteEditView: View {
         .onAppear(perform: load)
     }
 
-    /// 역을 고르는 카드. 골랐으면 그 역의 노선 색 카드로, 아직이면 점선 빈 칸으로 보인다.
-    private func stationRow(_ title: String, value: String?, field: Field) -> some View {
+    /// 역을 고르는 줄. 고른 역은 노선 배지와 함께 오른쪽에 보인다.
+    private func stationRow(_ field: Field, value: String?) -> some View {
         Button {
             picking = field
         } label: {
-            if let value {
-                StationCard(name: value)
-            } else {
-                HStack(spacing: 10) {
-                    Text(title)
-                        .foregroundStyle(.primary)
-                    Spacer()
-                    Text("선택")
-                        .foregroundStyle(Color.accentColor)
-                    Chevron()
+            HStack(spacing: 8) {
+                Text(field.title)
+                    .foregroundStyle(Color.primary)
+                Spacer(minLength: 8)
+                if let value {
+                    Text(value)
+                        .foregroundStyle(Color.secondary)
+                        .lineLimit(1)
+                    HStack(spacing: 3) {
+                        ForEach(StationDirectory.lines(of: value).prefix(3)) { LineBadge(line: $0, compact: true) }
+                    }
+                } else {
+                    Text(field == .via ? "없음" : "선택")
+                        .foregroundStyle(field == .via ? AnyShapeStyle(Color.secondary) : AnyShapeStyle(Color.accentColor))
                 }
-                .padding(.horizontal, 16)
-                .frame(minHeight: 54)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 16))
+                Chevron()
             }
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(title), \(value ?? "선택 안 함")")
+        .accessibilityLabel("\(field.title), \(value ?? "선택 안 함")")
         .accessibilityHint("눌러서 역을 고릅니다")
     }
 
@@ -152,6 +159,7 @@ struct CommuteEditView: View {
         if let saved = model.commute(kind) {
             from = saved.from
             to = saved.to
+            via = saved.via
             alarm = saved.alarm
             time = saved.time
             weekdays = saved.weekdays
@@ -170,7 +178,7 @@ struct CommuteEditView: View {
     private func save() {
         guard let from, let to else { return }
         let parts = Calendar.current.dateComponents([.hour, .minute], from: time)
-        model.saveCommute(Commute(kind: kind, from: from, to: to, alarm: alarm,
+        model.saveCommute(Commute(kind: kind, from: from, to: to, via: via, alarm: alarm,
                                   hour: parts.hour ?? 8, minute: parts.minute ?? 0, weekdays: weekdays))
         dismiss()
     }

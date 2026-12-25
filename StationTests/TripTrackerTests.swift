@@ -31,6 +31,19 @@ final class TripTrackerTests: XCTestCase {
         XCTAssertEqual(TripTracker.pollSeconds(phase: .riding(5), idle: 0, errors: 0, blocked: false, alightStopsBefore: 1), 15)
     }
 
+    // MARK: - 예상 시각에 울리는 예약 알림
+
+    /// 같은 위치에서 갱신이 거듭돼도 예약 시각이 뒤로 밀리지 않고, 위치를 확인하는 동안에는 울리지 않는다.
+    func testFallbackDelayCountsFromWhenTheTrainWasSeen() {
+        XCTAssertEqual(TripTracker.fallbackDelay(estimate: 180, elapsed: 0), 180)
+        XCTAssertEqual(TripTracker.fallbackDelay(estimate: 180, elapsed: 60), 120, "지난 시간만큼 당긴다")
+        XCTAssertEqual(TripTracker.fallbackDelay(estimate: 180, elapsed: 170), TripTracker.minimumFallbackDelay)
+        XCTAssertEqual(TripTracker.fallbackDelay(estimate: 60, elapsed: 600), TripTracker.minimumFallbackDelay, "예상보다 늦는 열차")
+        XCTAssertEqual(TripTracker.fallbackDelay(estimate: 180, elapsed: -5), 180)
+        // 열차를 따라가는 동안의 확인 간격(가장 길 때 15초)보다 길어야, 앱이 보고 있는 동안에는 예상 알림이 울리지 않는다.
+        XCTAssertGreaterThan(TripTracker.minimumFallbackDelay, TripTracker.pollSeconds(phase: .riding(10), idle: 0, errors: 0, blocked: false, alightStopsBefore: 1))
+    }
+
     // MARK: - 화면의 열차 위치
 
     func testTrainMovesBetweenUpdatesButNeverPastTheNextStation() {

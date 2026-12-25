@@ -11,6 +11,53 @@ final class RouteTests: XCTestCase {
         XCTAssertLessThanOrEqual(fewest.seconds - fastest.seconds, RoutePlanner.maxExtraSeconds)
     }
 
+    // MARK: - 경유역
+
+    /// 경유역이 같은 노선 위에 있으면 내리지 않고 그대로 타고 간다.
+    func testViaOnTheSameLineStaysOnTheTrain() throws {
+        let option = try XCTUnwrap(RoutePlanner.options(from: "서현", to: "선릉", via: "수서").first)
+        XCTAssertEqual(option.legs.count, 1)
+        XCTAssertTrue(option.legs[0].path.map { option.legs[0].line.stations[$0] }.contains("수서"))
+        XCTAssertEqual(option.legs[0].destName, "선릉")
+    }
+
+    /// 경유역을 거치도록 길이 바뀌고, 구간은 끊기지 않고 이어진다.
+    func testViaChangesTheRoute() throws {
+        let direct = try XCTUnwrap(RoutePlanner.options(from: "서현", to: "강남").first)
+        let via = try XCTUnwrap(RoutePlanner.options(from: "서현", to: "강남", via: "수서").first)
+        let names = { (legs: [Leg]) in legs.flatMap { leg in leg.path.map { leg.line.stations[$0] } } }
+        XCTAssertFalse(names(direct.legs).contains("수서"))
+        XCTAssertTrue(names(via.legs).contains("수서"))
+        XCTAssertEqual(via.legs.first?.boardName, "서현")
+        XCTAssertEqual(via.legs.last?.destName, "강남")
+        for (a, b) in zip(via.legs, via.legs.dropFirst()) {
+            XCTAssertEqual(SubwayLine.transferKey(a.destName), SubwayLine.transferKey(b.boardName))
+        }
+        XCTAssertGreaterThanOrEqual(via.seconds, direct.seconds)
+    }
+
+    func testNoRouteThroughUnknownVia() {
+        XCTAssertTrue(RoutePlanner.options(from: "서현", to: "강남", via: "없는역").isEmpty)
+    }
+
+    // MARK: - 노선 그림에 덧붙이는 역
+
+    func testApproachStopsAtTheEndOfTheLine() {
+        let line = Fixture.line("4호선", through: "혜화")
+        XCTAssertEqual(line.approach(to: 2, increasing: true, count: 5), [0, 1])
+        XCTAssertEqual(line.approach(to: 5, increasing: true, count: 3), [2, 3, 4])
+        let last = line.stations.count - 1
+        XCTAssertEqual(line.approach(to: last - 1, increasing: false, count: 3), [last])
+    }
+
+    func testApproachWrapsAroundTheLoop() {
+        let line = Fixture.line("2호선", through: "강남")
+        XCTAssertTrue(line.isLoop)
+        let n = line.stations.count
+        XCTAssertEqual(line.approach(to: 1, increasing: true, count: 3), [n - 2, n - 1, 0])
+        XCTAssertEqual(line.approach(to: n - 1, increasing: false, count: 2), [1, 0])
+    }
+
     func testNoRouteForSameOrUnknownStation() {
         XCTAssertTrue(RoutePlanner.options(from: "강남", to: "강남").isEmpty)
         XCTAssertTrue(RoutePlanner.options(from: "강남", to: "없는역").isEmpty)

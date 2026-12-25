@@ -132,11 +132,12 @@ enum RoutePlanner {
     }
 
     /// 고를 수 있는 경로들. 맨 앞은 항상 가장 빠른 경로이고, 환승이 더 적으면서 많이 느리지 않은 경로가 있으면 뒤에 붙는다.
-    static func options(from: String, to: String) -> [RouteOption] {
-        guard let fast = plan(from: from, to: to) else { return [] }
+    /// `via`를 주면 그 역을 거쳐 가는 경로만 찾는다.
+    static func options(from: String, to: String, via: String? = nil) -> [RouteOption] {
+        guard let fast = plan(from: from, to: to, via: via) else { return [] }
         let fastest = RouteOption(kind: .fastest, legs: fast, seconds: seconds(for: fast))
         // 환승에 아주 큰 값을 매기면 환승 횟수가 가장 적은 경로 가운데 가장 빠른 것이 나온다.
-        guard fast.count > 1, let few = plan(from: from, to: to, transferPenalty: 1_000_000), few.count < fast.count else { return [fastest] }
+        guard fast.count > 1, let few = plan(from: from, to: to, via: via, transferPenalty: 1_000_000), few.count < fast.count else { return [fastest] }
         let fewest = RouteOption(kind: .fewestTransfers, legs: few, seconds: seconds(for: few))
         return fewest.seconds - fastest.seconds <= maxExtraSeconds ? [fastest, fewest] : [fastest]
     }
@@ -147,6 +148,24 @@ enum RoutePlanner {
         let extra = options[1].seconds - options[0].seconds
         let saved = Double(options[0].transfers - options[1].transfers)
         return extra <= saved * 180 ? .fewestTransfers : .fastest
+    }
+
+    /// 경유역을 거치는 경로. 출발역→경유역, 경유역→도착역을 따로 찾아 잇는다.
+    /// 경유역에서 같은 열차를 그대로 타고 가면 되는 경우에는 두 구간을 하나로 합친다.
+    static func plan(from: String, to: String, via: String?, transferPenalty: Int = 0) -> [Leg]? {
+        guard let via else { return plan(from: from, to: to, transferPenalty: transferPenalty) }
+        guard let first = plan(from: from, to: via, transferPenalty: transferPenalty),
+              let second = plan(from: via, to: to, transferPenalty: transferPenalty) else { return nil }
+        return join(first, second)
+    }
+
+    static func join(_ first: [Leg], _ second: [Leg]) -> [Leg] {
+        guard let a = first.last, let b = second.first,
+              a.line.id == b.line.id, a.increasing == b.increasing, a.dest == b.board,
+              // 순환선에서 한 바퀴를 넘게 도는 경로는 합치지 않는다.
+              Set(a.path).intersection(b.path.dropFirst()).isEmpty else { return first + second }
+        let merged = Leg(line: a.line, increasing: a.increasing, path: a.path + b.path.dropFirst())
+        return first.dropLast() + [merged] + second.dropFirst()
     }
 
     static func plan(from: String, to: String, transferPenalty: Int = 0) -> [Leg]? {

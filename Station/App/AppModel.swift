@@ -93,6 +93,8 @@ final class AppModel {
     private(set) var favorites: [String]
     private(set) var recents: [String]
     var departure: String? { didSet { UserDefaults.standard.set(departure, forKey: "departure") } }
+    /// 거쳐 갈 역. 이번 안내에만 쓰고, 안내가 끝나면 지운다.
+    var via: String?
     var trip: TripTracker?
     /// 지금 안내의 출발·도착역으로 고를 수 있는 경로들. 하나뿐이면 고를 것이 없다.
     private(set) var routeOptions: [RouteOption] = []
@@ -130,6 +132,7 @@ final class AppModel {
     private struct SavedTrip: Codable {
         var from: String
         var to: String
+        var via: String?
         var kind: String
         /// 저장할 때의 경로. 역 목록이나 경로 계산이 바뀌어 달라졌으면 복원하지 않는다.
         var legs: [String]
@@ -150,7 +153,7 @@ final class AppModel {
             UserDefaults.standard.removeObject(forKey: Self.savedTripKey)
             return
         }
-        let saved = SavedTrip(from: tracker.originName, to: tracker.destName, kind: routeKind.rawValue, legs: Self.signature(tracker.legs),
+        let saved = SavedTrip(from: tracker.originName, to: tracker.destName, via: tracker.via, kind: routeKind.rawValue, legs: Self.signature(tracker.legs),
                               savedAt: Date(), state: tracker.saved)
         UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: Self.savedTripKey)
     }
@@ -164,11 +167,12 @@ final class AppModel {
             defaults.removeObject(forKey: Self.savedTripKey)
             return
         }
-        let options = RoutePlanner.options(from: saved.from, to: saved.to)
+        let options = RoutePlanner.options(from: saved.from, to: saved.to, via: saved.via)
         guard let option = options.first(where: { $0.kind == kind }), Self.signature(option.legs) == saved.legs else {
             defaults.removeObject(forKey: Self.savedTripKey)
             return
         }
+        via = saved.via
         routeOptions = options
         begin(option, restoring: saved.state)
     }
@@ -225,6 +229,7 @@ final class AppModel {
         guard let commute = commute(kind) else { return }
         departure = commute.from
         departureIsAuto = false
+        via = commute.via
         startTrip(to: commute.to)
     }
 
@@ -281,11 +286,15 @@ final class AppModel {
             alertMessage = "출발역을 먼저 정해 주세요."
             return
         }
-        let options = RoutePlanner.options(from: departure, to: destination)
+        // 경유역이 출발역이나 도착역과 같으면 거칠 것이 없다.
+        let key = SubwayLine.transferKey
+        if let stop = via, key(stop) == key(departure) || key(stop) == key(destination) { via = nil }
+        let options = RoutePlanner.options(from: departure, to: destination, via: via)
         guard !options.isEmpty else {
             alertMessage = departure == destination
                 ? "출발역과 도착역이 같습니다."
-                : "\(departure)에서 \(destination)까지 가는 경로를 찾지 못했습니다."
+                : via.map { "\(departure)에서 \($0)을(를) 거쳐 \(destination)까지 가는 경로를 찾지 못했습니다." }
+                    ?? "\(departure)에서 \(destination)까지 가는 경로를 찾지 못했습니다."
             return
         }
         routeOptions = options
@@ -313,7 +322,7 @@ final class AppModel {
         trip?.stop()
         liveActivity.end()
         routeKind = option.kind
-        let tracker = TripTracker(legs: option.legs, service: service, settings: settings, notifier: notifier)
+        let tracker = TripTracker(legs: option.legs, via: via, service: service, settings: settings, notifier: notifier)
         trip = tracker
         tracker.onUpdate = { [weak self, weak tracker] in
             guard let self, let tracker, self.trip === tracker else { return }
@@ -331,6 +340,7 @@ final class AppModel {
     func endTrip() {
         trip?.stop()
         trip = nil
+        via = nil
         UserDefaults.standard.removeObject(forKey: Self.savedTripKey)
         routeOptions = []
         banner = nil

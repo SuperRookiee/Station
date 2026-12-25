@@ -1,85 +1,118 @@
 import SwiftUI
 
-/// 역 하나를 보여 주는 카드. 노선은 색 배지로 보인다.
-struct StationCard: View {
+/// 목록에서 역 하나를 보여 주는 줄. 노선은 색 배지로 보인다.
+struct StationRow: View {
     let name: String
     /// 역 이름 앞에 붙일 작은 아이콘 (최근 기록 등)
     var icon: String?
-    var showsChevron = true
 
     var body: some View {
         let lines = StationDirectory.lines(of: name)
-        HStack(spacing: 10) {
-            // 노선이 많은 환승역은 이름 옆에 다 들어가지 않으므로 아래 줄로 내린다.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    title
-                    Spacer(minLength: 8)
-                    badges(lines)
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    title
-                    badges(lines)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+        // 노선이 많은 환승역은 이름 옆에 다 들어가지 않으므로 아래 줄로 내린다.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                title
+                Spacer(minLength: 8)
+                badges(lines)
             }
-            if showsChevron { Chevron() }
+            VStack(alignment: .leading, spacing: 6) {
+                title
+                badges(lines)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .frame(minHeight: 54)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 16))
+        .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name), \(lines.map(\.name).joined(separator: ", "))")
     }
 
     private var title: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             if let icon {
                 Image(systemName: icon)
-                    .font(.footnote)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Color.secondary)
             }
             Text(name)
-                .font(.body.weight(.medium))
-                .foregroundStyle(.primary)
+                .foregroundStyle(Color.primary)
                 .lineLimit(1)
         }
     }
 
     private func badges(_ lines: [SubwayLine]) -> some View {
         HStack(spacing: 4) {
-            ForEach(lines) { LineBadge(line: $0) }
+            ForEach(lines) { LineBadge(line: $0, compact: true) }
         }
     }
 }
 
-/// 옆으로 늘어놓는 작은 역 카드. 자주 가는 도착역에 쓴다.
-struct StationTile: View {
-    let name: String
+struct LineBadge: View {
+    let line: SubwayLine
+    /// 좁은 곳에 쓰는 작은 크기
+    var compact = false
 
     var body: some View {
-        let lines = StationDirectory.lines(of: name)
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 3) {
-                ForEach(lines.prefix(3)) { LineBadge(line: $0, compact: true) }
-                if lines.count > 3 {
-                    Text("+\(lines.count - 3)")
-                        .font(.caption2.bold())
-                        .foregroundStyle(.secondary)
-                }
+        let size: CGFloat = compact ? 20 : 26
+        Text(line.badge)
+            .font(compact ? .caption2.bold() : .caption.bold())
+            .foregroundStyle(.white)
+            .padding(.horizontal, line.badge.count > 1 ? (compact ? 6 : 8) : 0)
+            .frame(minWidth: size, minHeight: size)
+            .background(line.badgeColor, in: Capsule())
+            .accessibilityLabel(line.name)
+    }
+}
+
+/// 검색어에 맞는 역 목록.
+struct StationResults: View {
+    let query: String
+    /// 목록에서 뺄 역 (도착역을 고를 때의 출발역)
+    var exclude: String?
+    let onSelect: (String) -> Void
+
+    var body: some View {
+        let results = StationDirectory.search(query).filter { $0.name != exclude }
+        List(results) { entry in
+            Button {
+                onSelect(entry.name)
+            } label: {
+                StationRow(name: entry.name)
             }
-            Text(name)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
         }
-        .padding(12)
-        .frame(minWidth: 104, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 16))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(name), \(lines.map(\.name).joined(separator: ", "))")
+        .listStyle(.plain)
+        .overlay {
+            if results.isEmpty {
+                ContentUnavailableView("찾는 역이 없어요", systemImage: "magnifyingglass",
+                                       description: Text("‘\(query)’와 맞는 역이 없습니다. 역 이름의 일부나 초성(예: ㄱㄴ)으로 찾아보세요."))
+            }
+        }
+        .scrollDismissesKeyboard(.immediately)
+    }
+}
+
+/// 전 노선의 역을 이름으로 찾는 화면. 출발역·경유역·즐겨찾기 선택에 함께 쓴다.
+struct StationSearchView: View {
+    let title: String
+    let prompt: String
+    var exclude: String?
+    let onSelect: (String) -> Void
+    @State private var query = ""
+    @State private var searching = false
+
+    var body: some View {
+        StationResults(query: query, exclude: exclude, onSelect: onSelect)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query, isPresented: $searching, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
+            .autocorrectionDisabled()
+            .onSubmit(of: .search) {
+                // 결과가 하나뿐이면 바로 고른다.
+                let results = StationDirectory.search(query).filter { $0.name != exclude }
+                if results.count == 1 { onSelect(results[0].name) }
+            }
+            .task {
+                // 화면이 다 뜬 뒤에 검색 칸을 열어야 자판이 올라온다.
+                try? await Task.sleep(for: .milliseconds(350))
+                searching = true
+            }
     }
 }

@@ -168,6 +168,16 @@ struct SubwayLine: Identifiable {
         }
     }
 
+    /// `board`역으로 들어오는 쪽의 역들을 먼 곳부터 `count`개까지. 노선 끝이면 있는 만큼만 준다.
+    func approach(to board: Int, increasing: Bool, count: Int) -> [Int] {
+        let n = stations.count, sign = increasing ? 1 : -1
+        return stride(from: count, to: 0, by: -1).compactMap { k in
+            let raw = board - k * sign
+            if isLoop { return ((raw % n) + n) % n }
+            return (0..<n).contains(raw) ? raw : nil
+        }
+    }
+
     /// 이 열차가 `dest`역까지 가는지. 같은 노선의 다른 계통(지선)과 중간 종착 열차를 걸러낸다.
     /// 행선지를 어느 계통에서도 찾을 수 없으면 간다고 본다.
     func trainReaches(_ train: Train, dest: Int) -> Bool {

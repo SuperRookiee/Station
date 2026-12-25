@@ -12,6 +12,8 @@ struct Commute: Codable, Identifiable, Equatable {
     var kind: Kind
     var from: String
     var to: String
+    /// 거쳐 갈 역. 없으면 가장 빠른 길로 간다.
+    var via: String?
     var alarm = false
     var hour: Int
     var minute: Int
