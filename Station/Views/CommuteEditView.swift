@@ -38,14 +38,10 @@ struct CommuteEditView: View {
                             withAnimation { swap(&from, &to) }
                         } label: {
                             Label("출발역과 도착역 바꾸기", systemImage: "arrow.up.arrow.down")
-                                .font(.footnote.weight(.semibold))
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 9)
-                                .background(Color.accentColor.opacity(0.14), in: Capsule())
-                                .contentShape(Capsule())
                         }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Color.accentColor)
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .controlSize(.small)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                     if let from, let to, SubwayLine.transferKey(from) == SubwayLine.transferKey(to) {
@@ -95,11 +91,10 @@ struct CommuteEditView: View {
                         model.deleteCommute(kind)
                         dismiss()
                     } label: {
-                        Label("\(kind.title) 경로 지우기", systemImage: "trash")
-                            .font(.body.weight(.medium))
+                        Text("\(kind.title) 경로 지우기")
                             .foregroundStyle(.red)
                             .frame(maxWidth: .infinity, minHeight: 50)
-                            .background(Color.red.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .contentShape(RoundedRectangle(cornerRadius: 16))
                     }
                     .buttonStyle(.plain)
@@ -132,24 +127,19 @@ struct CommuteEditView: View {
             picking = field
         } label: {
             if let value {
-                StationCard(name: value, icon: field == .from ? "circle" : "circle.fill")
+                StationCard(name: value)
             } else {
                 HStack(spacing: 10) {
-                    Image(systemName: "plus.circle.fill")
-                        .foregroundStyle(Color.accentColor)
-                    Text("\(title) 선택")
-                        .font(.headline)
-                        .foregroundStyle(Color.accentColor)
+                    Text(title)
+                        .foregroundStyle(.primary)
                     Spacer()
+                    Text("선택")
+                        .foregroundStyle(Color.accentColor)
                     Chevron()
                 }
-                .padding(.leading, 20)
-                .padding(.trailing, 14)
+                .padding(.horizontal, 16)
                 .frame(minHeight: 54)
-                .background {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(Color.secondary.opacity(0.4), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-                }
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: 16))
             }
         }

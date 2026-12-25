@@ -65,18 +65,18 @@ extension CardGroup where Accessory == EmptyView {
     }
 }
 
-/// 색 바탕에 아이콘을 넣은 둥근 네모.
+/// 색 바탕에 흰 아이콘을 넣은 둥근 네모. 시스템 설정의 아이콘과 같은 모양이다.
 struct IconBubble: View {
     let systemName: String
     var color: Color = .accentColor
-    var size: CGFloat = 34
+    var size: CGFloat = 30
 
     var body: some View {
         Image(systemName: systemName)
-            .font(.system(size: size * 0.46, weight: .semibold))
-            .foregroundStyle(color)
+            .font(.system(size: size * 0.5, weight: .medium))
+            .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(color.opacity(0.18), in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+            .background(color.gradient, in: RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
             .accessibilityHidden(true)
     }
 }
@@ -108,8 +108,8 @@ struct CardRow<Trailing: View>: View {
             trailing
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 11)
-        .frame(minHeight: 56)
+        .padding(.vertical, 10)
+        .frame(minHeight: 52)
         .contentShape(Rectangle())
     }
 }
@@ -145,15 +145,15 @@ struct CardToggle: View {
             }
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 11)
-        .frame(minHeight: 56)
+        .padding(.vertical, 10)
+        .frame(minHeight: 52)
     }
 }
 
 /// 카드 안에서 줄 사이에 긋는 선. 아이콘 너비만큼 들여 쓴다.
 struct CardDivider: View {
     var body: some View {
-        Divider().padding(.leading, 60)
+        Divider().padding(.leading, 56)
     }
 }
 

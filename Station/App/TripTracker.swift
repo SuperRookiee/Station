@@ -27,6 +27,8 @@ final class TripTracker: Identifiable {
     private(set) var lastUpdated: Date?
     private(set) var errorMessage: String?
     private(set) var isRefreshing = false
+    /// 고른 열차가 지금 상태(어느 역에 진입·도착·출발)가 된 때. 다음 갱신이 올 때까지 화면의 열차를 조금씩 움직이는 데 쓴다.
+    private(set) var positionSince: Date?
 
     @ObservationIgnored private let service: TrainService
     @ObservationIgnored private let settings: AppSettings
@@ -172,32 +174,70 @@ final class TripTracker: Identifiable {
     var canRefreshManually: Bool {
         guard phase != .arrived, !isRefreshing else { return false }
         guard let lastUpdated else { return true }
-        return Date().timeIntervalSince(lastUpdated) >= 10
+        return Date().timeIntervalSince(lastUpdated) >= 5
     }
 
     /// 화면의 노선 띠에 그릴 역들. 승차 전에는 열차가 오고 있는 구간을 앞에 덧붙인다.
+    /// 탈 열차를 아직 고르지 않았으면, 먼저 올 열차 몇 대가 보이도록 덧붙인다.
     var strip: [Int] {
         let leg = leg
-        guard !boarded, let train,
-              let d = leg.line.distance(from: train.stationIndex, to: leg.board, increasing: leg.increasing),
+        guard !boarded else { return leg.path }
+        let lead = train ?? candidates.prefix(3).last(where: { $0.stops <= 6 })?.train
+        guard let lead,
+              let d = leg.line.distance(from: lead.stationIndex, to: leg.board, increasing: leg.increasing),
               d > 0, d <= 8 else { return leg.path }
-        return leg.line.path(from: train.stationIndex, to: leg.board, increasing: leg.increasing).dropLast() + leg.path
+        return leg.line.path(from: lead.stationIndex, to: leg.board, increasing: leg.increasing).dropLast() + leg.path
+    }
+
+    /// 노선 띠에서 이번 역으로 보여 줄 자리. 열차를 골랐으면 열차가 있는 역, 아니면 타는 역.
+    var focusIndex: Int {
+        let strip = strip
+        if let train, let i = strip.firstIndex(of: train.stationIndex) { return i }
+        return strip.firstIndex(of: leg.board) ?? 0
+    }
+
+    /// 노선 띠에서 열차가 있는 곳. 정수는 역(띠에서의 순서), 소수는 역과 역 사이다. 띠에 없으면 nil.
+    /// 서버가 주는 것은 "어느 역에 진입·도착·출발"뿐이라, 그 사이는 지난 시간과 역 사이 운행 시간으로 어림한다.
+    func trainPosition(at now: Date = Date()) -> Double? {
+        let strip = strip
+        guard let train, let i = strip.firstIndex(of: train.stationIndex) else { return nil }
+        let line = leg.line
+        let elapsed = positionSince.map { now.timeIntervalSince($0) } ?? 0
+        let segment: Double
+        switch train.status {
+        case .arrived: segment = 0
+        case .approaching: segment = i > 0 ? line.seconds(between: strip[i - 1], and: strip[i]) : 120
+        case .departed: segment = i < strip.count - 1 ? line.seconds(between: strip[i], and: strip[i + 1]) : 120
+        }
+        return Double(i) + Self.offset(status: train.status, elapsed: elapsed, segment: segment)
+    }
+
+    /// 역을 기준으로 열차가 얼마나 앞(-)이나 뒤(+)에 있는지, 역 사이를 1로 본 값.
+    /// 출발한 열차는 다음 역 쪽으로 절반까지만, 다가오는 열차는 역 바로 앞까지만 움직인다. 그 너머는 다음 갱신이 알려 준다.
+    static func offset(status: Train.Status, elapsed: TimeInterval, segment: Double) -> Double {
+        let moved = segment > 0 ? max(0, elapsed) / segment : 0
+        switch status {
+        case .arrived: return 0
+        case .approaching: return -max(0.12, 0.45 - moved)
+        case .departed: return min(0.5, 0.1 + moved)
+        }
     }
 
     /// 실시간 API를 다시 부르기까지 기다릴 시간(초).
-    /// 하루 호출 한도(키 하나에 1,000회)가 있고 30초보다 자주 불러도 값이 거의 바뀌지 않으므로 30초가 가장 짧다.
-    /// 열차가 아직 멀거나, 아무것도 고르지 않은 채 오래 켜 두었거나, 불러도 소용없을 때는 더 띄운다.
+    /// 열차를 따라가는 동안에는 10초마다 불러 화면이 실제 위치를 바로 따라가게 한다.
+    /// 하루 호출 한도(키 하나에 1,000회)가 있으므로, 열차가 아직 멀거나 아무것도 고르지 않은 채 오래 켜 두었거나
+    /// 불러도 소용없을 때는 간격을 띄운다. 10초 간격이면 한도로 2시간 40분쯤 안내할 수 있다.
     static func pollSeconds(phase: Phase, idle: TimeInterval, errors: Int, blocked: Bool, alightStopsBefore: Int) -> Double {
         if blocked { return 300 }
         if errors > 3 { return 60 }   // 터널에서 잠깐 끊긴 것일 수 있어 처음 몇 번은 바로 다시 해 본다.
         switch phase {
         case .choosing, .lost:
-            return idle < 10 * 60 ? 30 : idle < 30 * 60 ? 60 : 120
+            return idle < 5 * 60 ? 15 : idle < 30 * 60 ? 60 : 120
         case .waiting(let stops):
-            return stops >= 6 ? 60 : 30
+            return stops >= 6 ? 20 : 10
         case .riding(let stops):
-            // 알림을 줄 역이 가까워지면 촘촘히 본다. 역 사이가 보통 1분 30초 이상이라 60초 간격으로도 역을 건너뛰지 않는다.
-            return stops > alightStopsBefore + 2 ? 60 : 30
+            // 알림을 줄 역이 아직 멀면 조금 느슨하게 본다.
+            return stops > alightStopsBefore + 2 ? 15 : 10
         case .arrived:
             return 300
         }
@@ -238,6 +278,7 @@ final class TripTracker: Identifiable {
         trainNo = id
         if let picked = candidates.first(where: { $0.id == id }) {
             train = picked.train
+            positionSince = Date()
             phase = .waiting(picked.stops)
         }
         onUpdate?()
@@ -255,6 +296,7 @@ final class TripTracker: Identifiable {
     private func resetLegState() {
         trainNo = nil
         train = nil
+        positionSince = nil
         boarded = false
         missCount = 0
         lastAnnouncedStation = nil
@@ -353,6 +395,9 @@ final class TripTracker: Identifiable {
             return
         }
         missCount = 0
+        if train?.stationIndex != current.stationIndex || train?.status != current.status || positionSince == nil {
+            positionSince = Date()
+        }
         train = current
 
         guard let position = leg.path.firstIndex(of: current.stationIndex) else {

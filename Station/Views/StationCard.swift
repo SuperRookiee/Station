@@ -1,42 +1,6 @@
 import SwiftUI
 
-/// 역이 속한 노선 색을 차례로 나눠 칠한 띠. 환승역은 노선 수만큼 색이 나뉜다.
-struct LineStripe: View {
-    let lines: [SubwayLine]
-    var axis: Axis = .vertical
-
-    var body: some View {
-        let colors = lines.isEmpty ? [Color.gray] : lines.map(\.color)
-        Group {
-            if axis == .vertical {
-                VStack(spacing: 0) { ForEach(Array(colors.enumerated()), id: \.offset) { $0.element } }
-            } else {
-                HStack(spacing: 0) { ForEach(Array(colors.enumerated()), id: \.offset) { $0.element } }
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// 노선 색이 왼쪽 띠와 옅은 바탕으로 들어간 카드 바탕.
-struct StationCardBackground: View {
-    let lines: [SubwayLine]
-    /// 바탕에 노선 색을 얼마나 진하게 깔지 (0이면 띠만)
-    var tint: Double = 0.16
-    var cornerRadius: CGFloat = 16
-
-    var body: some View {
-        let color = lines.first?.color ?? .gray
-        ZStack(alignment: .leading) {
-            Color(.secondarySystemGroupedBackground)
-            LinearGradient(colors: [color.opacity(tint), color.opacity(tint * 0.2)], startPoint: .leading, endPoint: .trailing)
-            LineStripe(lines: lines).frame(width: 6)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-    }
-}
-
-/// 역 하나를 보여 주는 카드. 왼쪽 띠와 바탕에 그 역의 노선 색이 들어간다.
+/// 역 하나를 보여 주는 카드. 노선은 색 배지로 보인다.
 struct StationCard: View {
     let name: String
     /// 역 이름 앞에 붙일 작은 아이콘 (최근 기록 등)
@@ -59,32 +23,26 @@ struct StationCard: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if showsChevron {
-                Image(systemName: "chevron.right")
-                    .font(.caption.bold())
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
-            }
+            if showsChevron { Chevron() }
         }
-        .padding(.leading, 20)
-        .padding(.trailing, 14)
-        .padding(.vertical, 13)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
         .frame(minHeight: 54)
-        .background(StationCardBackground(lines: lines))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 16))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name), \(lines.map(\.name).joined(separator: ", "))")
     }
 
     private var title: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             if let icon {
                 Image(systemName: icon)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.tertiary)
             }
             Text(name)
-                .font(.headline)
+                .font(.body.weight(.medium))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
         }
@@ -103,11 +61,7 @@ struct StationTile: View {
 
     var body: some View {
         let lines = StationDirectory.lines(of: name)
-        VStack(alignment: .leading, spacing: 8) {
-            Text(name)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
-                .lineLimit(1)
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 3) {
                 ForEach(lines.prefix(3)) { LineBadge(line: $0, compact: true) }
                 if lines.count > 3 {
@@ -116,20 +70,15 @@ struct StationTile: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            Text(name)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 16)
-        .padding(.bottom, 11)
-        .frame(minWidth: 96, alignment: .leading)
-        .background {
-            ZStack(alignment: .top) {
-                Color(.secondarySystemGroupedBackground)
-                (lines.first?.color ?? .gray).opacity(0.14)
-                LineStripe(lines: lines, axis: .horizontal).frame(height: 6)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 14))
+        .padding(12)
+        .frame(minWidth: 104, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 16))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name), \(lines.map(\.name).joined(separator: ", "))")
     }

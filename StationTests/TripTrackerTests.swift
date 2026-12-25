@@ -10,16 +10,16 @@ final class TripTrackerTests: XCTestCase {
     }
 
     func testPollsOftenWhenItMatters() {
-        XCTAssertEqual(poll(.choosing), 30)
-        XCTAssertEqual(poll(.waiting(2)), 30)
-        XCTAssertEqual(poll(.riding(3)), 30, "알림을 줄 역이 가까울 때")
-        XCTAssertEqual(poll(.riding(0)), 30)
-        XCTAssertEqual(poll(.riding(3), errors: 2), 30, "잠깐 끊긴 것은 바로 다시 해 본다")
+        XCTAssertEqual(poll(.choosing), 15)
+        XCTAssertEqual(poll(.waiting(2)), 10)
+        XCTAssertEqual(poll(.riding(3)), 10, "알림을 줄 역이 가까울 때")
+        XCTAssertEqual(poll(.riding(0)), 10)
+        XCTAssertEqual(poll(.riding(3), errors: 2), 10, "잠깐 끊긴 것은 바로 다시 해 본다")
     }
 
     func testPollsLessWhenFarOrIdleOrBlocked() {
-        XCTAssertEqual(poll(.waiting(8)), 60)
-        XCTAssertEqual(poll(.riding(10)), 60)
+        XCTAssertEqual(poll(.waiting(8)), 20)
+        XCTAssertEqual(poll(.riding(10)), 15)
         XCTAssertEqual(poll(.choosing, idle: 15 * 60), 60)
         XCTAssertEqual(poll(.lost, idle: 45 * 60), 120)
         XCTAssertEqual(poll(.riding(1), errors: 5), 60)
@@ -27,8 +27,20 @@ final class TripTrackerTests: XCTestCase {
     }
 
     func testFarThresholdFollowsAlertSetting() {
-        XCTAssertEqual(TripTracker.pollSeconds(phase: .riding(5), idle: 0, errors: 0, blocked: false, alightStopsBefore: 3), 30)
-        XCTAssertEqual(TripTracker.pollSeconds(phase: .riding(5), idle: 0, errors: 0, blocked: false, alightStopsBefore: 1), 60)
+        XCTAssertEqual(TripTracker.pollSeconds(phase: .riding(5), idle: 0, errors: 0, blocked: false, alightStopsBefore: 3), 10)
+        XCTAssertEqual(TripTracker.pollSeconds(phase: .riding(5), idle: 0, errors: 0, blocked: false, alightStopsBefore: 1), 15)
+    }
+
+    // MARK: - 화면의 열차 위치
+
+    func testTrainMovesBetweenUpdatesButNeverPastTheNextStation() {
+        XCTAssertEqual(TripTracker.offset(status: .arrived, elapsed: 40, segment: 120), 0)
+        XCTAssertEqual(TripTracker.offset(status: .departed, elapsed: 0, segment: 120), 0.1, accuracy: 0.001)
+        XCTAssertEqual(TripTracker.offset(status: .departed, elapsed: 30, segment: 120), 0.35, accuracy: 0.001)
+        XCTAssertEqual(TripTracker.offset(status: .departed, elapsed: 600, segment: 120), 0.5, "다음 갱신 없이는 절반을 넘지 않는다")
+        XCTAssertEqual(TripTracker.offset(status: .approaching, elapsed: 0, segment: 120), -0.45, accuracy: 0.001)
+        XCTAssertEqual(TripTracker.offset(status: .approaching, elapsed: 600, segment: 120), -0.12, "역에 닿은 것으로 그리지는 않는다")
+        XCTAssertEqual(TripTracker.offset(status: .departed, elapsed: 30, segment: 0), 0.1, "운행 시간을 모르면 움직이지 않는다")
     }
 
     // MARK: - 저장과 복원
