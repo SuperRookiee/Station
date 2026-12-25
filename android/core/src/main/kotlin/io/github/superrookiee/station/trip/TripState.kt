@@ -1,0 +1,233 @@
+package io.github.superrookiee.station.trip
+
+import io.github.superrookiee.station.model.Candidate
+import io.github.superrookiee.station.model.Express
+import io.github.superrookiee.station.model.FastTransfer
+import io.github.superrookiee.station.model.Leg
+import io.github.superrookiee.station.model.RoutePlanner
+import io.github.superrookiee.station.model.SubwayLine
+import io.github.superrookiee.station.model.Train
+import io.github.superrookiee.station.service.Arrivals
+import io.github.superrookiee.station.trip.TripTracker.Phase
+import java.time.Instant
+
+// 안내의 한순간. `TripTracker`가 상태를 바꿀 때마다 새것을 내보내고, 화면은 이것 하나만 보고 그린다.
+// 값이 바뀌지 않는 묶음이라, 화면에 보이는 것들을 여기서 바로 셈해도 서로 어긋나지 않는다.
+data class TripState(
+    val legs: List<Leg>,
+    // 거쳐 가도록 정한 역. 화면에 표시만 한다.
+    val via: String? = null,
+    val legIndex: Int = 0,
+    val trainNo: String? = null,
+    val train: Train? = null,
+    val candidates: List<Candidate> = emptyList(),
+    val phase: Phase = Phase.Choosing,
+    val boarded: Boolean = false,
+    val lastUpdated: Instant? = null,
+    val errorMessage: String? = null,
+    // 오늘 쓸 수 있는 실시간 조회 횟수를 모두 써서 열차 위치를 받지 못하고 있는지
+    val quotaExceeded: Boolean = false,
+    val isRefreshing: Boolean = false,
+    // 지금 구간의 노선에서 같은 방향으로 달리는 열차 전부. 노선 그림에 모두 그린다.
+    val lineTrains: List<Train> = emptyList(),
+    // 사용자가 노선 그림에서 따로 보고 있는 다른 구간. 지금 구간을 보고 있으면 null.
+    val previewIndex: Int? = null,
+    // 따로 보고 있는 구간의 노선에서 그 방향으로 달리는 열차들
+    val previewTrains: List<Train> = emptyList(),
+    // 서버가 알려 준, 열차가 승차역에 들어올 시각. 남은 시간을 주는 노선에서만 채워진다.
+    val arrivals: Map<String, Instant> = emptyMap(),
+    // 도착 정보를 마지막으로 받은 때
+    internal val arrivalsReceived: Instant? = null,
+    // 열차마다 지금 상태(어느 역에 진입·도착·출발)가 된 때. 다음 갱신이 올 때까지 화면의 열차를 조금씩 움직이는 데 쓴다.
+    internal val sightings: Map<String, Sighting> = emptyMap(),
+) {
+    data class Sighting(val station: Int, val status: Train.Status, val since: Instant)
+
+    val leg: Leg get() = legs[legIndex]
+    val isLastLeg: Boolean get() = legIndex == legs.size - 1
+    val originName: String get() = legs[0].boardName
+    val destName: String get() = legs[legs.size - 1].destName
+
+    // 지금 열차가 있는 역 이름. 열차를 고르기 전에는 승차역.
+    val currentStationName: String get() = train?.let { leg.line.stations[it.stationIndex] } ?: leg.boardName
+
+    // 현재 구간의 끝까지 남은 정거장 수
+    val stopsToLegEnd: Int
+        get() = when (val phase = phase) {
+            is Phase.Riding -> phase.stops
+            Phase.Arrived -> 0
+            else -> leg.stops
+        }
+
+    val stopsToFinal: Int
+        get() = if (phase == Phase.Arrived) 0 else stopsToLegEnd + legs.drop(legIndex + 1).sumOf { it.stops }
+
+    val secondsToLegEnd: Double
+        get() {
+            val line = leg.line
+            return when (val phase = phase) {
+                Phase.Arrived -> 0.0
+                // 구간의 마지막 n칸
+                is Phase.Riding -> line.secondsAlong(leg.path.takeLast(phase.stops + 1), train)
+                else -> {
+                    // 열차가 승차역까지 오는 시간 + 구간 전체. 탈 열차가 급행이면 급행 시각으로 잰다.
+                    val coming = if (phase == Phase.Choosing) candidates.firstOrNull()?.train else train
+                    val wait = coming?.let { arrival(it) ?: line.seconds(it.stationIndex, leg.board, leg.increasing, it) } ?: 0.0
+                    wait + line.secondsAlong(leg.path, coming)
+                }
+            }
+        }
+
+    val secondsToFinal: Double
+        get() {
+            if (phase == Phase.Arrived) return 0.0
+            val later = legs.drop(legIndex + 1)
+            return secondsToLegEnd +
+                RoutePlanner.seconds(later) +
+                (later.firstOrNull()?.let { RoutePlanner.transferSeconds(leg, it) } ?: 0.0)
+        }
+
+    // 지금 구간에서 갈아타기 좋은 칸·문 ("3-2"). 마지막 구간이거나 자료가 없으면 null.
+    val fastTransferDoor: String? get() = if (isLastLeg) null else FastTransfer.door(leg, legs[legIndex + 1])
+
+    // 고른 열차가 급행인데 내릴 역에 서는지 확신할 수 없는 경우
+    val expressNeedsCheck: Boolean
+        get() {
+            val train = train ?: return false
+            if (!train.isExpress) return false
+            return !Express.stop(train, leg).isReliable
+        }
+
+    // 전체 경로에서 지나온 비율 (0…1)
+    val progress: Double
+        get() {
+            val total = legs.sumOf { it.stops }
+            return if (total == 0) 1.0 else (total - stopsToFinal).toDouble() / total
+        }
+
+    // 고른 열차의 위치 정보가 서버에 들어온 지 얼마나 됐는지(초). 2분이 넘으면 화면에 알린다.
+    val dataAge: Double?
+        get() {
+            val received = train?.receivedAt ?: return null
+            val updated = lastUpdated ?: return null
+            return maxOf(0.0, TripTracker.seconds(received, updated))
+        }
+
+    // 수동 새로고침을 받아도 되는지. 하루 호출 한도를 아끼려고 직전 갱신 뒤 잠시 막는다.
+    fun canRefreshManually(at: Instant = Instant.now()): Boolean {
+        if (phase == Phase.Arrived || isRefreshing) return false
+        val updated = lastUpdated ?: return true
+        return TripTracker.seconds(updated, at) >= 5
+    }
+
+    // 노선 그림에 그릴 역들. 아직 타지 않은 구간은 열차가 들어오는 쪽의 역을 앞에 덧붙인다.
+    fun strip(index: Int = legIndex): List<Int> {
+        val leg = legs[index]
+        val line = leg.line
+        if (index < legIndex || (index == legIndex && boarded)) return leg.path
+        var want = 3
+        if (index == legIndex) {
+            val d = train?.let { line.distance(it.stationIndex, leg.board, leg.increasing) }
+            if (d != null && (!line.isLoop || d <= line.stations.size / 2)) {
+                want = d   // 고른 열차가 보이는 데까지
+            } else {
+                candidates.take(2).lastOrNull()?.let { want = it.stops }   // 먼저 올 열차 두 대가 보이는 데까지
+            }
+        }
+        return line.approach(leg.board, leg.increasing, want.coerceIn(3, 10)).filter { it !in leg.path } + leg.path
+    }
+
+    // 노선 그림에서 가운데로 가져올 자리. 지금 구간은 고른 열차가 있는 역(없으면 타는 역), 다른 구간은 타는 역.
+    fun focusIndex(index: Int = legIndex): Int {
+        val strip = strip(index)
+        if (index == legIndex) {
+            val at = train?.let { strip.indexOf(it.stationIndex) } ?: -1
+            if (at >= 0) return at
+        }
+        return strip.indexOf(legs[index].board).coerceAtLeast(0)
+    }
+
+    // 그 구간의 노선 그림에 올릴 열차들.
+    fun trains(index: Int): List<Train> {
+        val strip = strip(index)
+        val all = if (index == legIndex) lineTrains else if (index == previewIndex) previewTrains else emptyList()
+        return all.filter { it.stationIndex in strip }
+    }
+
+    // 노선 그림에서 열차가 있는 곳. 정수는 역(그림에서의 순서), 소수는 역과 역 사이다. 그림에 없으면 null.
+    // 서버가 주는 것은 "어느 역에 진입·도착·출발"뿐이라, 그 사이는 지난 시간과 역 사이 운행 시간으로 어림한다.
+    fun position(train: Train, index: Int, at: Instant = Instant.now()): Double? {
+        val strip = strip(index)
+        val line = legs[index].line
+        val i = strip.indexOf(train.stationIndex)
+        if (i < 0) return null
+        val elapsed = sightings[sightingKey(train, line)]?.let { TripTracker.seconds(it.since, at) } ?: 0.0
+        val segment = when (train.status) {
+            Train.Status.ARRIVED -> 0.0
+            Train.Status.APPROACHING -> if (i > 0) line.secondsBetween(strip[i - 1], strip[i]) else 120.0
+            Train.Status.DEPARTED -> if (i < strip.size - 1) line.secondsBetween(strip[i], strip[i + 1]) else 120.0
+        }
+        return i + TripTracker.offset(train.status, elapsed, segment)
+    }
+
+    // 고른 열차의 위치.
+    fun trainPosition(at: Instant = Instant.now()): Double? = train?.let { position(it, legIndex, at) }
+
+    // 지금 구간에서 이 열차로 바꿔 탈 수 있는지. 내릴 역에 서지 않거나 이미 지나간 열차는 고를 수 없다.
+    fun canSelect(train: Train): Boolean {
+        val leg = leg
+        if (train.increasing != leg.increasing || !leg.line.trainReaches(train, leg.dest) ||
+            Express.stop(train, leg) == Express.Stop.PASSES
+        ) {
+            return false
+        }
+        // 이미 구간 안을 달리는 열차: 내가 탄 열차를 잘못 골랐을 때 바로잡을 수 있게 한다.
+        val position = leg.path.indexOf(train.stationIndex)
+        if (position >= 0) return position < leg.stops || train.status == Train.Status.APPROACHING
+        return candidates.any { it.id == train.id }
+    }
+
+    // 그 열차가 승차역에 들어오기까지 남은 시간(초). 서버가 알려 준 값이 없거나 이미 탔으면 null.
+    fun arrival(train: Train, at: Instant = Instant.now()): Double? {
+        if (boarded) return null
+        val received = arrivalsReceived ?: return null
+        if (TripTracker.seconds(received, at) >= TripTracker.ARRIVALS_LIFETIME) return null
+        val due = arrivals[Arrivals.key(train.id)] ?: return null
+        return maxOf(TripTracker.seconds(at, due), 0.0)
+    }
+
+    // MARK: - 화면과 알림에 함께 쓰는 문구
+
+    val headline: String
+        get() = when (val phase = phase) {
+            Phase.Choosing -> "${leg.boardName}역에서 탈 열차를 골라 주세요"
+            is Phase.Waiting -> if (phase.stops == 0) "열차가 들어오고 있어요" else "열차가 ${phase.stops}정거장 전에 있어요"
+            is Phase.Riding -> when {
+                phase.stops > 0 -> "이번 정거장은 $currentStationName"
+                isLastLeg -> "이번 역에서 내리세요"
+                else -> "이번 역에서 환승하세요"
+            }
+            Phase.Arrived -> "${destName}역 도착"
+            Phase.Lost -> "열차를 찾을 수 없어요"
+        }
+
+    val subheadline: String
+        get() {
+            val phase = phase
+            if (phase == Phase.Arrived) return "안내를 마쳤습니다. 좋은 하루 보내세요."
+            if (phase == Phase.Lost) return "이미 지나갔거나 운행 정보가 끊겼습니다. 아래에서 다른 열차를 골라 주세요."
+            if (phase is Phase.Riding && phase.stops == 0) {
+                if (!isLastLeg) {
+                    val next = legs[legIndex + 1]
+                    return "${next.line.name} ${next.line.label(next.increasing, next.board)} 열차로 갈아타세요."
+                }
+                return "${destName}역입니다."
+            }
+            val final = "${destName}까지 ${stopsToFinal}정거장"
+            return if (isLastLeg) final else "환승역 ${leg.destName}까지 ${stopsToLegEnd}정거장 · $final"
+        }
+
+    companion object {
+        internal fun sightingKey(train: Train, line: SubwayLine): String = "${line.id}|${train.id}"
+    }
+}

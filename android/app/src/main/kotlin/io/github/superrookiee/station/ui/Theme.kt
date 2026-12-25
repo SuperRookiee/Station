@@ -6,14 +6,20 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.superrookiee.station.R
 import io.github.superrookiee.station.model.SubwayLine
 
 // 설정에서 고르는 테마. 테마마다 색·모서리·글씨 굵기가 다르고, 모두 라이트와 다크를 갖는다.
@@ -30,9 +36,42 @@ enum class ThemeStyle(val raw: String) {
 
     val spec: ThemeSpec get() = ThemeSpec.all.getValue(this)
 
+    // 앱에 넣어 둔 글꼴(`res/font`). null이면 시스템 글꼴을 쓴다. 이 글꼴에 없는 글자는 시스템 글꼴로 나온다.
+    val fontFamily: FontFamily?
+        get() = when (this) {
+            PAPER -> ThemeFonts.nanumMyeongjo
+            MIDNIGHT -> ThemeFonts.orbit
+            FOREST -> ThemeFonts.sunflower
+            BOARD -> ThemeFonts.doHyeon
+            else -> null
+        }
+
+    // 여러 줄 글의 줄 높이 배수. 넣어 둔 글꼴 가운데 줄이 바짝 붙어 나오는 것만 더 띄운다.
+    val lineHeight: Float
+        get() = when (this) {
+            PAPER -> 1.45f
+            FOREST -> 1.55f
+            else -> 1.3f
+        }
+
     companion object {
         fun stored(name: String?): ThemeStyle? = entries.firstOrNull { it.raw == name }
     }
+}
+
+// 테마가 쓰는 글꼴들 (SIL Open Font License 1.1, `assets/licenses`)
+object ThemeFonts {
+    val nanumMyeongjo = FontFamily(
+        Font(R.font.nanummyeongjo_regular, FontWeight.Normal),
+        Font(R.font.nanummyeongjo_bold, FontWeight.Bold),
+    )
+    val orbit = FontFamily(Font(R.font.orbit_regular, FontWeight.Normal))
+    val sunflower = FontFamily(
+        Font(R.font.sunflower_light, FontWeight.Light),
+        Font(R.font.sunflower_medium, FontWeight.Medium),
+        Font(R.font.sunflower_bold, FontWeight.Bold),
+    )
+    val doHyeon = FontFamily(Font(R.font.dohyeon_regular, FontWeight.Normal))
 }
 
 // 라이트와 다크에서 쓸 색 한 쌍 (0xRRGGBB)
@@ -191,7 +230,7 @@ class ThemeSpec(
 // - 회색 글씨를 쓰지 않고 굵기와 크기로 위아래를 나눈다.
 // - 중요한 내용은 큼직한 색 판 하나에 올린다. 한 화면에 색 판은 되도록 하나만 둔다.
 // - 누르는 것은 알약 모양, 아이콘 버튼은 동그라미다.
-// - 그림자 대신 가는 선과 색으로 구분한다.
+// - 카드는 색과 가는 선으로 구분하고, 바탕에서 살짝 떠 보일 만큼만 옅은 그림자를 깐다. (`Modifier.card`)
 class Palette(spec: ThemeSpec, val dark: Boolean) {
     val canvas = spec.canvas.color(dark)
     val ink = spec.ink.color(dark)
@@ -209,6 +248,9 @@ class Palette(spec: ThemeSpec, val dark: Boolean) {
     val blockAlert = spec.blockAlert.color(dark)
     val blockExtra = spec.blockExtra.color(dark)
     val onBlock = spec.onBlock.color(dark)
+
+    // 색 판이 화면 모드를 따라 어두워지는지. 그런 색 판에만 어두운 화면에서 가는 선을 두른다.
+    val blocksFollowScheme = spec.blocksFollowScheme
 
     // 색 판 위의 구분선
     val blockRule = onBlock.copy(alpha = 0.14f)
@@ -252,8 +294,30 @@ object TextSize {
     val caption2: TextUnit = 11.sp
 }
 
-fun textStyle(size: TextUnit, weight: FontWeight = FontWeight.Normal, color: Color = Color.Unspecified): TextStyle =
-    TextStyle(fontSize = size, fontWeight = weight, color = color, lineHeight = size * 1.3f)
+// 지금 테마의 글꼴. `StationTheme`이 테마를 걸 때 맞춰 둔다.
+// 글씨 모양을 만드는 `textStyle`이 화면 밖에서도 불리므로 화면 트리 대신 여기에 둔다.
+private var activeStyle by mutableStateOf(ThemeStyle.STANDARD)
+
+fun textStyle(
+    size: TextUnit,
+    weight: FontWeight = FontWeight.Normal,
+    color: Color = Color.Unspecified,
+    style: ThemeStyle = activeStyle,
+): TextStyle =
+    TextStyle(fontSize = size, fontWeight = weight, color = color, lineHeight = size * style.lineHeight, fontFamily = style.fontFamily)
+
+// 한글이 낱말 중간에서 끊기지 않고 띄어 쓴 자리에서 줄이 바뀌게 한다.
+// 시스템은 한글을 글자마다 끊을 수 있다고 보므로, 낱말 안의 글자 사이에 보이지 않는 이음표(U+2060)를 넣어 막는다.
+fun keepWords(text: String): String {
+    if (text.length < 2 || text.none { it in '\uAC00'..'\uD7A3' }) return text
+    val out = StringBuilder(text.length * 2)
+    for ((i, c) in text.withIndex()) {
+        out.append(c)
+        val next = text.getOrNull(i + 1) ?: break
+        if (c in '\uAC00'..'\uD7A3' && next in '\uAC00'..'\uD7A3') out.append('\u2060')
+    }
+    return out.toString()
+}
 
 val LocalPalette = staticCompositionLocalOf<Palette> { error("StationTheme 안에서만 쓸 수 있습니다") }
 
@@ -266,17 +330,30 @@ fun StationTheme(style: ThemeStyle, appearance: String, content: @Composable () 
         else -> isSystemInDarkTheme()
     }
     val palette = Palette(style.spec, dark)
+    activeStyle = style
     val scheme = if (dark) {
         darkColorScheme(
             primary = palette.tint, onPrimary = palette.onInk, background = palette.canvas, onBackground = palette.ink,
             surface = palette.row, onSurface = palette.ink, surfaceVariant = palette.surfaceSoft, onSurfaceVariant = palette.ink,
             outline = palette.hairline, surfaceContainerHigh = palette.card, surfaceContainer = palette.card,
+            // 시스템이 그리는 창(메뉴, 시각 고르기)도 테마의 색을 쓰게 한다.
+            primaryContainer = palette.surfaceSoft, onPrimaryContainer = palette.ink,
+            secondaryContainer = palette.surfaceSoft, onSecondaryContainer = palette.ink,
+            tertiaryContainer = palette.surfaceSoft, onTertiaryContainer = palette.ink,
+            surfaceContainerHighest = palette.canvas, surfaceContainerLow = palette.card, surfaceContainerLowest = palette.card,
+            secondary = palette.tint, tertiary = palette.tint, outlineVariant = palette.hairline,
         )
     } else {
         lightColorScheme(
             primary = palette.tint, onPrimary = palette.onInk, background = palette.canvas, onBackground = palette.ink,
             surface = palette.row, onSurface = palette.ink, surfaceVariant = palette.surfaceSoft, onSurfaceVariant = palette.ink,
             outline = palette.hairline, surfaceContainerHigh = palette.card, surfaceContainer = palette.card,
+            // 시스템이 그리는 창(메뉴, 시각 고르기)도 테마의 색을 쓰게 한다.
+            primaryContainer = palette.surfaceSoft, onPrimaryContainer = palette.ink,
+            secondaryContainer = palette.surfaceSoft, onSecondaryContainer = palette.ink,
+            tertiaryContainer = palette.surfaceSoft, onTertiaryContainer = palette.ink,
+            surfaceContainerHighest = palette.canvas, surfaceContainerLow = palette.card, surfaceContainerLowest = palette.card,
+            secondary = palette.tint, tertiary = palette.tint, outlineVariant = palette.hairline,
         )
     }
     CompositionLocalProvider(LocalPalette provides palette) {

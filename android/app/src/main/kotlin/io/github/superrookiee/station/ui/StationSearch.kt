@@ -55,16 +55,17 @@ fun SearchField(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester = remember { FocusRequester() },
     onFocusChange: (Boolean) -> Unit = {},
+    // 화면 위에 띄워 두는 칸: 바탕에서 떠 보이게 카드처럼 그린다.
+    raised: Boolean = false,
     onSubmit: () -> Unit = {},
 ) {
     val p = LocalPalette.current
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .clip(CircleShape)
-            .background(p.surfaceSoft)
-            .padding(start = 14.dp, end = 4.dp),
+            .heightIn(min = if (raised) 50.dp else 44.dp)
+            .then(if (raised) Modifier.card(p.row, radius = 25.dp) else Modifier.clip(CircleShape).background(p.surfaceSoft))
+            .padding(start = if (raised) 18.dp else 14.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Search, contentDescription = null, tint = p.ink, modifier = Modifier.size(20.dp))
@@ -106,6 +107,7 @@ fun StationResults(
 ) {
     val p = LocalPalette.current
     val results = remember(query, exclude) { StationDirectory.search(query).map { it.name }.filter { it != exclude } }
+    LaunchedEffect(Unit) { model.refreshNearby() }
 
     if (results.isEmpty()) {
         Column(
@@ -125,11 +127,13 @@ fun StationResults(
     LazyColumn(modifier.fillMaxSize().imePadding()) {
         if (query.isBlank()) {
             // 아무것도 넣지 않았을 때는 고를 만한 역부터 보여 준다.
-            val recents = model.recents.filter { it != exclude }
-            val favorites = model.favorites.filter { it != exclude && it !in recents }
+            val nearby = model.nearby.filter { it != exclude }
+            val recents = model.recents.filter { it != exclude && it !in nearby }
+            val favorites = model.favorites.filter { it != exclude && it !in nearby && it !in recents }
+            group("가까운 역", Icons.NearMe, nearby, onSelect)
             group("최근", Icons.Clock, recents, onSelect)
-            group("즐겨찾기", null, favorites, onSelect)
-            if (recents.isNotEmpty() || favorites.isNotEmpty()) item(key = "header-all") { GroupHeader("모든 역", null) }
+            group("즐겨찾기", Icons.Star, favorites, onSelect)
+            if (nearby.isNotEmpty() || recents.isNotEmpty() || favorites.isNotEmpty()) item(key = "header-all") { GroupHeader("모든 역", null) }
         }
         rows("all", results, onSelect)
     }
@@ -173,13 +177,36 @@ private fun LazyListScope.rows(group: String, names: List<String>, onSelect: (St
     }
 }
 
-// 화면 위쪽의 막대: 뒤로 가기와 제목.
+// 화면 위쪽의 막대: 동그란 뒤로 가기 단추, 가운데 제목, 오른쪽 끝의 동작.
 @Composable
-fun TopBar(title: String, onBack: () -> Unit) {
+fun TopBar(title: String, onBack: () -> Unit, backLabel: String? = null, trailing: @Composable () -> Unit = {}) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+        Label(title, TextSize.body, FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(horizontal = 76.dp).semantics { heading() })
+        Box(Modifier.align(Alignment.CenterStart)) {
+            if (backLabel != null) {
+                BarButton(backLabel, onClick = onBack)
+            } else {
+                CircleIconButton(Icons.Back, "뒤로", size = 42.dp, onClick = onBack)
+            }
+        }
+        Box(Modifier.align(Alignment.CenterEnd)) { trailing() }
+    }
+}
+
+// 막대에 놓는 글씨 단추 (취소, 저장 등)
+@Composable
+fun BarButton(text: String, enabled: Boolean = true, strong: Boolean = false, onClick: () -> Unit) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.Back, contentDescription = "뒤로", tint = p.ink) }
-        Label(title, TextSize.body, FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f).semantics { heading() })
+    Box(
+        Modifier
+            .heightIn(min = 42.dp)
+            .clip(CircleShape)
+            .background(p.surfaceSoft)
+            .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Label(text, TextSize.callout, if (strong) FontWeight.SemiBold else FontWeight.Medium, if (enabled) p.tint else p.hairline, maxLines = 1)
     }
 }
 

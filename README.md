@@ -14,7 +14,7 @@ Xcode 16 이상, iOS 17 이상이 필요합니다.
 
 ### 안드로이드 (만드는 중)
 
-`android/` 폴더에 Kotlin·Jetpack Compose로 옮기고 있습니다. 지금은 역 검색, 경로 찾기, 타는 역으로 오는 열차 보기까지 됩니다. JDK 25와 Android SDK(플랫폼 37.2)가 필요하고, SDK 위치는 `android/local.properties`의 `sdk.dir`에 적습니다.
+`android/` 폴더에 Kotlin·Jetpack Compose로 옮기고 있습니다. 열차 추적과 안내, 하차·환승 알림, 노선도, 설정(테마·개인 API 키·출퇴근 경로)까지 옮겼고, 위젯과 잠금 화면 표시, 단축어는 아직 없습니다. JDK 25와 Android SDK(플랫폼 37.2)가 필요하고, SDK 위치는 `android/local.properties`의 `sdk.dir`에 적습니다.
 
 ```bash
 cd android && ./gradlew :core:test :app:assembleDebug
@@ -28,7 +28,7 @@ python3 Config/gen_android.py Config Station/Models/StationCoordinates.swift and
 
 ## 인증키
 
-인증키 없이도 공개 샘플 키로 동작하지만 노선당 열차가 5대까지만 보입니다. 전체 열차를 보려면 [서울 열린데이터광장](https://data.seoul.go.kr/)에서 실시간 지하철 인증키를 발급받아 앱의 설정 → 개인 API 키 입력에 넣거나, `Config/Secrets.xcconfig`에 `SEOUL_API_KEY = 발급받은_키`를 적고 빌드합니다. 저장소에 키를 넣지 마세요. 안드로이드 빌드도 같은 파일의 키를 읽으며, 개인 키를 넣는 설정 화면은 아직 없습니다.
+인증키 없이도 공개 샘플 키로 동작하지만 노선당 열차가 5대까지만 보입니다. 전체 열차를 보려면 [서울 열린데이터광장](https://data.seoul.go.kr/)에서 실시간 지하철 인증키를 발급받아 앱의 설정 → 개인 API 키 입력에 넣거나, `Config/Secrets.xcconfig`에 `SEOUL_API_KEY = 발급받은_키`를 적고 빌드합니다. 저장소에 키를 넣지 마세요. 안드로이드 빌드도 같은 파일의 키를 읽습니다.
 
 ## 자료 출처
 

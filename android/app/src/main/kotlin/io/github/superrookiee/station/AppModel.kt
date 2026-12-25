@@ -1,48 +1,73 @@
 package io.github.superrookiee.station
 
+import android.app.AlarmManager
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.superrookiee.station.model.Commute
+import io.github.superrookiee.station.model.Leg
 import io.github.superrookiee.station.model.RouteOption
+import io.github.superrookiee.station.model.SeoulTime
 import io.github.superrookiee.station.model.RoutePlanner
 import io.github.superrookiee.station.model.StationDirectory
 import io.github.superrookiee.station.model.SubwayLine
 import io.github.superrookiee.station.service.KeyChoice
 import io.github.superrookiee.station.service.SeoulTrainService
 import io.github.superrookiee.station.service.TrainService
-import io.github.superrookiee.station.ui.ThemeStyle
+import io.github.superrookiee.station.trip.InAppBanner
+import io.github.superrookiee.station.trip.Notifier
+import io.github.superrookiee.station.trip.Speaker
+import io.github.superrookiee.station.trip.TripHost
+import io.github.superrookiee.station.trip.TripTracker
+import java.time.Instant
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import org.json.JSONArray
+import org.json.JSONObject
 
 // 홈 위에 쌓이는 화면
 sealed interface Screen {
     enum class SearchPurpose { DEPARTURE, VIA, FAVORITE }
 
     data class Search(val purpose: SearchPurpose) : Screen
-}
+    data object Settings : Screen
+    data object Themes : Screen
+    data object ApiKey : Screen
+    data object Map : Screen
 
-// 지금 보고 있는 경로: 같은 출발·도착역으로 고를 수 있는 경로들과 그 가운데 고른 것.
-data class RouteState(val from: String, val to: String, val via: String?, val options: List<RouteOption>, val kind: RouteOption.Kind) {
-    val option: RouteOption get() = options.firstOrNull { it.kind == kind } ?: options[0]
+    // 출근·퇴근 경로와 알림 시각을 정하는 화면
+    data class CommuteEdit(val kind: Commute.Kind) : Screen
 }
 
 // 앱의 상태. 저장하는 값의 이름은 iOS 앱의 것과 같다.
-class AppModel(app: Application) : AndroidViewModel(app) {
+class AppModel(app: Application) : AndroidViewModel(app), TripHost {
     private val prefs: SharedPreferences = app.getSharedPreferences("station", Context.MODE_PRIVATE)
 
-    // 화면 모드: "system"(기기 설정), "light", "dark". 따로 고르지 않았다면 다크 모드다.
-    var appearance by mutableStateOf(prefs.getString("appearance", null) ?: "dark")
-        private set
-    var theme by mutableStateOf(ThemeStyle.stored(prefs.getString("theme", null)) ?: ThemeStyle.STANDARD)
-        private set
+    val settings = AppSettings(prefs)
+    private val location = LocationFinder(app)
 
-    // 어느 인증키를 쓰는지. 개인 키를 넣는 설정 화면은 아직 없어서, 빌드에 넣은 키나 공개 샘플 키를 쓴다.
-    val keys = KeyChoice(personal = "", builtIn = KeyChoice.builtIn(BuildConfig.SEOUL_API_KEY))
+    private val notifier = Notifier(app)
+    private val speaker = Speaker(app)
+
+    init {
+        // 앱이 화면에 떠 있을 때 온 알림은 시스템 배너 대신 앱이 직접 그린다.
+        notifier.onForeground = { title, body -> showBanner(title, body) }
+    }
+
+    // 어느 인증키를 쓰는지: 개인 키, 빌드에 넣은 키, 공개 샘플 키 순이다.
+    val keys: KeyChoice get() = settings.keys
     val service: TrainService get() = SeoulTrainService(keys.effectiveKey)
 
     // 홈 위에 쌓인 화면들. 맨 끝이 지금 보이는 화면이다.
@@ -51,8 +76,23 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var departure by mutableStateOf(prefs.getString("departure", null)?.takeIf(StationDirectory::contains))
         private set
 
+    // 출발역을 현재 위치로 잡았는지 (직접 고르면 거짓)
+    var departureIsAuto by mutableStateOf(false)
+        private set
+    var isLocating by mutableStateOf(false)
+        private set
+    private var lastAutoDetect = 0L
+
+    // 지금 있는 곳에서 가까운 역들. 위치 접근을 허용한 경우에만 채워진다.
+    var nearby by mutableStateOf(emptyList<String>())
+        private set
+    private var lastNearby = 0L
+
+    var commutes by mutableStateOf(readCommutes())
+        private set
+
     // 거쳐 갈 역. 이번 경로에만 쓰고, 경로 화면을 닫으면 지운다.
-    var via by mutableStateOf<String?>(null)
+    override var via by mutableStateOf<String?>(null)
 
     // 저장된 이름 가운데 지금 역 목록에 없는 것은 버린다.
     var favorites by mutableStateOf(readList("favoriteStations"))
@@ -60,11 +100,30 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var recents by mutableStateOf(readList("recentStations"))
         private set
 
-    // 경로가 여럿일 때 마지막으로 고른 기준. 고른 적이 없으면 null이고, 그때는 앱이 알아서 정한다.
-    private var routePreference: RouteOption.Kind? = RouteOption.Kind.of(prefs.getString("routePreference", null))
-
-    var route by mutableStateOf<RouteState?>(null)
+    // 지금 하고 있는 안내. 없으면 null.
+    var trip by mutableStateOf<TripTracker?>(null)
         private set
+
+    // 지금 안내의 출발·도착역으로 고를 수 있는 경로들. 하나뿐이면 고를 것이 없다.
+    override var routeOptions by mutableStateOf(emptyList<RouteOption>())
+        private set
+
+    // 지금 안내 중인 경로
+    override var routeKind by mutableStateOf(RouteOption.Kind.FASTEST)
+        private set
+
+    // 지금 화면 위에 떠 있는 알림 배너
+    override var banner by mutableStateOf<InAppBanner?>(null)
+        private set
+
+    // 안내 중인지. 안내 중에는 출발역을 저절로 바꾸지 않는다.
+    val tripActive: Boolean get() = trip != null
+
+    override val usesSampleKey: Boolean get() = keys.usesSampleKey
+    override val keepAwake: Boolean get() = settings.keepAwake
+
+    // 안내 화면에서 출발역을 바꿀 때
+    override fun changeDeparture(station: String) = chooseDeparture(station)
     var alertMessage by mutableStateOf<String?>(null)
 
     private fun readList(key: String): List<String> {
@@ -79,14 +138,173 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private fun writeList(key: String, value: List<String>) = prefs.edit { putString(key, JSONArray(value).toString()) }
 
-    fun chooseDeparture(station: String) {
-        departure = station
-        prefs.edit { putString("departure", station) }
+    fun chooseDeparture(station: String, auto: Boolean = false) {
+        if (departure != station) {
+            departure = station
+            prefs.edit { putString("departure", station) }
+        }
+        departureIsAuto = auto
     }
 
-    fun isFavorite(station: String): Boolean = station in favorites
+    // MARK: - 출발역 자동 인식
 
-    fun toggleFavorite(station: String) {
+    val locationAuthorized: Boolean get() = location.isAuthorized
+
+    // 현재 위치에서 가장 가까운 역을 출발역으로 잡는다.
+    // 사용자가 누른 경우에만 실패를 알린다. 자동으로 돌 때는 조용히 넘어간다. 권한은 화면이 먼저 묻는다.
+    fun detectDeparture(userInitiated: Boolean) {
+        if (tripActive || isLocating) return
+        if (!userInitiated) {
+            if (!settings.autoDeparture || !location.isAuthorized) return
+            val now = SystemClock.elapsedRealtime()
+            if (lastAutoDetect != 0L && now - lastAutoDetect < 120_000) return
+            lastAutoDetect = now
+        }
+        isLocating = true
+        viewModelScope.launch {
+            try {
+                when (val found = location.nearestStation()) {
+                    is LocationFinder.Found.Station -> chooseDeparture(found.name, auto = true)
+                    is LocationFinder.Found.Failed -> if (userInitiated) alertMessage = found.failure.message
+                }
+            } finally {
+                isLocating = false
+            }
+        }
+    }
+
+    // 위치 권한을 묻고 거절당했을 때
+    fun locationDenied() {
+        alertMessage = LocationFinder.Failure.DENIED.message
+    }
+
+    // 검색 화면에 먼저 보여 줄 가까운 역을 다시 찾는다. 권한을 묻지는 않는다.
+    fun refreshNearby() {
+        // 검색 칸을 여닫을 때마다 위치를 다시 잡지는 않는다.
+        val now = SystemClock.elapsedRealtime()
+        if (!location.isAuthorized || (lastNearby != 0L && now - lastNearby < 60_000)) return
+        lastNearby = now
+        viewModelScope.launch {
+            val found = location.nearbyStations(3).filter(StationDirectory::contains)
+            if (found.isNotEmpty() || nearby.isEmpty()) nearby = found
+        }
+    }
+
+    // MARK: - 출퇴근 경로
+
+    private fun readCommutes(): List<Commute> {
+        val raw = prefs.getString("commutes", null) ?: return emptyList()
+        return try {
+            Json.decodeFromString(ListSerializer(Commute.serializer()), raw).filter { StationDirectory.contains(it.from) && StationDirectory.contains(it.to) }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun commute(kind: Commute.Kind): Commute? = commutes.firstOrNull { it.kind == kind }
+
+    fun saveCommute(commute: Commute) {
+        commutes = commutes.filter { it.kind != commute.kind } + commute
+        commutesChanged()
+    }
+
+    fun deleteCommute(kind: Commute.Kind) {
+        commutes = commutes.filter { it.kind != kind }
+        commutesChanged()
+    }
+
+    fun startCommute(kind: Commute.Kind) {
+        val commute = commute(kind) ?: return
+        chooseDeparture(commute.from)
+        via = commute.via
+        startTrip(commute.to)
+    }
+
+    // 출퇴근 알림을 눌러 앱을 열었을 때. 이미 안내 중이면 건드리지 않는다.
+    fun openCommute(id: String) {
+        val kind = Commute.Kind.entries.firstOrNull { (if (it == Commute.Kind.WORK) "work" else "home") == id } ?: return
+        if (trip == null) startCommute(kind)
+    }
+
+    private fun commutesChanged() {
+        // 알람이 읽기 전에 저장이 끝나 있도록 바로 쓴다.
+        prefs.edit(commit = true) { putString("commutes", Json.encodeToString(ListSerializer(Commute.serializer()), commutes)) }
+        CommuteAlarms.sync(getApplication(), commutes)
+    }
+
+    // MARK: - 알림과 조회 한도
+
+    // 사용자가 알림을 꺼 두어 하차 알림이 울리지 않는 상태
+    override var notificationsDenied by mutableStateOf(false)
+        private set
+
+    // 알림 권한을 한 번이라도 물었는지. 묻기 전에는 꺼져 있어도 "꺼 두었다"고 보지 않는다.
+    private var askedNotifications: Boolean
+        get() = prefs.getBoolean("askedNotifications", false)
+        set(value) = prefs.edit { putBoolean("askedNotifications", value) }
+
+    // 시스템이 알림을 정한 시각에 맞춰 울리게 해 주지 않는 상태 (Android 12 이상의 '알람 및 리마인더'가 꺼져 있을 때).
+    // 이때는 시스템이 알림을 조금 늦출 수 있다.
+    var alarmsInexact by mutableStateOf(false)
+        private set
+
+    override fun refreshNotificationStatus() {
+        val enabled = NotificationManagerCompat.from(getApplication()).areNotificationsEnabled()
+        notificationsDenied = !enabled && (askedNotifications || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU)
+        val inexact = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            getApplication<Application>().getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == false
+        // 방금 허용했으면 걸어 둔 출퇴근 알림을 정확한 것으로 다시 건다.
+        if (alarmsInexact && !inexact) CommuteAlarms.sync(getApplication(), commutes)
+        alarmsInexact = inexact
+    }
+
+    // 알림 권한을 물은 뒤에 화면이 부른다.
+    override fun notificationsAsked() {
+        askedNotifications = true
+        refreshNotificationStatus()
+    }
+
+    // 안내를 시작할 때 알림 권한을 물어야 하는지 (Android 13 이상에서, 아직 묻지 않았을 때)
+    override val shouldAskNotifications: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !askedNotifications &&
+            !NotificationManagerCompat.from(getApplication()).areNotificationsEnabled()
+
+    // 실시간 조회 한도를 넘었다는 답을 마지막으로 받은 때 (밀리초). 그 뒤로 조회에 성공하면 지운다.
+    private var quotaHitAt by mutableStateOf(prefs.getLong(QUOTA_KEY, 0L).takeIf { it > 0 })
+
+    // 오늘 한도를 넘어서 실시간 안내가 되지 않는 상태인지. 한도는 날마다 새로 주어지므로 날이 바뀌면 풀린 것으로 본다.
+    val quotaExceededToday: Boolean
+        get() = quotaHitAt?.let { SeoulTime.isSameDay(Instant.ofEpochMilli(it), Instant.now()) } ?: false
+
+    // 한도는 키마다 따로 세므로, 쓰는 키가 바뀌면 경고를 거둔다.
+    fun keyChanged() {
+        quotaHitAt = null
+        prefs.edit { remove(QUOTA_KEY) }
+    }
+
+    // 조회 결과에 따라 한도 경고를 켜고 끈다. `updatedAt`은 마지막으로 조회에 성공한 때다.
+    private fun noteQuota(exceeded: Boolean, updatedAt: Instant?) {
+        if (exceeded) {
+            if (!quotaExceededToday) {
+                val now = System.currentTimeMillis()
+                quotaHitAt = now
+                prefs.edit { putLong(QUOTA_KEY, now) }
+            }
+        } else {
+            val hit = quotaHitAt ?: return
+            if (updatedAt != null && updatedAt.toEpochMilli() > hit) keyChanged()
+        }
+    }
+
+    private companion object {
+        const val QUOTA_KEY = "quotaHitAt"
+        const val SAVED_TRIP_KEY = "activeTrip"
+        const val RESTORE_LIMIT = 3 * 3600 * 1000L
+    }
+
+    override fun isFavorite(station: String): Boolean = station in favorites
+
+    override fun toggleFavorite(station: String) {
         favorites = if (station in favorites) favorites - station else favorites + station
         writeList("favoriteStations", favorites)
     }
@@ -101,8 +319,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         writeList("recentStations", recents)
     }
 
-    // 저장된 출발역에서 `destination`까지 경로를 찾아 보여 준다.
-    fun startTrip(destination: String) {
+    // 저장된 출발역에서 `destination`까지 경로를 찾아 안내를 시작한다.
+    override fun startTrip(destination: String) {
         val from = departure
         if (from == null) {
             alertMessage = "출발역을 먼저 정해 주세요."
@@ -121,24 +339,110 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             }
             return
         }
-        val wanted = routePreference ?: RoutePlanner.suggestedKind(options)
+        val wanted = settings.routePreference ?: RoutePlanner.suggestedKind(options)
         val chosen = options.firstOrNull { it.kind == wanted } ?: options[0]
         recents = (listOf(destination) + (recents - destination)).take(8)
         writeList("recentStations", recents)
-        route = RouteState(from, destination, stop, options, chosen.kind)
+        routeOptions = options
+        begin(chosen)
     }
 
-    // 경로 화면에서 다른 경로를 골랐을 때. 고른 기준은 다음에도 적용한다.
-    fun chooseRoute(kind: RouteOption.Kind) {
-        val current = route ?: return
-        if (kind == current.kind || current.options.none { it.kind == kind }) return
-        routePreference = kind
-        prefs.edit { putString("routePreference", kind.raw) }
-        route = current.copy(kind = kind)
+    // 안내 화면에서 다른 경로를 골랐을 때. 열차를 타기 전에만 부른다.
+    override fun chooseRoute(kind: RouteOption.Kind) {
+        if (kind == routeKind) return
+        val option = routeOptions.firstOrNull { it.kind == kind } ?: return
+        settings.routePreference = kind
+        begin(option)
     }
 
-    fun endTrip() {
-        route = null
+    private fun begin(option: RouteOption, restoring: TripTracker.Saved? = null) {
+        trip?.stop()
+        routeKind = option.kind
+        val tracker = TripTracker(option.legs, via, service, settings, notifier, viewModelScope)
+        trip = tracker
+        tracker.onUpdate = {
+            if (trip === tracker) {
+                saveTrip(tracker)
+                noteQuota(tracker.quotaExceeded, tracker.lastUpdated)
+            }
+        }
+        tracker.onImportant = { text -> if (settings.voiceGuide) speaker.speak(text, evenWhenSilent = settings.voiceInSilent) }
+        restoring?.let(tracker::restore)
+        tracker.start()
+    }
+
+    override fun endTrip() {
+        trip?.stop()
+        trip = null
         via = null
+        prefs.edit { remove(SAVED_TRIP_KEY) }
+        routeOptions = emptyList()
+        banner = null
+        speaker.stop()
+    }
+
+    // 알림이 왔을 때 앱이 화면에 떠 있으면 시스템 알림 대신 화면 위에 잠깐 띄운다.
+    private fun showBanner(title: String, body: String) {
+        val new = InAppBanner(SystemClock.elapsedRealtimeNanos(), title, body)
+        banner = new
+        viewModelScope.launch {
+            delay(4_000)
+            if (banner?.id == new.id) banner = null
+        }
+    }
+
+    override fun dismissBanner() {
+        banner = null
+    }
+
+    // MARK: - 안내 저장과 복원
+
+    // 안내 중에 앱이 꺼졌을 때 이어서 안내하려고 저장해 둔다.
+    // 저장할 때의 경로도 함께 적어, 역 목록이나 경로 계산이 바뀌어 달라졌으면 복원하지 않는다.
+    private fun signature(legs: List<Leg>): String = legs.joinToString("/") { "${it.line.id}|${it.boardName}|${it.destName}|${it.increasing}" }
+
+    private fun saveTrip(tracker: TripTracker) {
+        if (tracker.phase == TripTracker.Phase.Arrived) {
+            prefs.edit { remove(SAVED_TRIP_KEY) }
+            return
+        }
+        val saved = JSONObject()
+            .put("from", tracker.originName)
+            .put("to", tracker.destName)
+            .put("via", tracker.via ?: JSONObject.NULL)
+            .put("kind", routeKind.raw)
+            .put("legs", signature(tracker.legs))
+            .put("savedAt", System.currentTimeMillis())
+            .put("state", Json.encodeToString(TripTracker.Saved.serializer(), tracker.saved))
+        prefs.edit { putString(SAVED_TRIP_KEY, saved.toString()) }
+    }
+
+    private fun restoreTrip() {
+        val raw = prefs.getString(SAVED_TRIP_KEY, null) ?: return
+        try {
+            val saved = JSONObject(raw)
+            // 이보다 오래된 안내는 이미 끝났다고 보고 버린다.
+            if (System.currentTimeMillis() - saved.getLong("savedAt") >= RESTORE_LIMIT) throw IllegalStateException()
+            val kind = RouteOption.Kind.of(saved.getString("kind")) ?: throw IllegalStateException()
+            val stop = if (saved.isNull("via")) null else saved.getString("via")
+            val options = RoutePlanner.options(saved.getString("from"), saved.getString("to"), stop)
+            val option = options.firstOrNull { it.kind == kind } ?: throw IllegalStateException()
+            if (signature(option.legs) != saved.getString("legs")) throw IllegalStateException()
+            val state = Json.decodeFromString(TripTracker.Saved.serializer(), saved.getString("state"))
+            via = stop
+            routeOptions = options
+            begin(option, restoring = state)
+        } catch (_: Exception) {
+            prefs.edit { remove(SAVED_TRIP_KEY) }
+        }
+    }
+
+    init {
+        restoreTrip()
+    }
+
+    override fun onCleared() {
+        trip?.stop()
+        speaker.shutdown()
     }
 }

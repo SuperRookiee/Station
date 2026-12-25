@@ -2,6 +2,22 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 가까운 역을 출발역으로 잡는 데만 쓴다. 위치는 기기 안에서만 쓰고 저장하거나 전송하지 않는다. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- 하차·환승 알림. 내릴 때를 놓치지 않게 예상 시각에 맞춰 울린다. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 기기를 껐다 켜면 지워지는 출퇴근 알림을 다시 건다. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- 음성 안내에 쓸, 기기에 깔린 음성 합성 엔진을 찾는다. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 
     <!-- 인증키와 설정을 다른 기기로 옮기지 않도록 백업에서 뺀다. (iOS 앱도 키를 그 기기에만 둔다) -->
     <application
@@ -15,12 +31,30 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- 예상 시각에 걸어 둔 알림이 울릴 때 불린다. 앱 안에서만 부른다. -->
+        <receiver
+            android:name=".trip.TripAlarmReceiver"
+            android:exported="false" />
+
+        <!-- 출퇴근 알림. 걸어 둔 알람이 지워지거나 어긋나는 때(기기를 켬, 시각·시간대를 바꿈, 앱을 새로 깖)에도 불려서 다시 건다. -->
+        <receiver
+            android:name=".CommuteAlarmReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

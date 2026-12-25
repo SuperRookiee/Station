@@ -1,12 +1,17 @@
 package io.github.superrookiee.station
 
+import io.github.superrookiee.station.model.RoutePlanner
 import io.github.superrookiee.station.model.SeoulTime
+import io.github.superrookiee.station.model.Train
 import io.github.superrookiee.station.service.Arrivals
 import io.github.superrookiee.station.service.KeyChoice
 import io.github.superrookiee.station.service.SeoulTrainService
 import io.github.superrookiee.station.service.TrainServiceError
+import io.github.superrookiee.station.trip.TripTracker
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -114,7 +119,7 @@ class KeyTest {
     }
 }
 
-// 하루 조회 한도를 넘었을 때 서버의 답을 알아보는지.
+// 하루 조회 한도를 넘었을 때: 서버의 답을 알아보고, 안내 중이면 한 번 알리고, 다시 받게 되면 경고를 거둔다.
 class QuotaTest {
     private fun isQuota(error: TrainServiceError?) = error is TrainServiceError.QuotaExceeded
 
@@ -135,6 +140,63 @@ class QuotaTest {
         assertNull(SeoulTrainService.failure("""{"errorMessage":{"status":200,"code":"INFO-000","message":"정상 처리되었습니다."},"realtimeArrivalList":[]}"""))
         assertNull("자료 없음은 운행이 끝난 것이지 오류가 아니다", SeoulTrainService.failure("""{"status":500,"code":"INFO-200","message":"해당하는 데이터가 없습니다."}"""))
         assertNull(SeoulTrainService.failure("서버 점검 중"))
+    }
+
+    private fun TestScope.tracker(service: ScriptedService, notifier: RecordingNotifier): TripTracker {
+        val option = RoutePlanner.options("합정", "잠실").first()
+        return TripTracker(option.legs, service = service, settings = FixedSettings(), notifier = notifier, scope = backgroundScope)
+    }
+
+    // 안내 중이면 한 번 알리고, 다시 받게 되면 경고를 거둔다.
+    @Test
+    fun warnsOnceWhileRidingAndKeepsTheEstimatedAlerts() = runTest {
+        val notifier = RecordingNotifier()
+        val service = ScriptedService()
+        val tracker = tracker(service, notifier)
+        tracker.restore(TripTracker.Saved(legIndex = 0, trainNo = "T1", boarded = true, soonSent = false, endSent = false, lastAnnouncedStation = null, stops = null))
+        val leg = tracker.leg
+        service.trains = listOf(
+            Train(
+                id = "T1", stationIndex = leg.path[leg.stops - 8], status = Train.Status.DEPARTED, increasing = leg.increasing,
+                terminus = leg.line.stations[0], isExpress = false, isLast = false, receivedAt = Instant.now(),
+            ),
+        )
+        tracker.refresh()
+        assertFalse(tracker.quotaExceeded)
+        assertNotNull(notifier.pending[TripTracker.ARRIVAL_ID])
+
+        service.failure = TrainServiceError.QuotaExceeded
+        tracker.refresh()
+        tracker.refresh()
+        assertTrue(tracker.quotaExceeded)
+        assertEquals("같은 경고를 되풀이해 보내지 않는다", 1, notifier.sent.count { it == TripTracker.QUOTA_TITLE })
+        assertNotNull("예상 시각 알림은 그대로 남아 내릴 때를 알린다", notifier.pending[TripTracker.ARRIVAL_ID])
+
+        service.failure = null
+        tracker.refresh()
+        assertFalse("다시 받게 되면 경고를 거둔다", tracker.quotaExceeded)
+        assertNull(tracker.errorMessage)
+    }
+
+    @Test
+    fun doesNotNotifyBeforeATrainIsChosen() = runTest {
+        val notifier = RecordingNotifier()
+        val service = ScriptedService()
+        service.failure = TrainServiceError.QuotaExceeded
+        val tracker = tracker(service, notifier)
+        tracker.refresh()
+        assertTrue("화면에는 경고가 뜬다", tracker.quotaExceeded)
+        assertTrue(notifier.sent.isEmpty())
+    }
+
+    @Test
+    fun otherErrorsAreNotTheQuotaWarning() = runTest {
+        val service = ScriptedService()
+        service.failure = TrainServiceError.Offline
+        val tracker = tracker(service, RecordingNotifier())
+        tracker.refresh()
+        assertFalse(tracker.quotaExceeded)
+        assertNotNull(tracker.errorMessage)
     }
 
     @Test
