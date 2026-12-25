@@ -1,5 +1,7 @@
 // 앱 아이콘을 그려 PNG로 저장한다.  사용법: swift Config/gen_icon.swift <출력 폴더>
-// 노선 위의 역들 가운데 내릴 역 하나만 크게 강조하고, 알림이 퍼지는 모양을 둘렀다.
+// 노선 위의 역들 가운데 내릴 역 하나만 크게 강조하고, 알림이 퍼지는 고리를 하나 둘렀다.
+// 앱 화면과 같은 규칙(Shared/Theme.swift)을 따른다: 그러데이션과 그림자 없이 평평한 색 판 하나,
+// 그 위에 검은(다크에서는 흰) 선과 면, 강조색인 분홍은 내릴 역 한 곳에만 쓴다.
 import AppKit
 
 let size = 1024
@@ -10,7 +12,12 @@ func rgb(_ hex: UInt32, _ alpha: CGFloat = 1) -> CGColor {
 }
 
 struct Palette {
-    let top: UInt32, bottom: UInt32, line: UInt32, dot: UInt32, accent: UInt32
+    /// 바탕 색 판
+    let paper: UInt32
+    /// 노선, 내릴 역, 고리
+    let ink: UInt32
+    /// 내릴 역 가운데 점
+    let accent: UInt32
 }
 
 func draw(_ p: Palette, name: String) {
@@ -19,45 +26,47 @@ func draw(_ p: Palette, name: String) {
                         bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
     let s = CGFloat(size)
 
-    // 바탕
-    let gradient = CGGradient(colorsSpace: space, colors: [rgb(p.top), rgb(p.bottom)] as CFArray, locations: [0, 1])!
-    ctx.drawLinearGradient(gradient, start: CGPoint(x: 0, y: s), end: CGPoint(x: s, y: 0), options: [])
+    // 바탕: 한 가지 색으로 평평하게
+    ctx.setFillColor(rgb(p.paper))
+    ctx.fill(CGRect(x: 0, y: 0, width: s, height: s))
 
     // 왼쪽 아래에서 오른쪽 위로 올라가는 노선
     let a = CGPoint(x: -80, y: 225), b = CGPoint(x: 590, y: 560)
     func point(_ t: CGFloat) -> CGPoint { CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t) }
 
     // 알림이 퍼지는 고리 (노선 아래에 깔린다)
-    for (radius, alpha) in [(245, 0.38), (335, 0.18)] as [(CGFloat, CGFloat)] {
-        ctx.setStrokeColor(rgb(p.accent, alpha))
-        ctx.setLineWidth(34)
-        ctx.strokeEllipse(in: CGRect(x: b.x - radius, y: b.y - radius, width: radius * 2, height: radius * 2))
-    }
+    let ring: CGFloat = 268
+    ctx.setStrokeColor(rgb(p.ink))
+    ctx.setLineWidth(18)
+    ctx.strokeEllipse(in: CGRect(x: b.x - ring, y: b.y - ring, width: ring * 2, height: ring * 2))
 
     ctx.setLineCap(.round)
-    ctx.setStrokeColor(rgb(p.line))
-    ctx.setLineWidth(84)
+    ctx.setStrokeColor(rgb(p.ink))
+    ctx.setLineWidth(88)
     ctx.move(to: a)
     ctx.addLine(to: b)
     ctx.strokePath()
 
-    // 지나는 역
+    // 지나는 역: 노선에 바탕색으로 뚫린 점
     for t in [0.22, 0.50] as [CGFloat] {
         let c = point(t)
-        ctx.setFillColor(rgb(p.dot))
-        ctx.fillEllipse(in: CGRect(x: c.x - 44, y: c.y - 44, width: 88, height: 88))
+        ctx.setFillColor(rgb(p.paper))
+        ctx.fillEllipse(in: CGRect(x: c.x - 27, y: c.y - 27, width: 54, height: 54))
     }
 
     // 내릴 역
-    ctx.setFillColor(rgb(p.dot))
-    ctx.fillEllipse(in: CGRect(x: b.x - 170, y: b.y - 170, width: 340, height: 340))
+    ctx.setFillColor(rgb(p.ink))
+    ctx.fillEllipse(in: CGRect(x: b.x - 172, y: b.y - 172, width: 344, height: 344))
     ctx.setFillColor(rgb(p.accent))
-    ctx.fillEllipse(in: CGRect(x: b.x - 104, y: b.y - 104, width: 208, height: 208))
+    ctx.fillEllipse(in: CGRect(x: b.x - 78, y: b.y - 78, width: 156, height: 156))
 
     let rep = NSBitmapImageRep(cgImage: ctx.makeImage()!)
     try! rep.representation(using: .png, properties: [:])!.write(to: out.appendingPathComponent(name))
 }
 
-draw(Palette(top: 0x1E2A5A, bottom: 0x0B1026, line: 0x2FBF71, dot: 0xFFFFFF, accent: 0xFF8A1F), name: "icon.png")
-draw(Palette(top: 0x10152B, bottom: 0x04060F, line: 0x2FBF71, dot: 0xF2F4F8, accent: 0xFF8A1F), name: "icon-dark.png")
-draw(Palette(top: 0x2A2A2A, bottom: 0x101010, line: 0x8A8A8A, dot: 0xFFFFFF, accent: 0xC8C8C8), name: "icon-tinted.png")
+// 라이트: 홈 화면의 경로 칸과 같은 라임 색 판에 검은 선
+draw(Palette(paper: 0xDCEEB1, ink: 0x000000, accent: 0xFF3D8B), name: "icon.png")
+// 다크: 앱의 다크 모드처럼 흑백을 뒤집는다
+draw(Palette(paper: 0x000000, ink: 0xFFFFFF, accent: 0xFF3D8B), name: "icon-dark.png")
+// 색조: 시스템이 색을 입히므로 밝기만 남긴다
+draw(Palette(paper: 0x000000, ink: 0xFFFFFF, accent: 0x7A7A7A), name: "icon-tinted.png")
