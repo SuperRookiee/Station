@@ -178,7 +178,7 @@ private struct LineChip: View {
     var body: some View {
         Text(state.lineBadge)
             .font(.caption2.bold())
-            .foregroundStyle(.white)
+            .foregroundStyle(Color.onLine(state.lineColor))
             .lineLimit(1)
             .padding(.horizontal, state.lineBadge.count > 1 ? 6 : 0)
             .frame(minWidth: 22, minHeight: 22)

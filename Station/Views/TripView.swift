@@ -190,13 +190,22 @@ struct TripView: View {
         return VStack(alignment: .leading, spacing: 14) {
             if tracker.legs.count > 1 { legTabs }
 
-            HStack(spacing: 8) {
-                LineBadge(line: leg.line, compact: true)
-                Text("\(leg.line.name) · \(leg.line.label(increasing: leg.increasing, from: leg.board)) · \(leg.stops)정거장")
-                    .font(.footnote.weight(.medium))
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                liveIndicator
+            // 한 줄에 다 들어가면 한 줄로, 글씨가 커서 넘치면 실시간 표시를 아랫줄로 내린다.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    LineBadge(line: leg.line, compact: true)
+                    legSummary(leg).lineLimit(1).fixedSize()
+                    Spacer(minLength: 8)
+                    liveIndicator
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        LineBadge(line: leg.line, compact: true)
+                        legSummary(leg).fixedSize(horizontal: false, vertical: true)
+                    }
+                    liveIndicator
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 16)
 
@@ -222,6 +231,11 @@ struct TripView: View {
         .padding(.vertical, 16)
         .hairlineCard()
         .padding(.horizontal)
+    }
+
+    private func legSummary(_ leg: Leg) -> some View {
+        Text("\(leg.line.name) · \(leg.line.label(increasing: leg.increasing, from: leg.board)) · \(leg.stops)정거장")
+            .font(.footnote.weight(.medium))
     }
 
     private func trackHint(_ shown: Int) -> String {
@@ -412,27 +426,22 @@ struct TripView: View {
                 EmptyView()
             } else if tracker.boarded, let train = tracker.train {
                 sectionHeader("타고 있는 열차")
-                HStack(spacing: 12) {
-                    Image(systemName: "tram.fill")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.white)
-                        .frame(width: 36, height: 36)
-                        .background(line.badgeColor, in: Circle())
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Text("\(train.terminus)행")
-                                .fontWeight(.medium)
-                            if train.isExpress { Tag(text: train.isLimited ? "특급" : "급행", kind: .solid) }
-                            if train.isLast { Tag(text: "막차", kind: .outline) }
-                            if tracker.expressNeedsCheck { Tag(text: "정차 확인", kind: .alert) }
-                        }
-                        Text("\(line.stations[train.stationIndex]) \(train.status.text) · 열차번호 \(train.id)")
-                            .font(.footnote)
+                // 열차를 잘못 골랐을 때, 타기 전 상태로 돌아가 다시 고르는 버튼.
+                let reselect = Button("다시 고르기") { tracker.clearTrain() }
+                    .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+                    .fixedSize()
+                // 한 줄에 들어가면 버튼을 오른쪽에, 글씨가 커서 넘치면 아래에 둔다.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        ridingTrain(train, line: line, oneLine: true)
+                        Spacer(minLength: 8)
+                        reselect
                     }
-                    Spacer()
-                    // 열차를 잘못 골랐을 때, 타기 전 상태로 돌아가 다시 고른다.
-                    Button("다시 고르기") { tracker.clearTrain() }
-                        .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+                    VStack(alignment: .leading, spacing: 12) {
+                        ridingTrain(train, line: line, oneLine: false)
+                        reselect
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .foregroundStyle(Theme.ink)
                 .padding(.horizontal, 16)
@@ -474,6 +483,30 @@ struct TripView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal)
+    }
+
+    /// 타고 있는 열차의 행선지와 지금 위치. `oneLine`이면 줄을 바꾸지 않은 너비로 잰다.
+    private func ridingTrain(_ train: Train, line: SubwayLine, oneLine: Bool) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "tram.fill")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(line.onBadge)
+                .frame(width: 36, height: 36)
+                .background(line.badgeColor, in: Circle())
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text("\(train.terminus)행")
+                        .fontWeight(.medium)
+                    if train.isExpress { Tag(text: train.isLimited ? "특급" : "급행", kind: .solid) }
+                    if train.isLast { Tag(text: "막차", kind: .outline) }
+                    if tracker.expressNeedsCheck { Tag(text: "정차 확인", kind: .alert) }
+                }
+                Text("\(line.stations[train.stationIndex]) \(train.status.text) · 열차번호 \(train.id)")
+                    .font(.footnote)
+                    .lineLimit(oneLine ? 1 : nil)
+                    .fixedSize(horizontal: oneLine, vertical: true)
+            }
+        }
     }
 
     private func sectionHeader(_ text: String) -> some View {

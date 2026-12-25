@@ -80,7 +80,7 @@ final class TripTracker: Identifiable {
     }
 
     /// 따로 보고 있는 구간의 열차를 다시 받는 간격(초). 호출 한도를 아끼려고 지금 구간보다 느슨하게 본다.
-    static let previewSeconds = 20.0
+    static let previewSeconds = 30.0
 
     init(legs: [Leg], via: String? = nil, service: TrainService, settings: AppSettings, notifier: TripNotifying) {
         self.legs = legs
@@ -302,9 +302,19 @@ final class TripTracker: Identifiable {
     }
 
     /// 승차역 도착 정보를 다시 묻는 간격. 위치 조회와 하루 한도를 함께 쓰는 것으로 보고 드물게 묻는다.
+    /// 받은 시각은 화면에서 스스로 줄어드므로, 곧 들어올 열차가 없으면 더 드물게 묻는다.
     static let arrivalsSeconds: TimeInterval = 30
-    /// 받은 도착 정보를 믿는 시간
-    static let arrivalsLifetime: TimeInterval = 120
+    static let arrivalsRelaxedSeconds: TimeInterval = 60
+    /// 이 시간 안에 들어올 열차가 있으면 자주 묻는다.
+    static let arrivalsSoon: TimeInterval = 180
+    /// 받은 도착 정보를 믿는 시간. 드물게 물을 때 한 번 실패해도 이어지도록 그 간격의 두 배보다 길게 둔다.
+    static let arrivalsLifetime: TimeInterval = 150
+
+    /// 도착 정보를 다시 묻기까지 기다릴 시간. `nearest`는 받아 둔 것 가운데 가장 먼저 들어올 열차까지 남은 시간이다.
+    static func arrivalsInterval(nearest: TimeInterval?) -> TimeInterval {
+        guard let nearest, nearest > arrivalsSoon else { return arrivalsSeconds }
+        return arrivalsRelaxedSeconds
+    }
 
     /// 타기 전에만, 승차역으로 오는 열차의 도착 예정 시각을 받는다. 남은 시간을 주지 않는 노선이면 한 번 묻고 그만둔다.
     func refreshArrivals() async {
@@ -312,8 +322,12 @@ final class TripTracker: Identifiable {
         guard !boarded, !blocked, !arrivalsUnsupported, !candidates.isEmpty else { return }
         // 열차를 고르지 않고 오래 둔 화면에서는 묻지 않는다.
         if let idleSince, Date().timeIntervalSince(idleSince) > 5 * 60 { return }
-        if let arrivalsAsked, Date().timeIntervalSince(arrivalsAsked) < Self.arrivalsSeconds - 1 { return }
-        arrivalsAsked = Date()
+        let now = Date()
+        // 고른 열차가 있으면 그 열차, 없으면 먼저 올 열차를 기준으로 얼마나 급한지 본다.
+        let watched = train.map { [$0] } ?? candidates.map(\.train)
+        let nearest = watched.compactMap { arrival(of: $0, at: now) }.min()
+        if let arrivalsAsked, now.timeIntervalSince(arrivalsAsked) < Self.arrivalsInterval(nearest: nearest) - 1 { return }
+        arrivalsAsked = now
         guard let result = try? await service.arrivals(at: leg.boardName, on: leg.line),
               !Task.isCancelled, index == legIndex else { return }
         arrivalsUnsupported = result.unsupported
@@ -355,9 +369,10 @@ final class TripTracker: Identifiable {
     }
 
     /// 실시간 API를 다시 부르기까지 기다릴 시간(초).
-    /// 열차를 따라가는 동안에는 10초마다 불러 화면이 실제 위치를 바로 따라가게 한다.
+    /// 탈 때와 내릴 때가 가까우면 10초마다 불러 화면이 실제 위치를 바로 따라가게 한다.
     /// 하루 호출 한도(키 하나에 1,000회)가 있으므로, 열차가 아직 멀거나 아무것도 고르지 않은 채 오래 켜 두었거나
-    /// 불러도 소용없을 때는 간격을 띄운다. 10초 간격이면 한도로 2시간 40분쯤 안내할 수 있다.
+    /// 불러도 소용없을 때는 간격을 띄운다. 그 사이 화면의 열차는 역 사이 운행 시간으로 어림해 움직인다.
+    /// 타고 있는 동안의 간격은 `minimumFallbackDelay`보다 짧아야 한다 (예상 알림이 앱이 보는 동안 울리지 않도록).
     static func pollSeconds(phase: Phase, idle: TimeInterval, errors: Int, blocked: Bool, alightStopsBefore: Int) -> Double {
         if blocked { return 300 }
         if errors > 3 { return 60 }   // 터널에서 잠깐 끊긴 것일 수 있어 처음 몇 번은 바로 다시 해 본다.
@@ -365,10 +380,12 @@ final class TripTracker: Identifiable {
         case .choosing, .lost:
             return idle < 5 * 60 ? 15 : idle < 30 * 60 ? 60 : 120
         case .waiting(let stops):
-            return stops >= 6 ? 20 : 10
+            // 열차가 멀수록 느슨하게 본다. 승차역에 들어오는 순간은 놓치지 않게 가까우면 촘촘히 본다.
+            return stops >= 10 ? 30 : stops >= 6 ? 20 : stops >= 3 ? 15 : 10
         case .riding(let stops):
-            // 알림을 줄 역이 아직 멀면 조금 느슨하게 본다.
-            return stops > alightStopsBefore + 2 ? 15 : 10
+            // 알림을 줄 역이 멀수록 느슨하게 본다.
+            let ahead = stops - alightStopsBefore
+            return ahead > 6 ? 20 : ahead > 2 ? 15 : 10
         case .arrived:
             return 300
         }

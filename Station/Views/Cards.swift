@@ -24,7 +24,9 @@ struct SettingLabel: View {
     var subtitle: String?
 
     var body: some View {
-        Label {
+        // Label은 글씨가 큰 설정에서 둘째 줄을 아이콘 밑으로 흘려보내므로, 아이콘과 글을 직접 나란히 놓는다.
+        HStack(spacing: 12) {
+            IconBubble(systemName: icon, color: color)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .foregroundStyle(Theme.ink)
@@ -34,9 +36,11 @@ struct SettingLabel: View {
                         .foregroundStyle(Theme.ink)
                 }
             }
-        } icon: {
-            IconBubble(systemName: icon, color: color)
+            .fixedSize(horizontal: false, vertical: true)
+            // 줄 사이의 선은 글이 시작하는 자리부터 긋는다.
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -46,7 +46,7 @@ struct StationSign: View {
                 if !leading { Image(systemName: "arrowtriangle.right.fill").font(.system(size: 8)) }
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(line.onBadge)
         .frame(maxWidth: .infinity, alignment: leading ? .leading : .trailing)
     }
 }
@@ -231,7 +231,7 @@ struct TrainTrack: View {
 
             Image(systemName: "tram.fill")
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(selected ? Color.white : color)
+                .foregroundStyle(selected ? tracker.legs[legIndex].line.onBadge : color)
                 .frame(width: 28, height: 28)
                 .background(selected ? AnyShapeStyle(color) : AnyShapeStyle(Theme.canvas), in: Circle())
                 .overlay { Circle().strokeBorder(selected ? Theme.canvas : color, lineWidth: 2) }

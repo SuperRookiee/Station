@@ -276,7 +276,7 @@ struct HomeView: View {
                                     Image(systemName: "tram.fill").font(.title3)
                                 }
                             }
-                            .foregroundStyle(.white)
+                            .foregroundStyle(line?.onBadge ?? .white)
                         } background: {
                             line?.badgeColor ?? Color.gray
                         }

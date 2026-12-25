@@ -1,5 +1,6 @@
 import ActivityKit
 import SwiftUI
+import Foundation
 
 /// 잠금 화면과 다이내믹 아일랜드에 띄우는 안내 현황. 앱과 위젯 확장이 함께 쓴다.
 struct TripActivityAttributes: ActivityAttributes {
@@ -41,5 +42,18 @@ extension Color {
             b += (1 - b) * lift
         }
         self.init(red: r, green: g, blue: b)
+    }
+
+    /// 노선 색 바탕 위에 올릴 글씨·아이콘 색.
+    /// 수인분당선의 노랑처럼 밝은 노선 색에서는 흰 글씨가 묻히므로, 흰 글씨의 대비가 3:1에 못 미치면 검은 글씨를 쓴다.
+    static func onLine(_ hex: UInt32) -> Color {
+        whiteContrast(onLine: hex) < 3 ? .black : .white
+    }
+
+    /// 그 노선 색 바탕에 흰 글씨를 올렸을 때의 명도 대비 (WCAG 기준, 1...21).
+    static func whiteContrast(onLine hex: UInt32) -> Double {
+        func linear(_ c: Double) -> Double { c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
+        let r = linear(Double((hex >> 16) & 0xFF) / 255), g = linear(Double((hex >> 8) & 0xFF) / 255), b = linear(Double(hex & 0xFF) / 255)
+        return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)
     }
 }
