@@ -110,8 +110,10 @@ struct HomeView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await model.detectDeparture(userInitiated: false) } }
         }
-        .fullScreenCover(item: $model.trip) { tracker in
-            TripView(tracker: tracker)
+        // 안내가 있는 동안 화면을 띄워 둔다. 경로를 바꾸면 안내(`trip`)가 새것으로 바뀌는데,
+        // 그때마다 화면을 내렸다 다시 올리지 않고 띄워 둔 채 내용만 바꾼다.
+        .fullScreenCover(isPresented: Binding(get: { model.trip != nil }, set: { _ in })) {
+            TripCover()
                 .preferredColorScheme(model.settings.colorScheme)
         }
     }
@@ -423,6 +425,23 @@ struct HomeView: View {
         if model.settings.keyLooksWrong { return "개인 API 키에 쓸 수 없는 글자가 있습니다. 설정에서 확인해 주세요." }
         if !model.settings.usesSampleKey { return nil }
         return "공개 샘플 키를 쓰고 있어 노선당 열차가 5대까지만 보입니다. 설정에서 개인 API 키를 넣으면 전체 열차가 보입니다."
+    }
+}
+
+/// 띄워 둔 안내 화면의 내용. 안내가 끝나 화면이 내려가는 동안에도 비지 않게 마지막 안내를 붙들고 있는다.
+private struct TripCover: View {
+    @Environment(AppModel.self) private var model
+    @State private var last: TripTracker?
+
+    var body: some View {
+        Group {
+            if let tracker = model.trip ?? last {
+                TripView(tracker: tracker)
+            }
+        }
+        .onChange(of: model.trip?.id, initial: true) {
+            if let trip = model.trip { last = trip }
+        }
     }
 }
 
