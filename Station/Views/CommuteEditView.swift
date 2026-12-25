@@ -137,11 +137,18 @@ struct CommuteEditView: View {
                     .foregroundStyle(Color.primary)
                 Spacer(minLength: 8)
                 if let value {
-                    Text(value)
-                        .foregroundStyle(Color.secondary)
-                        .lineLimit(1)
-                    HStack(spacing: 3) {
-                        ForEach(StationDirectory.lines(of: value).prefix(3)) { LineBadge(line: $0, compact: true) }
+                    ViewThatFits(in: .horizontal) {
+                        ForEach([3, 1, 0], id: \.self) { count in
+                            HStack(spacing: 6) {
+                                Text(value)
+                                    .foregroundStyle(Color.secondary)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: count > 0, vertical: false)
+                                HStack(spacing: 3) {
+                                    ForEach(StationDirectory.lines(of: value).prefix(count)) { LineBadge(line: $0, compact: true) }
+                                }
+                            }
+                        }
                     }
                 } else {
                     Text(field == .via ? "없음" : "선택")

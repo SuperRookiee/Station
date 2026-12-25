@@ -80,10 +80,14 @@ struct InAppBanner: Identifiable, Equatable {
 
 @MainActor @Observable
 final class AppModel {
+    /// 화면에 붙어 있는 모델. Siri·단축어 동작이 안내를 시작할 때 찾는다.
+    static weak var current: AppModel?
+
     let settings = AppSettings()
     let notifier = Notifier()
     private let liveActivity = LiveActivityController()
     private let location = LocationService()
+    private var lastNearby: Date?
     private let speaker = Speaker()
     /// 출발역을 현재 위치로 잡았는지 (직접 고르면 거짓)
     var departureIsAuto = false
@@ -92,6 +96,8 @@ final class AppModel {
     private(set) var commutes: [Commute] = []
     private(set) var favorites: [String]
     private(set) var recents: [String]
+    /// 지금 있는 곳에서 가까운 역들. 위치 접근을 허용한 경우에만 채워진다.
+    private(set) var nearby: [String] = []
     var departure: String? { didSet { UserDefaults.standard.set(departure, forKey: "departure") } }
     /// 거쳐 갈 역. 이번 안내에만 쓰고, 안내가 끝나면 지운다.
     var via: String?
@@ -270,9 +276,20 @@ final class AppModel {
 
     func isFavorite(_ station: String) -> Bool { favorites.contains(station) }
 
+    /// 검색 화면에 먼저 보여 줄 가까운 역을 다시 찾는다. 권한을 묻지는 않는다.
+    func refreshNearby() async {
+        // 검색 칸을 여닫을 때마다 위치를 다시 잡지는 않는다.
+        if let lastNearby, Date().timeIntervalSince(lastNearby) < 60 { return }
+        lastNearby = Date()
+        let known = Set(StationDirectory.all.map(\.name))
+        let found = await location.nearbyStations(count: 3).filter(known.contains)
+        if !found.isEmpty || nearby.isEmpty { nearby = found }
+    }
+
     func toggleFavorite(_ station: String) {
         if let i = favorites.firstIndex(of: station) { favorites.remove(at: i) } else { favorites.append(station) }
         UserDefaults.standard.set(favorites, forKey: "favoriteStations")
+        StationShortcuts.updateAppShortcutParameters()
     }
 
     func clearRecents() {
@@ -303,6 +320,8 @@ final class AppModel {
         recents.insert(destination, at: 0)
         recents = Array(recents.prefix(8))
         UserDefaults.standard.set(recents, forKey: "recentStations")
+        // Siri가 이름으로 알아듣는 역 목록(즐겨찾기·최근)을 맞춘다.
+        StationShortcuts.updateAppShortcutParameters()
 
         Task {
             await notifier.requestAuthorization()

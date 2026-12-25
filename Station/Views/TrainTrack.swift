@@ -58,10 +58,21 @@ struct TrainTrack: View {
     let legIndex: Int
 
     private static let cell: CGFloat = 66
+    /// 선이 놓이는 높이. 딱지를 두 줄로 쌓아야 하면 `raise`만큼 더 내린다.
     private static let trackY: CGFloat = 62
-    private static let height: CGFloat = 128
+    private static let raise: CGFloat = 34
+    private static let below: CGFloat = 66
 
     private var isCurrent: Bool { legIndex == tracker.legIndex }
+
+    /// 노선 위에 놓을 열차 하나
+    private struct Placed: Identifiable {
+        let train: Train
+        let position: Double
+        /// 앞 열차와 너무 가까워 딱지를 윗줄로 올렸는지
+        let raised: Bool
+        var id: String { train.id }
+    }
 
     var body: some View {
         let strip = tracker.strip(forLeg: legIndex)
@@ -78,31 +89,47 @@ struct TrainTrack: View {
                 }
             }
         }
+        // 칸 너비가 정해진 그림이라 글씨를 한없이 키울 수 없다. 역 이름은 VoiceOver로도 읽힌다.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .id(legIndex)
     }
 
     private func x(_ position: Double) -> CGFloat { Self.cell * (CGFloat(position) + 0.5) }
+
+    /// 열차를 왼쪽부터 놓으면서, 딱지가 앞 열차와 겹치면 윗줄로 올린다.
+    private func place(_ trains: [Train], at date: Date) -> [Placed] {
+        var last = [-10.0, -10.0]   // 줄마다 마지막으로 놓은 딱지의 자리
+        return trains.compactMap { train in tracker.position(of: train, onLeg: legIndex, at: date).map { (train, $0) } }
+            .sorted { $0.1 < $1.1 }
+            .map { train, position in
+                let lane = position - last[0] >= 0.95 ? 0 : position - last[1] >= 0.95 ? 1 : 0
+                last[lane] = position
+                return Placed(train: train, position: position, raised: lane == 1)
+            }
+    }
 
     private func diagram(_ strip: [Int]) -> some View {
         let leg = tracker.legs[legIndex], line = leg.line
         let boardAt = strip.firstIndex(of: leg.board) ?? 0
         let destAt = strip.count - 1
         let selected = isCurrent ? tracker.train : nil
-        let others = tracker.trains(onLeg: legIndex).filter { $0.id != selected?.id }
+        let trains = tracker.trains(onLeg: legIndex)
         let viaKey = tracker.via.map(SubwayLine.transferKey)
         return TimelineView(.periodic(from: .now, by: 1)) { context in
-            let mine = selected.flatMap { tracker.position(of: $0, onLeg: legIndex, at: context.date) }
+            let placed = place(trains, at: context.date)
+            let trackY = Self.trackY + (placed.contains { $0.raised } ? Self.raise : 0)
+            let mine = placed.first { $0.id == selected?.id }?.position
             // 색을 칠하는 구간: 고른 열차(없으면 타는 역)부터 내릴 역까지. 나머지는 회색으로 둔다.
             let from = min(max(mine ?? Double(boardAt), 0), Double(destAt))
             ZStack(alignment: .topLeading) {
                 Capsule()
                     .fill(Color(.systemGray4))
                     .frame(width: Self.cell * CGFloat(max(strip.count - 1, 0)), height: 4)
-                    .offset(x: x(0), y: Self.trackY - 2)
+                    .offset(x: x(0), y: trackY - 2)
                 Capsule()
                     .fill(line.color)
                     .frame(width: max(x(Double(destAt)) - x(from), 0), height: 4)
-                    .offset(x: x(from), y: Self.trackY - 2)
+                    .offset(x: x(from), y: trackY - 2)
 
                 // 역은 실제 자리를 차지하게 늘어놓는다. 그래야 그 역으로 화면을 넘길 수 있다.
                 HStack(alignment: .top, spacing: 0) {
@@ -112,47 +139,40 @@ struct TrainTrack: View {
                         let mark: String? = position == destAt ? (legIndex == tracker.legs.count - 1 ? "하차" : "환승")
                             : position == boardAt && !(isCurrent && tracker.boarded) ? (legIndex == 0 ? "승차" : "갈아타기")
                             : position > boardAt && SubwayLine.transferKey(name) == viaKey ? "경유" : nil
-                        stop(name: name, color: line.color, passed: passed, mark: mark)
+                        stop(name: name, color: line.color, passed: passed, mark: mark, trackY: trackY)
                             .frame(width: Self.cell)
                             .id(stationIndex)
                     }
                 }
 
-                ForEach(others) { train in
-                    if let position = tracker.position(of: train, onLeg: legIndex, at: context.date) {
-                        let selectable = isCurrent && tracker.canSelect(train)
-                        Button {
-                            tracker.selectTrain(train.id)
-                        } label: {
-                            marker(train, color: line.color, selected: false)
-                        }
-                        .buttonStyle(.plain)
-                        // 고를 수 없는 열차는 흐리게만 한다. (비활성 버튼으로 두면 미리 보기의 열차까지 흐려진다.)
-                        .allowsHitTesting(selectable)
-                        .opacity(selectable || !isCurrent ? 1 : 0.4)
-                        .offset(x: x(position) - Self.cell / 2)
-                        .animation(.linear(duration: 1), value: position)
-                        .accessibilityLabel("\(train.terminus)행 열차, \(line.stations[train.stationIndex]) \(train.status.text)")
-                        .accessibilityHint(selectable ? "이 열차로 바꿉니다" : "")
+                ForEach(placed) { item in
+                    let isMine = item.id == selected?.id
+                    let selectable = isCurrent && !isMine && tracker.canSelect(item.train)
+                    Button {
+                        tracker.selectTrain(item.id)
+                    } label: {
+                        marker(item.train, color: line.color, selected: isMine, raised: item.raised, trackY: trackY)
                     }
-                }
-
-                if let mine, let selected {
-                    marker(selected, color: line.color, selected: true)
-                        .offset(x: x(mine) - Self.cell / 2)
-                        .animation(.linear(duration: 1), value: mine)
-                        .zIndex(1)
-                        .accessibilityHidden(true)
+                    .buttonStyle(.plain)
+                    // 고를 수 없는 열차는 흐리게만 한다. (비활성 버튼으로 두면 미리 보기의 열차까지 흐려진다.)
+                    .allowsHitTesting(selectable)
+                    .opacity(isMine || selectable || !isCurrent ? 1 : 0.4)
+                    .offset(x: x(item.position) - Self.cell / 2)
+                    .animation(.linear(duration: 1), value: item.position)
+                    .zIndex(isMine ? 1 : 0)
+                    .accessibilityLabel("\(item.train.terminus)행 열차, \(line.stations[item.train.stationIndex]) \(item.train.status.text)\(isMine ? ", 고른 열차" : "")")
+                    .accessibilityHint(selectable ? "이 열차로 바꿉니다" : "")
                 }
             }
-            .frame(width: Self.cell * CGFloat(strip.count), height: Self.height, alignment: .topLeading)
+            .frame(width: Self.cell * CGFloat(strip.count), height: trackY + Self.below, alignment: .topLeading)
+            .animation(.snappy, value: trackY)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(summary)
     }
 
     /// 역 하나: 선 위의 점, 그 아래 이름, 타고 내리는 역이면 그 표시.
-    private func stop(name: String, color: Color, passed: Bool, mark: String?) -> some View {
+    private func stop(name: String, color: Color, passed: Bool, mark: String?, trackY: CGFloat) -> some View {
         let emphasized = mark != nil
         return VStack(spacing: 0) {
             Circle()
@@ -160,19 +180,21 @@ struct TrainTrack: View {
                 .stroke(passed ? Color(.systemGray3) : color, lineWidth: 2.5)
                 .frame(width: emphasized ? 14 : 9, height: emphasized ? 14 : 9)
                 .frame(height: 14)
-                .padding(.top, Self.trackY - 7)
+                .padding(.top, trackY - 7)
             Text(name)
                 .font(emphasized ? .caption.bold() : .caption)
                 .foregroundStyle(passed ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.7)
                 .padding(.top, 8)
                 .padding(.horizontal, 2)
             if let mark {
                 Text(mark)
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(passed ? AnyShapeStyle(.secondary) : AnyShapeStyle(color))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                     .padding(.top, 2)
             }
         }
@@ -180,12 +202,13 @@ struct TrainTrack: View {
         .accessibilityLabel(mark.map { "\(name), \($0)" } ?? name)
     }
 
-    /// 열차 표시: 선 위에 놓인 열차와, 그 위의 행선지.
-    private func marker(_ train: Train, color: Color, selected: Bool) -> some View {
-        VStack(spacing: 5) {
+    /// 열차 표시: 선 위에 놓인 열차와, 그 위의 행선지 딱지. 딱지를 윗줄로 올렸으면 가는 선으로 잇는다.
+    private func marker(_ train: Train, color: Color, selected: Bool, raised: Bool, trackY: CGFloat) -> some View {
+        let gap: CGFloat = raised ? 5 + Self.raise : 5
+        return VStack(spacing: 0) {
             VStack(spacing: 0) {
                 Text("\(train.terminus)행")
-                    .font(.caption2.weight(.semibold))
+                    .font(.system(size: 11, weight: .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text(train.isExpress ? (train.isLimited ? "특급" : "급행") : train.id)
@@ -201,6 +224,10 @@ struct TrainTrack: View {
                 if selected { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(color, lineWidth: 1.5) }
             }
 
+            Rectangle()
+                .fill(raised ? Color(.systemGray3) : Color.clear)
+                .frame(width: 1.5, height: gap)
+
             Image(systemName: "tram.fill")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(selected ? Color.white : color)
@@ -209,7 +236,7 @@ struct TrainTrack: View {
                 .overlay { Circle().strokeBorder(selected ? Color(.secondarySystemGroupedBackground) : color, lineWidth: 2) }
         }
         // 열차 동그라미의 가운데가 선에 오도록 맞춘다.
-        .padding(.top, Self.trackY - 14 - 5 - 30)
+        .padding(.top, trackY - 14 - gap - 30)
         .frame(width: Self.cell)
         .contentShape(Rectangle())
     }

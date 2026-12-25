@@ -1,7 +1,21 @@
 import UserNotifications
 
+/// 안내 중 알림을 보내고 취소하는 창구. 테스트에서는 기록만 하는 것으로 바꿔 끼운다.
+protocol TripNotifying: AnyObject {
+    /// `after`가 nil이면 즉시 보낸다. 같은 `id`로 다시 보내면 이전 예약을 대체한다.
+    func send(id: String, title: String, body: String, after: TimeInterval?)
+    func cancel(id: String)
+}
+
+extension TripNotifying {
+    /// 지금 바로 보내는 알림
+    func send(title: String, body: String) {
+        send(id: UUID().uuidString, title: title, body: body, after: nil)
+    }
+}
+
 /// 로컬 알림 전송. 앱이 화면에 떠 있을 때도 배너가 보이도록 delegate를 겸한다.
-final class Notifier: NSObject, UNUserNotificationCenterDelegate {
+final class Notifier: NSObject, UNUserNotificationCenterDelegate, TripNotifying {
     private let center = UNUserNotificationCenter.current()
     /// 앱이 화면에 떠 있을 때 알림이 오면 불린다. 정해 두면 시스템 배너 대신 앱이 직접 배너를 그린다.
     /// (시스템 배너는 앱의 화면 모드가 아니라 기기 설정을 따르기 때문)

@@ -1,0 +1,126 @@
+import AppIntents
+import Foundation
+
+/// Siri와 단축어 앱에서 쓰는 동작들. 모두 앱을 열고 안내를 시작한다.
+/// 열차 위치는 앱이 화면에 떠 있을 때만 확인하므로, 앱을 열지 않고 뒤에서 도는 동작은 두지 않는다.
+
+enum CommuteChoice: String, AppEnum {
+    case work, home
+
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "출퇴근 경로"
+    static let caseDisplayRepresentations: [CommuteChoice: DisplayRepresentation] = [.work: "출근", .home: "퇴근"]
+}
+
+enum ShortcutError: Error, CustomLocalizedStringResourceConvertible {
+    case notReady
+    case noCommute(String)
+    case noDeparture
+
+    var localizedStringResource: LocalizedStringResource {
+        switch self {
+        case .notReady: "스테이션을 열지 못했습니다. 앱을 직접 열어 주세요."
+        case .noCommute(let name): "\(name) 경로가 아직 없습니다. 스테이션 앱에서 먼저 등록해 주세요."
+        case .noDeparture: "출발역이 정해져 있지 않습니다. 스테이션 앱에서 출발역을 먼저 골라 주세요."
+        }
+    }
+}
+
+struct StartCommuteIntent: AppIntent {
+    static let title: LocalizedStringResource = "출퇴근 안내 시작"
+    static let description = IntentDescription("등록해 둔 출근·퇴근 경로로 안내를 시작합니다.")
+    static let openAppWhenRun = true
+
+    @Parameter(title: "경로")
+    var kind: CommuteChoice
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("\(\.$kind) 안내 시작")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        guard let model = AppModel.current else { throw ShortcutError.notReady }
+        let target: Commute.Kind = kind == .work ? .work : .home
+        guard model.commute(target) != nil else { throw ShortcutError.noCommute(target.title) }
+        // 경로를 찾지 못하면 앱이 열리면서 그 까닭을 알린다.
+        model.startCommute(target)
+        return .result()
+    }
+}
+
+struct StationEntity: AppEntity {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "역"
+    static let defaultQuery = StationQuery()
+
+    /// 역 이름
+    let id: String
+
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: "\(id)", subtitle: "\(StationDirectory.lines(of: id).map(\.name).joined(separator: " · "))")
+    }
+}
+
+struct StationQuery: EntityStringQuery {
+    func entities(for identifiers: [String]) async throws -> [StationEntity] {
+        let known = Set(StationDirectory.all.map(\.name))
+        return identifiers.filter(known.contains).map(StationEntity.init)
+    }
+
+    func entities(matching string: String) async throws -> [StationEntity] {
+        StationDirectory.search(string).prefix(20).map { StationEntity(id: $0.name) }
+    }
+
+    /// Siri가 이름으로 알아듣는 역: 즐겨찾기와 최근에 간 역.
+    func suggestedEntities() async throws -> [StationEntity] {
+        let defaults = UserDefaults.standard
+        let known = Set(StationDirectory.all.map(\.name))
+        var seen = Set<String>()
+        return ((defaults.stringArray(forKey: "favoriteStations") ?? []) + (defaults.stringArray(forKey: "recentStations") ?? []))
+            .filter { known.contains($0) && seen.insert($0).inserted }
+            .map(StationEntity.init)
+    }
+}
+
+struct StartTripIntent: AppIntent {
+    static let title: LocalizedStringResource = "역으로 안내 시작"
+    static let description = IntentDescription("앱에 정해 둔 출발역에서 고른 역까지 안내를 시작합니다.")
+    static let openAppWhenRun = true
+
+    @Parameter(title: "도착역")
+    var destination: StationEntity
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("\(\.$destination)까지 안내 시작")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        guard let model = AppModel.current else { throw ShortcutError.notReady }
+        guard model.departure != nil else { throw ShortcutError.noDeparture }
+        model.via = nil
+        model.startTrip(to: destination.id)
+        return .result()
+    }
+}
+
+struct StationShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: StartCommuteIntent(),
+            phrases: [
+                "\(.applicationName) \(\.$kind) 안내 시작",
+                "\(.applicationName)에서 \(\.$kind) 안내 시작",
+                "\(.applicationName) \(\.$kind) 안내",
+            ],
+            shortTitle: "출퇴근 안내",
+            systemImageName: "tram.fill")
+        AppShortcut(
+            intent: StartTripIntent(),
+            phrases: [
+                "\(.applicationName)에서 \(\.$destination) 가기",
+                "\(.applicationName) \(\.$destination) 안내 시작",
+            ],
+            shortTitle: "역으로 안내",
+            systemImageName: "mappin.and.ellipse")
+    }
+}
