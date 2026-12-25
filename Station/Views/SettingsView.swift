@@ -163,7 +163,11 @@ struct SettingsView: View {
             }
 
             Section {
-                LabeledContent("버전", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-")
+                LabeledContent("버전") {
+                    Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-")
+                        .font(.body.monospacedDigit().weight(.light))
+                        .foregroundStyle(Theme.ink)
+                }
             } header: {
                 Text("정보").eyebrow()
             } footer: {
