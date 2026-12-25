@@ -5,8 +5,14 @@ struct TripView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
-    @State private var changingRoute = false
+    @State private var changing: RouteChange?
     @State private var confirmingEnd = false
+
+    /// 안내 중에 바꿀 수 있는 것
+    private enum RouteChange: String, Identifiable {
+        case departure, via
+        var id: String { rawValue }
+    }
 
     var body: some View {
         NavigationStack {
@@ -33,7 +39,16 @@ struct TripView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if tracker.phase != .arrived {
-                        Button("경로변경") { changingRoute = true }
+                        Menu("경로변경") {
+                            Button("출발역 변경", systemImage: "arrow.up.forward.circle") { changing = .departure }
+                            Button(tracker.via == nil ? "경유역 추가" : "경유역 변경", systemImage: "arrow.triangle.turn.up.right.circle") { changing = .via }
+                            if tracker.via != nil {
+                                Button("경유역 지우기", systemImage: "xmark.circle", role: .destructive) {
+                                    model.via = nil
+                                    model.startTrip(to: tracker.destName)
+                                }
+                            }
+                        }
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -50,19 +65,21 @@ struct TripView: View {
             } message: {
                 Text("끝내면 하차 알림이 더 이상 울리지 않습니다.")
             }
-            .sheet(isPresented: $changingRoute) {
+            .sheet(item: $changing) { change in
                 NavigationStack {
-                    StationSearchView(title: "출발역 변경", prompt: "출발역 이름 또는 초성", exclude: tracker.destName) { station in
-                        changingRoute = false
-                        model.departure = station
+                    StationSearchView(title: change == .departure ? "출발역 변경" : "경유역",
+                                      prompt: "역 이름 또는 초성", exclude: tracker.destName) { station in
+                        changing = nil
+                        if change == .departure { model.departure = station } else { model.via = station }
                         model.startTrip(to: tracker.destName)
                     }
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("닫기") { changingRoute = false }
+                            Button("닫기") { changing = nil }
                         }
                     }
                 }
+                .preferredColorScheme(model.settings.colorScheme)
             }
         }
         .overlay(alignment: .top) {
@@ -109,6 +126,12 @@ struct TripView: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if let via = tracker.via {
+                Label("\(via) 경유", systemImage: "arrow.triangle.turn.up.right.circle.fill")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 2)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 20)
@@ -136,24 +159,28 @@ struct TripView: View {
         return line.stations.indices.contains(raw) ? line.stations[raw] : nil
     }
 
-    /// 구간 칩, 빠른 환승, 그리고 열차가 올라간 노선.
+    /// 지금 노선 그림으로 보고 있는 구간
+    private var shownLeg: Int { tracker.previewIndex ?? tracker.legIndex }
+
+    /// 구간 탭, 빠른 환승, 그리고 열차가 올라간 노선.
     private var trackCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let shown = shownLeg, leg = tracker.legs[shown]
+        return VStack(alignment: .leading, spacing: 12) {
+            if tracker.legs.count > 1 { legTabs }
+
             HStack(spacing: 8) {
-                if tracker.legs.count > 1 {
-                    legChips
-                } else {
-                    LineBadge(line: tracker.leg.line, compact: true)
-                    Text("\(tracker.leg.line.name) · \(tracker.leg.stops)정거장")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                }
+                LineBadge(line: leg.line, compact: true)
+                Text("\(leg.line.name) · \(leg.line.label(increasing: leg.increasing, from: leg.board)) · \(leg.stops)정거장")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
                 liveIndicator
             }
             .padding(.horizontal, 14)
 
-            if let door = tracker.fastTransferDoor {
+            if shown == tracker.legIndex, let door = tracker.fastTransferDoor {
                 HStack(spacing: 6) {
                     Image(systemName: "figure.walk")
                     Text("빠른 환승 ") + Text(door).bold().monospacedDigit() + Text(" · \(FastTransfer.describe(door))")
@@ -165,11 +192,23 @@ struct TripView: View {
                 .accessibilityLabel("\(tracker.leg.destName)역 빠른 환승은 \(FastTransfer.describe(door))")
             }
 
-            TrainTrack(tracker: tracker)
+            TrainTrack(tracker: tracker, legIndex: shown)
+
+            Text(trackHint(shown))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 14)
         }
         .padding(.vertical, 14)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .padding(.horizontal)
+    }
+
+    private func trackHint(_ shown: Int) -> String {
+        if shown > tracker.legIndex { return "갈아탈 구간을 미리 보고 있습니다. 탈 열차는 환승역에 닿으면 가장 먼저 오는 것으로 자동으로 정해집니다." }
+        if shown < tracker.legIndex { return "이미 지나온 구간입니다." }
+        return tracker.train == nil ? "노선 위의 열차를 누르면 그 열차로 안내합니다." : "다른 열차를 누르면 그 열차로 바꿉니다."
     }
 
     /// 실제 위치를 받고 있는지. 갱신이 한동안 없으면 회색으로 바뀐다.
@@ -296,26 +335,43 @@ struct TripView: View {
         .padding(.horizontal)
     }
 
-    private var legChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(Array(tracker.legs.enumerated()), id: \.offset) { index, leg in
-                    let current = index == tracker.legIndex
-                    HStack(spacing: 4) {
-                        Text(leg.boardName)
-                        Image(systemName: "arrowtriangle.right.fill").font(.system(size: 6))
-                        Text(leg.destName)
+    /// 구간마다 탭 하나. 누르면 그 구간의 노선과 열차를 본다. 지금 타는 구간에는 열차 표시가 붙는다.
+    private var legTabs: some View {
+        let shown = shownLeg
+        return ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(Array(tracker.legs.enumerated()), id: \.offset) { index, leg in
+                        let selected = index == shown
+                        Button {
+                            withAnimation(.snappy) { tracker.preview(index) }
+                        } label: {
+                            HStack(spacing: 5) {
+                                if index == tracker.legIndex {
+                                    Image(systemName: "tram.fill").font(.system(size: 9, weight: .bold))
+                                }
+                                Text(leg.boardName)
+                                Image(systemName: "arrowtriangle.right.fill").font(.system(size: 6))
+                                Text(leg.destName)
+                            }
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(selected ? Color.white : leg.line.color)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(selected ? AnyShapeStyle(leg.line.badgeColor) : AnyShapeStyle(Color(.tertiarySystemFill)), in: Capsule())
+                            .opacity(index < tracker.legIndex && !selected ? 0.5 : 1)
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .id(index)
+                        .accessibilityLabel("\(leg.line.name) \(leg.boardName)에서 \(leg.destName)까지\(index == tracker.legIndex ? ", 지금 구간" : "")")
+                        .accessibilityAddTraits(selected ? [.isSelected] : [])
                     }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(current ? Color.white : leg.line.color)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(current ? AnyShapeStyle(leg.line.badgeColor) : AnyShapeStyle(Color.clear), in: Capsule())
-                    .overlay { Capsule().strokeBorder(leg.line.badgeColor, lineWidth: current ? 0 : 1.5) }
-                    .opacity(index < tracker.legIndex ? 0.45 : 1)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(leg.line.name) \(leg.boardName)에서 \(leg.destName)까지\(current ? ", 지금 구간" : "")")
                 }
+                .padding(.horizontal, 14)
+            }
+            .onChange(of: shown, initial: true) { _, index in
+                withAnimation { proxy.scrollTo(index, anchor: .center) }
             }
         }
     }
@@ -323,13 +379,35 @@ struct TripView: View {
     @ViewBuilder
     private var trainSection: some View {
         let line = tracker.leg.line
-        VStack(alignment: .leading, spacing: 10) {
-            switch tracker.phase {
-            case .choosing, .lost:
-                Text("\(tracker.leg.boardName)역으로 오는 \(line.name) \(line.label(increasing: tracker.leg.increasing, from: tracker.leg.board)) 열차")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 16)
+        VStack(alignment: .leading, spacing: 8) {
+            if tracker.phase == .arrived {
+                EmptyView()
+            } else if tracker.boarded, let train = tracker.train {
+                sectionHeader("타고 있는 열차")
+                HStack(spacing: 12) {
+                    Image(systemName: "tram.fill")
+                        .foregroundStyle(line.color)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text("\(train.terminus)행")
+                            if train.isExpress { Tag(text: train.isLimited ? "특급" : "급행", color: .red) }
+                            if train.isLast { Tag(text: "막차", color: .purple) }
+                            if tracker.expressNeedsCheck { Tag(text: "정차 확인", color: .orange) }
+                        }
+                        Text("\(line.stations[train.stationIndex]) \(train.status.text) · 열차번호 \(train.id)")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    // 열차를 잘못 골랐을 때, 타기 전 상태로 돌아가 다시 고른다.
+                    Button("다시 고르기") { tracker.clearTrain() }
+                        .font(.subheadline)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            } else {
+                sectionHeader("\(tracker.leg.boardName)역으로 오는 \(line.name) \(line.label(increasing: tracker.leg.increasing, from: tracker.leg.board)) 열차")
                 if tracker.candidates.isEmpty {
                     HStack(spacing: 10) {
                         if tracker.lastUpdated == nil && tracker.errorMessage == nil { ProgressView() }
@@ -341,7 +419,7 @@ struct TripView: View {
                     .padding(14)
                     .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 } else {
-                    // 설정 앱의 목록처럼 한 장에 모으고 가는 선으로 나눈다.
+                    // 설정 앱의 목록처럼 한 장에 모으고 가는 선으로 나눈다. 고른 열차에는 체크가 붙는다.
                     VStack(spacing: 0) {
                         ForEach(tracker.candidates) { candidate in
                             if candidate.id != tracker.candidates.first?.id { Divider().padding(.leading, 16) }
@@ -355,38 +433,17 @@ struct TripView: View {
                     }
                     .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 }
-            case .arrived:
-                EmptyView()
-            default:
-                if let train = tracker.train {
-                    HStack(spacing: 12) {
-                        Image(systemName: "tram.fill")
-                            .foregroundStyle(line.color)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text("\(train.terminus)행")
-                                    .font(.callout.weight(.semibold))
-                                if train.isExpress { Tag(text: train.isLimited ? "특급" : "급행", color: .red) }
-                                if train.isLast { Tag(text: "막차", color: .purple) }
-                                if tracker.expressNeedsCheck { Tag(text: "정차 확인", color: .orange) }
-                            }
-                            Text("\(line.stations[train.stationIndex]) \(train.status.text) · 열차번호 \(train.id)")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button("다른 열차") { tracker.clearTrain() }
-                            .font(.footnote.weight(.medium))
-                            .buttonStyle(.bordered)
-                            .buttonBorderShape(.capsule)
-                    }
-                    .padding(14)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal)
+    }
+
+    private func sectionHeader(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 16)
     }
 
     private var emptyCandidatesText: String {
@@ -424,11 +481,15 @@ struct TripView: View {
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
-            Chevron()
+            Image(systemName: "checkmark")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+                .opacity(candidate.id == tracker.trainNo ? 1 : 0)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 11)
         .contentShape(Rectangle())
+        .accessibilityAddTraits(candidate.id == tracker.trainNo ? [.isSelected] : [])
         .accessibilityElement(children: .combine)
         .accessibilityHint("이 열차로 안내를 시작합니다")
     }
