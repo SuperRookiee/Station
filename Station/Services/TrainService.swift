@@ -35,7 +35,7 @@ enum TrainServiceError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidKey: "인증키가 올바르지 않습니다. 빌드에 넣은 키를 확인해 주세요."
+        case .invalidKey: "인증키가 올바르지 않습니다. 설정의 개인 API 키를 확인해 주세요."
         case .quotaExceeded: "오늘 쓸 수 있는 실시간 조회 횟수(하루 \(SeoulTrainService.dailyQuota.formatted())회)를 모두 썼습니다."
         case .offline: "인터넷에 연결되어 있지 않습니다."
         case .timeout: "서버 응답이 늦어지고 있습니다. 곧 다시 시도합니다."

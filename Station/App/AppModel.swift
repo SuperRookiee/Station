@@ -5,6 +5,8 @@ import Observation
 final class AppSettings {
     private let defaults = UserDefaults.standard
 
+    /// 설정에서 직접 넣은 개인 인증키. 설정 파일이 아니라 키체인에 둔다. 비어 있으면 빌드에 넣은 키를 쓴다.
+    var apiKey: String { didSet { Keychain.write(trimmedKey, account: "apiKey") } }
     var stationAlerts: Bool { didSet { defaults.set(stationAlerts, forKey: "stationAlerts") } }
     /// 하차·환승역 몇 정거장 전에 알릴지
     var alightStopsBefore: Int { didSet { defaults.set(alightStopsBefore, forKey: "alightStopsBefore") } }
@@ -17,6 +19,8 @@ final class AppSettings {
 
     /// 하차·환승 알림을 소리 내어 읽는다. 무음 모드에서도 들린다.
     var voiceGuide: Bool { didSet { defaults.set(voiceGuide, forKey: "voiceGuide") } }
+    /// 무음 모드에서도 소리 내어 읽을지. 끄면 무음 모드일 때는 읽지 않는다.
+    var voiceInSilent: Bool { didSet { defaults.set(voiceInSilent, forKey: "voiceInSilent") } }
     /// 위치 권한이 있으면 앱을 열 때 가까운 역을 출발역으로 잡는다.
     var autoDeparture: Bool { didSet { defaults.set(autoDeparture, forKey: "autoDeparture") } }
 
@@ -49,8 +53,10 @@ final class AppSettings {
     }
 
     init() {
-        defaults.register(defaults: ["stationAlerts": true, "alightStopsBefore": 1, "keepAwake": true, "liveActivity": true, "autoDeparture": true])
+        defaults.register(defaults: ["stationAlerts": true, "alightStopsBefore": 1, "keepAwake": true, "liveActivity": true, "autoDeparture": true,
+                                     "voiceInSilent": true])   // 이 설정이 없던 때에도 무음 모드에서 읽었으므로 켠 채로 시작한다
         voiceGuide = defaults.bool(forKey: "voiceGuide")
+        voiceInSilent = defaults.bool(forKey: "voiceInSilent")
         routePreference = defaults.string(forKey: "routePreference").flatMap(RouteOption.Kind.init(rawValue:))
         autoDeparture = defaults.bool(forKey: "autoDeparture")
         liveActivity = defaults.bool(forKey: "liveActivity")
@@ -58,9 +64,8 @@ final class AppSettings {
         appearance = defaults.string(forKey: "appearance") ?? "dark"   // 따로 고르지 않았다면 다크 모드
         theme = defaults.string(forKey: "theme").flatMap(ThemeStyle.stored) ?? .standard
         defaults.removeObject(forKey: "demoMode")   // 예전 버전의 시연 모드 설정
-        // 예전 버전은 설정 화면에서 인증키를 받아 두었다. 이제는 빌드에 넣은 키만 쓰므로 기기에 남은 값을 지운다.
-        defaults.removeObject(forKey: "apiKey")
-        Keychain.write("", account: "apiKey")
+        defaults.removeObject(forKey: "apiKey")   // 아주 예전 버전이 설정 파일에 평문으로 둔 키
+        apiKey = Keychain.read("apiKey") ?? ""
         stationAlerts = defaults.bool(forKey: "stationAlerts")
         alightStopsBefore = min(max(defaults.integer(forKey: "alightStopsBefore"), 1), 3)
         ThemeStore.shared.appearance = appearance
@@ -72,10 +77,16 @@ final class AppSettings {
         let key = (Bundle.main.object(forInfoDictionaryKey: "SeoulAPIKey") as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return !key.isEmpty && SeoulTrainService.isWellFormed(key: key) ? key : nil
     }()
-    /// 빌드에 넣은 키가 없어 공개 샘플 키로 받는 중인지 (노선당 5대 제한)
-    var usesSampleKey: Bool { Self.builtInKey == nil }
-    /// 빌드에 넣은 키를 쓰고, 없으면 공개 샘플 키를 쓴다.
-    var effectiveKey: String { Self.builtInKey ?? SeoulTrainService.sampleKey }
+    private var trimmedKey: String { apiKey.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// 개인 키를 넣어 두었는지
+    var hasOwnKey: Bool { !trimmedKey.isEmpty }
+    /// 넣은 키에 영문·숫자가 아닌 글자가 섞여 있는지
+    var keyLooksWrong: Bool { hasOwnKey && !SeoulTrainService.isWellFormed(key: trimmedKey) }
+    var usesBuiltInKey: Bool { !hasOwnKey && Self.builtInKey != nil }
+    /// 쓸 키가 없어 공개 샘플 키로 받는 중인지 (노선당 5대 제한)
+    var usesSampleKey: Bool { !hasOwnKey && Self.builtInKey == nil }
+    /// 개인 키, 빌드에 넣은 키, 공개 샘플 키 순으로 쓴다.
+    var effectiveKey: String { hasOwnKey ? trimmedKey : Self.builtInKey ?? SeoulTrainService.sampleKey }
 }
 
 /// 앱 안에서 그리는 알림 배너 한 장.
@@ -129,6 +140,12 @@ final class AppModel {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Asia/Seoul") ?? .current
         return calendar.isDate(a, inSameDayAs: b)
+    }
+
+    /// 한도는 키마다 따로 세므로, 쓰는 키가 바뀌면 경고를 거둔다.
+    func keyChanged() {
+        quotaHitAt = nil
+        UserDefaults.standard.removeObject(forKey: Self.quotaKey)
     }
 
     private func noteQuota(of tracker: TripTracker) {
@@ -382,7 +399,7 @@ final class AppModel {
         }
         tracker.onImportant = { [weak self] text in
             guard let self, self.settings.voiceGuide else { return }
-            self.speaker.speak(text)
+            self.speaker.speak(text, evenWhenSilent: self.settings.voiceInSilent)
         }
         if let state { tracker.restore(state) }
         tracker.start()
