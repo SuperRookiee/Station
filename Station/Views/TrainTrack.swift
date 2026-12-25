@@ -19,7 +19,7 @@ struct StationSign: View {
             .background(line.badgeColor, in: Capsule())
 
             Text(current)
-                .font(.title2.weight(.semibold))
+                .font(Theme.font(.title2).weight(.semibold))
                 .tracking(-0.3)
                 .foregroundStyle(.black)
                 .lineLimit(1)
@@ -40,7 +40,7 @@ struct StationSign: View {
             if let name {
                 if leading { Image(systemName: "arrowtriangle.left.fill").font(.system(size: 8)) }
                 Text(name)
-                    .font(.subheadline.weight(.semibold))
+                    .font(Theme.font(.subheadline).weight(.semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 if !leading { Image(systemName: "arrowtriangle.right.fill").font(.system(size: 8)) }
@@ -183,7 +183,7 @@ struct TrainTrack: View {
                 .frame(height: 14)
                 .padding(.top, trackY - 7)
             Text(name)
-                .font(emphasized ? .caption.weight(.semibold) : .caption)
+                .font(Theme.font(.caption).weight(emphasized ? .semibold : .regular))
                 .foregroundStyle(passed ? AnyShapeStyle(Color(.systemGray)) : AnyShapeStyle(Theme.ink))
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
@@ -192,7 +192,7 @@ struct TrainTrack: View {
                 .padding(.horizontal, 2)
             if let mark {
                 Text(mark)
-                    .font(.caption2.monospaced())
+                    .font(Theme.font(.caption2).monospaced())
                     .tracking(0.4)
                     .foregroundStyle(passed ? AnyShapeStyle(Color(.systemGray)) : AnyShapeStyle(Theme.ink))
                     .lineLimit(1)
@@ -210,7 +210,7 @@ struct TrainTrack: View {
         return VStack(spacing: 0) {
             VStack(spacing: 0) {
                 Text("\(train.terminus)행")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(Theme.spec.font(size: 11, weight: .medium))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text(train.isExpress ? (train.isLimited ? "특급" : "급행") : train.id)

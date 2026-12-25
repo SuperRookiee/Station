@@ -22,6 +22,7 @@ struct TripView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
+                    if tracker.quotaExceeded && tracker.phase != .arrived { quotaBanner }
                     if model.notificationsDenied && tracker.phase != .arrived { notificationBanner }
                     if tracker.phase == .arrived { arrivedCard } else { header }
                     sign
@@ -128,11 +129,11 @@ struct TripView: View {
                     Text(tracker.headline)
                 }
             }
-            .font(.title.weight(Theme.displayWeight))
+            .font(Theme.font(.title).weight(Theme.displayWeight))
             .tracking(-0.6)
             .fixedSize(horizontal: false, vertical: true)
             Text(tracker.subheadline)
-                .font(.subheadline)
+                .font(Theme.font(.subheadline))
                 .fixedSize(horizontal: false, vertical: true)
             if let via = tracker.via {
                 Label("\(via) 경유", systemImage: "arrow.triangle.turn.up.right.circle")
@@ -153,11 +154,11 @@ struct TripView: View {
             Label("안내 완료", systemImage: "checkmark")
                 .eyebrow()
             Text(tracker.headline)
-                .font(.largeTitle.weight(Theme.displayWeight))
+                .font(Theme.font(.largeTitle).weight(Theme.displayWeight))
                 .tracking(-0.8)
                 .fixedSize(horizontal: false, vertical: true)
             Text(tracker.subheadline)
-                .font(.subheadline)
+                .font(Theme.font(.subheadline))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -220,7 +221,7 @@ struct TripView: View {
                     Image(systemName: "figure.walk")
                     Text("빠른 환승 ") + Text(door).fontWeight(.semibold).monospacedDigit() + Text(" · \(FastTransfer.describe(door))")
                 }
-                .font(.footnote)
+                .font(Theme.font(.footnote))
                 .padding(.horizontal, 16)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(tracker.leg.destName)역 빠른 환승은 \(FastTransfer.describe(door))")
@@ -229,7 +230,7 @@ struct TripView: View {
             TrainTrack(tracker: tracker, legIndex: shown)
 
             Text(trackHint(shown))
-                .font(.caption)
+                .font(Theme.font(.caption))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 16)
         }
@@ -241,7 +242,7 @@ struct TripView: View {
 
     private func legSummary(_ leg: Leg) -> some View {
         Text("\(leg.line.name) · \(leg.line.label(increasing: leg.increasing, from: leg.board)) · \(leg.stops)정거장")
-            .font(.footnote.weight(.medium))
+            .font(Theme.font(.footnote).weight(.medium))
     }
 
     private func trackHint(_ shown: Int) -> String {
@@ -253,13 +254,14 @@ struct TripView: View {
     /// 실제 위치를 받고 있는지. 갱신이 한동안 없으면 점이 꺼진다.
     private var liveIndicator: some View {
         TimelineView(.periodic(from: .now, by: 5)) { context in
-            let fresh = tracker.lastUpdated.map { context.date.timeIntervalSince($0) < 45 } ?? false
+            // 한도를 넘은 뒤에는 방금 받은 위치가 있어도 더 갱신되지 않으므로 실시간이라고 하지 않는다.
+            let fresh = !tracker.quotaExceeded && (tracker.lastUpdated.map { context.date.timeIntervalSince($0) < 45 } ?? false)
             HStack(spacing: 5) {
                 Circle()
                     .fill(fresh ? Theme.success : Theme.hairline)
                     .frame(width: 7, height: 7)
-                Text(fresh ? "실시간" : "확인 중")
-                    .font(.caption2.monospaced())
+                Text(fresh ? "실시간" : tracker.quotaExceeded ? "갱신 멈춤" : "확인 중")
+                    .font(Theme.font(.caption2).monospaced())
                     .tracking(0.4)
                     .foregroundStyle(Theme.ink)
             }
@@ -278,11 +280,11 @@ struct TripView: View {
                     .eyebrow()
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(clock(tracker.secondsToFinal))
-                        .font(.largeTitle.weight(Theme.displayWeight))
+                        .font(Theme.font(.largeTitle).weight(Theme.displayWeight))
                         .tracking(-1)
                         .monospacedDigit()
                     Text("약 \(minutes(tracker.secondsToFinal))분")
-                        .font(.title3.weight(Theme.detailWeight))
+                        .font(Theme.font(.title3).weight(Theme.detailWeight))
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -300,7 +302,7 @@ struct TripView: View {
                         .fontWeight(.medium)
                         .monospacedDigit()
                 }
-                .font(.subheadline)
+                .font(Theme.font(.subheadline))
                 .padding(.horizontal, 20)
                 .padding(.vertical, 14)
             }
@@ -320,11 +322,40 @@ struct TripView: View {
     // MARK: - 그 아래
 
     /// 알림이 꺼져 있을 때의 안내. 이 화면에서 강조색 버튼을 쓰는 한 곳이다.
+    /// 하루 조회 한도를 넘어 열차 위치를 받지 못할 때의 경고
+    private var quotaBanner: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(Theme.font(.title3))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("오늘 실시간 조회 횟수를 모두 썼습니다")
+                    .font(Theme.font(.headline))
+                Text(quotaDetail)
+                    .font(Theme.font(.footnote))
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .colorBlock(Theme.blockAlert, radius: 16)
+        .padding(.horizontal)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var quotaDetail: String {
+        let limit = "열차 위치는 인증키 하나로 하루 \(SeoulTrainService.dailyQuota.formatted())번까지만 받을 수 있고, 내일 다시 받을 수 있습니다."
+        if tracker.boarded {
+            return limit + " 화면의 열차는 마지막으로 받은 위치에서 어림한 것입니다. 알림은 예상 시각에 울리니 역 이름을 직접 확인해 주세요."
+        }
+        return limit + " 지금은 열차 위치를 받지 못해 승차·하차 알림이 울리지 않습니다."
+    }
+
     private var notificationBanner: some View {
         HStack(spacing: 10) {
             Image(systemName: "bell.slash.fill")
             Text("알림이 꺼져 있어 하차 알림이 울리지 않습니다.")
-                .font(.footnote)
+                .font(Theme.font(.footnote))
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button("켜기") {
@@ -356,9 +387,9 @@ struct TripView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(option.kind.title)
-                                .font(.subheadline.weight(.semibold))
+                                .font(Theme.font(.subheadline).weight(.semibold))
                             Text("약 \(minutes(option.seconds))분 · \(option.transfers == 0 ? "환승 없음" : "환승 \(option.transfers)회")")
-                                .font(.footnote)
+                                .font(Theme.font(.footnote))
                         }
                         .foregroundStyle(selected ? Theme.onInk : Theme.ink)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -373,7 +404,7 @@ struct TripView: View {
                 }
             }
             Text("열차를 기다리는 시간은 뺀 값입니다. 고른 기준은 다음 안내에도 적용됩니다.")
-                .font(.caption2)
+                .font(Theme.font(.caption2))
                 .foregroundStyle(Theme.ink)
                 .padding(.horizontal, 4)
         }
@@ -402,7 +433,7 @@ struct TripView: View {
                                     Image(systemName: "tram.fill").font(.system(size: 9, weight: .bold))
                                 }
                             }
-                            .font(.footnote.weight(.medium))
+                            .font(Theme.font(.footnote).weight(.medium))
                             .foregroundStyle(selected ? Theme.onInk : Theme.ink)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
@@ -459,7 +490,7 @@ struct TripView: View {
                     HStack(spacing: 10) {
                         if tracker.lastUpdated == nil && tracker.errorMessage == nil { ProgressView() }
                         Text(emptyCandidatesText)
-                            .font(.footnote)
+                            .font(Theme.font(.footnote))
                             .foregroundStyle(Theme.ink)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -491,9 +522,9 @@ struct TripView: View {
                                     Text(showsAllTrains ? "접기" : "뒤에 오는 열차 \(all.count - visible.count)대 더 보기")
                                     Spacer(minLength: 8)
                                     Image(systemName: showsAllTrains ? "chevron.up" : "chevron.down")
-                                        .font(.footnote.weight(.medium))
+                                        .font(Theme.font(.footnote).weight(.medium))
                                 }
-                                .font(.subheadline.weight(.medium))
+                                .font(Theme.font(.subheadline).weight(.medium))
                                 .foregroundStyle(Theme.ink)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 13)
@@ -522,7 +553,7 @@ struct TripView: View {
     private func ridingTrain(_ train: Train, line: SubwayLine, oneLine: Bool) -> some View {
         HStack(spacing: 12) {
             Image(systemName: "tram.fill")
-                .font(.subheadline.weight(.medium))
+                .font(Theme.font(.subheadline).weight(.medium))
                 .foregroundStyle(line.onBadge)
                 .frame(width: 36, height: 36)
                 .background(line.badgeColor, in: Circle())
@@ -535,7 +566,7 @@ struct TripView: View {
                     if tracker.expressNeedsCheck { Tag(text: "정차 확인", kind: .alert) }
                 }
                 Text("\(line.stations[train.stationIndex]) \(train.status.text) · 열차번호 \(train.id)")
-                    .font(.footnote)
+                    .font(Theme.font(.footnote))
                     .lineLimit(oneLine ? 1 : nil)
                     .fixedSize(horizontal: oneLine, vertical: true)
             }
@@ -565,16 +596,16 @@ struct TripView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(candidate.stops == 0 ? "곧 도착" : "\(candidate.stops)정거장 전")
-                        .font(.body.weight(.medium))
+                        .font(Theme.font(.body).weight(.medium))
                     if train.isExpress { Tag(text: train.isLimited ? "특급" : "급행", kind: .solid) }
                     if train.isLast { Tag(text: "막차", kind: .outline) }
                     if !candidate.express.isReliable { Tag(text: "정차 확인", kind: .alert) }
                 }
                 Text("\(train.terminus)행 · \(line.stations[train.stationIndex]) \(train.status.text)")
-                    .font(.footnote)
+                    .font(Theme.font(.footnote))
                 if !candidate.express.isReliable {
                     Text("\(tracker.leg.destName)역에 서는 급행인지 확인하고 타세요.")
-                        .font(.caption.weight(.medium))
+                        .font(Theme.font(.caption).weight(.medium))
                 }
             }
             Spacer()
@@ -590,7 +621,7 @@ struct TripView: View {
             // 고른 열차가 있을 때만 체크 자리를 둔다.
             if tracker.trainNo != nil {
                 Image(systemName: "checkmark")
-                    .font(.body.weight(.semibold))
+                    .font(Theme.font(.body).weight(.semibold))
                     .opacity(candidate.id == tracker.trainNo ? 1 : 0)
             }
         }
@@ -605,7 +636,9 @@ struct TripView: View {
 
     private var status: some View {
         VStack(spacing: 12) {
-            if let message = tracker.errorMessage {
+            if tracker.quotaExceeded {
+                // 화면 맨 위의 경고가 대신 알린다.
+            } else if let message = tracker.errorMessage {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red)
                     .multilineTextAlignment(.leading)
@@ -617,7 +650,7 @@ struct TripView: View {
             HStack(spacing: 10) {
                 if let updated = tracker.lastUpdated {
                     Text("\(updated.formatted(date: .omitted, time: .standard)) 갱신")
-                        .font(.caption)
+                        .font(Theme.font(.caption))
                         .monospacedDigit()
                 }
                 Button {
@@ -635,12 +668,12 @@ struct TripView: View {
             }
 
             Text("“약”이 붙은 시각은 역 사이 평균 운행 시간으로 어림한 값입니다.")
-                .font(.caption2)
+                .font(Theme.font(.caption2))
 
             favoriteButton
                 .padding(.top, 4)
         }
-        .font(.footnote)
+        .font(Theme.font(.footnote))
         .foregroundStyle(Theme.ink)
         .padding(.horizontal)
     }
@@ -678,15 +711,15 @@ private struct BannerView: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "bell.fill")
-                .font(.subheadline)
+                .font(Theme.font(.subheadline))
                 .foregroundStyle(Theme.onInk)
                 .frame(width: 36, height: 36)
                 .background(Theme.ink, in: Circle())
             VStack(alignment: .leading, spacing: 2) {
                 Text(banner.title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(Theme.font(.subheadline).weight(.semibold))
                 Text(banner.body)
-                    .font(.footnote)
+                    .font(Theme.font(.footnote))
             }
             .foregroundStyle(Theme.ink)
             .fixedSize(horizontal: false, vertical: true)
@@ -723,7 +756,7 @@ struct Tag: View {
 
     var body: some View {
         Text(text)
-            .font(.caption2.weight(.semibold))
+            .font(Theme.font(.caption2).weight(.semibold))
             .foregroundStyle(kind == .solid ? Theme.onInk : kind == .alert ? Theme.onAccent : Theme.ink)
             .padding(.horizontal, 7)
             .padding(.vertical, 2)

@@ -18,7 +18,11 @@ final class ThemeTests: XCTestCase {
         XCTAssertEqual(ThemeSpec.all.count, ThemeStyle.allCases.count)
         XCTAssertEqual(Set(ThemeStyle.allCases.map(\.spec.name)).count, ThemeStyle.allCases.count)
         XCTAssertEqual(ThemeStyle.standard.spec.name, "기본")
-        XCTAssertEqual(ThemeStyle.figma.spec.name, "피그마")
+        XCTAssertEqual(ThemeStyle.pastel.spec.name, "파스텔")
+        // 이름을 바꾸기 전에 저장된 값으로도 같은 테마를 찾는다.
+        XCTAssertEqual(ThemeStyle.stored("figma"), .pastel)
+        XCTAssertEqual(ThemeStyle.stored("pastel"), .pastel)
+        XCTAssertNil(ThemeStyle.stored("없는 테마"))
     }
 
     /// 본문 글씨는 4.5:1, 강조색 버튼의 글씨는 3:1 이상이어야 한다. 라이트와 다크 모두.
@@ -59,5 +63,24 @@ final class ThemeTests: XCTestCase {
         XCTAssertEqual(state.spec.name, "기본")
         state.theme = ThemeStyle.board.rawValue
         XCTAssertEqual(state.spec.name, "전광판")
+    }
+}
+
+/// 앱에 넣어 둔 글꼴이 실제로 들어 있는지 본다.
+final class ThemeFontTests: XCTestCase {
+    func testBundledFontsAreAvailableForEveryThemeThatNamesOne() {
+        ThemeFonts.register()
+        let families = ThemeStyle.allCases.compactMap(\.spec.fontFamily)
+        XCTAssertEqual(Set(families), ["NanumMyeongjo", "Sunflower", "Do Hyeon", "Orbit"])
+        for family in families {
+            XCTAssertFalse(UIFont.fontNames(forFamilyName: family).isEmpty, "\(family) 글꼴이 앱에 들어 있지 않습니다")
+        }
+    }
+
+    /// 기본·파스텔·모노는 시스템 글꼴을 쓴다.
+    func testSystemThemesNameNoFont() {
+        for style in [ThemeStyle.standard, .pastel, .mono] {
+            XCTAssertNil(style.spec.fontFamily, style.spec.name)
+        }
     }
 }

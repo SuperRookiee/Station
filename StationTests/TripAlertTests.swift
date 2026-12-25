@@ -21,7 +21,12 @@ final class TripAlertTests: XCTestCase {
     /// 테스트가 정해 준 열차만 돌려준다.
     final class ScriptedService: TrainService {
         var trains: [Train] = []
-        func trains(on line: SubwayLine) async throws -> [Train] { trains }
+        /// 정해 두면 열차 대신 이 오류를 낸다.
+        var failure: Error?
+        func trains(on line: SubwayLine) async throws -> [Train] {
+            if let failure { throw failure }
+            return trains
+        }
     }
 
     private let notifier = RecordingNotifier()
