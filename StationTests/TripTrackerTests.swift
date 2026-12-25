@@ -18,8 +18,13 @@ final class TripTrackerTests: XCTestCase {
     }
 
     func testPollsLessWhenFarOrIdleOrBlocked() {
+        XCTAssertEqual(poll(.waiting(3)), 15)
         XCTAssertEqual(poll(.waiting(8)), 20)
-        XCTAssertEqual(poll(.riding(10)), 15)
+        XCTAssertEqual(poll(.waiting(12)), 30)
+        XCTAssertEqual(poll(.riding(4)), 15)
+        XCTAssertEqual(poll(.riding(7)), 15)
+        XCTAssertEqual(poll(.riding(8)), 20, "알림을 줄 역이 아주 멀 때")
+        XCTAssertEqual(poll(.riding(30)), 20)
         XCTAssertEqual(poll(.choosing, idle: 15 * 60), 60)
         XCTAssertEqual(poll(.lost, idle: 45 * 60), 120)
         XCTAssertEqual(poll(.riding(1), errors: 5), 60)
@@ -40,8 +45,21 @@ final class TripTrackerTests: XCTestCase {
         XCTAssertEqual(TripTracker.fallbackDelay(estimate: 180, elapsed: 170), TripTracker.minimumFallbackDelay)
         XCTAssertEqual(TripTracker.fallbackDelay(estimate: 60, elapsed: 600), TripTracker.minimumFallbackDelay, "예상보다 늦는 열차")
         XCTAssertEqual(TripTracker.fallbackDelay(estimate: 180, elapsed: -5), 180)
-        // 열차를 따라가는 동안의 확인 간격(가장 길 때 15초)보다 길어야, 앱이 보고 있는 동안에는 예상 알림이 울리지 않는다.
-        XCTAssertGreaterThan(TripTracker.minimumFallbackDelay, TripTracker.pollSeconds(phase: .riding(10), idle: 0, errors: 0, blocked: false, alightStopsBefore: 1))
+        // 열차를 따라가는 동안의 확인 간격(가장 길 때 20초)보다 길어야, 앱이 보고 있는 동안에는 예상 알림이 울리지 않는다.
+        for stops in 0...40 {
+            XCTAssertGreaterThan(TripTracker.minimumFallbackDelay, TripTracker.pollSeconds(phase: .riding(stops), idle: 0, errors: 0, blocked: false, alightStopsBefore: 1))
+        }
+    }
+
+    // MARK: - 승차역 도착 정보를 묻는 간격
+
+    func testAsksArrivalsLessOftenWhenNothingIsDueSoon() {
+        XCTAssertEqual(TripTracker.arrivalsInterval(nearest: nil), 30, "받은 것이 없으면 자주 묻는다")
+        XCTAssertEqual(TripTracker.arrivalsInterval(nearest: 90), 30)
+        XCTAssertEqual(TripTracker.arrivalsInterval(nearest: 180), 30)
+        XCTAssertEqual(TripTracker.arrivalsInterval(nearest: 400), 60, "한참 남았으면 받은 시각이 스스로 줄어들게 둔다")
+        // 드물게 물을 때 한 번 실패해도 받아 둔 시각이 그 사이에 버려지지 않는다.
+        XCTAssertGreaterThan(TripTracker.arrivalsLifetime, TripTracker.arrivalsRelaxedSeconds * 2)
     }
 
     // MARK: - 화면의 열차 위치

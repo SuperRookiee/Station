@@ -54,7 +54,7 @@ struct LineBadge: View {
         let size: CGFloat = compact ? 20 : 26
         Text(line.badge)
             .font(compact ? .caption2.bold() : .caption.bold())
-            .foregroundStyle(.white)
+            .foregroundStyle(line.onBadge)
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, line.badge.count > 1 ? (compact ? 6 : 8) : 0)

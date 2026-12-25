@@ -10,6 +10,8 @@ struct SubwayLine: Identifiable {
     let color: Color
     /// 흰 글자를 올리는 배지 바탕색. 모드와 상관없이 원래 노선 색이다.
     let badgeColor: Color
+    /// 노선 색 바탕 위에 올릴 글씨·아이콘 색. 밝은 노선 색에서는 검정, 나머지는 흰색.
+    var onBadge: Color { Color.onLine(hex) }
     /// 원래 노선 색 값 (0xRRGGBB). 잠금 화면 현황으로 넘길 때 쓴다.
     let hex: UInt32
     /// 노선 배지에 넣는 짧은 이름
