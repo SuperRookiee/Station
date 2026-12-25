@@ -1,5 +1,6 @@
 package io.github.superrookiee.station
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -8,16 +9,23 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.ui.Modifier
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import io.github.superrookiee.station.ui.ApiKeyScreen
+import io.github.superrookiee.station.ui.CommuteEditScreen
 import io.github.superrookiee.station.ui.HomeScreen
 import io.github.superrookiee.station.ui.Label
 import io.github.superrookiee.station.ui.LocalPalette
-import io.github.superrookiee.station.ui.RouteScreen
+import io.github.superrookiee.station.ui.NetworkMapScreen
+import io.github.superrookiee.station.ui.SettingsScreen
+import io.github.superrookiee.station.ui.dialogEdge
 import io.github.superrookiee.station.ui.StationSearchScreen
 import io.github.superrookiee.station.ui.StationTheme
+import io.github.superrookiee.station.ui.ThemePickerScreen
+import io.github.superrookiee.station.ui.TripScreen
 
 class MainActivity : ComponentActivity() {
     private val model: AppModel by viewModels()
@@ -25,8 +33,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) openCommute(intent)
         setContent {
-            StationTheme(model.theme, model.appearance) {
+            StationTheme(model.settings.theme, model.settings.appearance) {
                 // 상태 막대의 글씨 색을 화면 바탕에 맞춘다.
                 val dark = LocalPalette.current.dark
                 DisposableEffect(dark) {
@@ -38,34 +47,59 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openCommute(intent)
+    }
+
+    // 출퇴근 알림을 눌러 들어왔으면 그 경로로 안내를 시작한다.
+    private fun openCommute(intent: Intent?) {
+        val id = intent?.getStringExtra(CommuteAlarms.EXTRA_COMMUTE) ?: return
+        intent.removeExtra(CommuteAlarms.EXTRA_COMMUTE)
+        model.openCommute(id)
+    }
 }
 
 @Composable
 private fun App(model: AppModel) {
-    val route = model.route
+    val trip = model.trip
     val screen = model.stack.lastOrNull()
     when {
-        // 경로 화면은 다른 화면을 모두 덮는다.
-        route != null -> {
-            BackHandler { model.endTrip() }
-            RouteScreen(model, route)
+        // 안내 화면은 다른 화면을 모두 덮는다.
+        trip != null -> TripScreen(trip, model) { title, prompt, exclude, onBack, onSelect ->
+            // 안내 중에 출발역·경유역을 바꿀 때도 홈과 같은 역 검색 화면을 쓴다.
+            StationSearchScreen(title, prompt, model, exclude = exclude, onBack = onBack, onSelect = onSelect)
         }
-        screen is Screen.Search -> {
-            val back = { model.stack.clear() }
+        screen != null -> {
+            // 뒤로 가면 한 화면씩 걷어 낸다. 역을 고른 뒤에는 그 검색 화면만 닫는다.
+            val back: () -> Unit = { model.stack.removeLastOrNull() }
             BackHandler(onBack = back)
-            when (screen.purpose) {
-                Screen.SearchPurpose.DEPARTURE -> StationSearchScreen("출발역", "출발역 이름 또는 초성", model, onBack = back) {
-                    model.chooseDeparture(it)
-                    back()
+            when (screen) {
+                is Screen.Search -> when (screen.purpose) {
+                    Screen.SearchPurpose.DEPARTURE -> StationSearchScreen("출발역", "출발역 이름 또는 초성", model, onBack = back) {
+                        model.chooseDeparture(it)
+                        back()
+                    }
+                    Screen.SearchPurpose.VIA -> StationSearchScreen("경유역", "거쳐 갈 역 이름 또는 초성", model, exclude = model.departure, onBack = back) {
+                        model.via = it
+                        back()
+                    }
+                    Screen.SearchPurpose.FAVORITE -> StationSearchScreen("즐겨찾기에 추가", "역 이름 또는 초성", model, onBack = back) {
+                        if (!model.isFavorite(it)) model.toggleFavorite(it)
+                        back()
+                    }
                 }
-                Screen.SearchPurpose.VIA -> StationSearchScreen("경유역", "거쳐 갈 역 이름 또는 초성", model, exclude = model.departure, onBack = back) {
-                    model.via = it
-                    back()
-                }
-                Screen.SearchPurpose.FAVORITE -> StationSearchScreen("즐겨찾기에 추가", "역 이름 또는 초성", model, onBack = back) {
-                    if (!model.isFavorite(it)) model.toggleFavorite(it)
-                    back()
-                }
+                Screen.Settings -> SettingsScreen(model, onBack = back)
+                Screen.Themes -> ThemePickerScreen(model, onBack = back)
+                Screen.ApiKey -> ApiKeyScreen(model, onBack = back)
+                is Screen.CommuteEdit -> CommuteEditScreen(model, screen.kind, onClose = back)
+                Screen.Map -> NetworkMapScreen(
+                    departure = model.departure,
+                    onSetDeparture = { model.chooseDeparture(it) },
+                    onStartTrip = { model.startTrip(it) },
+                    onBack = back,
+                )
             }
         }
         else -> HomeScreen(model)
@@ -73,6 +107,7 @@ private fun App(model: AppModel) {
 
     model.alertMessage?.let { message ->
         AlertDialog(
+            modifier = Modifier.dialogEdge(),
             onDismissRequest = { model.alertMessage = null },
             title = { Label("확인해 주세요", weight = androidx.compose.ui.text.font.FontWeight.SemiBold) },
             text = { Label(message, io.github.superrookiee.station.ui.TextSize.subheadline) },
