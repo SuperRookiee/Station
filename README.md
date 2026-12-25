@@ -14,7 +14,7 @@ Xcode 16 이상, iOS 17 이상이 필요합니다.
 
 ### 안드로이드 (만드는 중)
 
-`android/` 폴더에 Kotlin·Jetpack Compose로 옮기고 있습니다. 열차 추적과 안내, 하차·환승 알림, 노선도, 설정(테마·개인 API 키·출퇴근 경로)까지 옮겼고, 위젯과 잠금 화면 표시, 단축어는 아직 없습니다. JDK 25와 Android SDK(플랫폼 37.2)가 필요하고, SDK 위치는 `android/local.properties`의 `sdk.dir`에 적습니다.
+`android/` 폴더에 Kotlin·Jetpack Compose로 옮기고 있습니다. 열차 추적과 안내, 하차·환승 알림, 노선도, 설정(테마·개인 API 키·출퇴근 경로)까지 옮겼습니다. 안내하는 동안에는 앱을 내려 둬도 열차 위치를 계속 확인하고 남은 정거장을 잠금 화면과 알림창에 보여 줍니다. 위젯과 단축어는 아직 없습니다. JDK 25와 Android SDK(플랫폼 37.2)가 필요하고, SDK 위치는 `android/local.properties`의 `sdk.dir`에 적습니다.
 
 ```bash
 cd android && ./gradlew :core:test :app:assembleDebug

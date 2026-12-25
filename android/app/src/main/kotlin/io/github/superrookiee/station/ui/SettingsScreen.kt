@@ -162,9 +162,16 @@ fun SettingsScreen(model: AppModel, onBack: () -> Unit) {
                 }
             }
             row { ToggleRow(Icons.Sun, p.blockNotice, "안내 중 화면 켜 두기", null, settings.keepAwake) { settings.keepAwake = it } }
+            row {
+                ToggleRow(Icons.Lock, p.blockDone, "잠금 화면과 알림창에 표시", "앱을 내려 둬도 열차 위치를 계속 확인합니다", settings.liveActivity) {
+                    settings.liveActivity = it
+                    model.syncLive()
+                }
+            }
         }
         GroupNote(
-            "앱이 화면에 떠 있는 동안에만 실제 열차 위치를 확인합니다. 앱을 내려 두거나 화면이 꺼지면 예상 시각 기준의 알림만 울립니다. " +
+            "‘잠금 화면과 알림창에 표시’를 켜 두면 앱을 내려 두거나 화면을 꺼도 실제 열차 위치를 계속 확인합니다. " +
+                "꺼 두면 앱이 화면에 떠 있는 동안에만 확인하고, 그 밖에는 예상 시각 기준의 알림만 울립니다. " +
                 "‘무음 모드에서도 읽기’를 켜 두면 무음 모드여도 소리가 나므로 이어폰을 쓸 때 켜는 것을 권합니다.",
         )
 

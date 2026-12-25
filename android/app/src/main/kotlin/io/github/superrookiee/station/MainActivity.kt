@@ -48,6 +48,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // 앱이 화면에 없을 때는 안내 현황을 새로 띄울 수 없으므로, 다시 떴을 때 맞춘다.
+        model.syncLive()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openCommute(intent)
