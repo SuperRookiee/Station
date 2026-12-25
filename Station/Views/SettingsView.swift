@@ -35,7 +35,7 @@ struct SettingsView: View {
                             Chevron()
                         }
                         .padding(14)
-                        .background(Color.orange.opacity(0.16), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                         .contentShape(RoundedRectangle(cornerRadius: 20))
                     }
                     .buttonStyle(.plain)
@@ -145,12 +145,10 @@ struct SettingsView: View {
                                     }
                                 }
                                 .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .foregroundStyle(keyCheckColor)
-                                .background(keyCheckColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                .contentShape(RoundedRectangle(cornerRadius: 12))
+                                .frame(maxWidth: .infinity, minHeight: 30)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.bordered)
+                            .tint(keyCheckColor)
                             .disabled(keyCheck == .running)
                             if case .failed(let message) = keyCheck {
                                 Text(message)

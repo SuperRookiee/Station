@@ -20,10 +20,6 @@ struct HomeView: View {
         NavigationStack(path: $stack) {
             CardScreen {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("어디로 가시나요?")
-                        .font(.title.bold())
-                        .padding(.horizontal, 4)
-                        .accessibilityAddTraits(.isHeader)
                     routeCard
                     if model.departure == nil {
                         Text("처음이라면 출발역부터 정해 주세요. 한 번 정하면 기억해 둡니다.")
@@ -68,14 +64,11 @@ struct HomeView: View {
                                     Text(model.favorites.isEmpty ? "역 추가" : "추가")
                                         .font(.caption.weight(.medium))
                                 }
-                                .foregroundStyle(.secondary)
-                                .frame(minWidth: 72, maxHeight: .infinity)
+                                .foregroundStyle(Color.accentColor)
+                                .frame(minWidth: 76, maxHeight: .infinity)
                                 .padding(.vertical, 12)
-                                .background {
-                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                        .strokeBorder(Color.secondary.opacity(0.4), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-                                }
-                                .contentShape(RoundedRectangle(cornerRadius: 14))
+                                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .contentShape(RoundedRectangle(cornerRadius: 16))
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("자주 가는 도착역 추가")
@@ -125,7 +118,7 @@ struct HomeView: View {
                     NavigationLink(value: Screen.settings) {
                         Card(padding: 14) {
                             HStack(spacing: 12) {
-                                IconBubble(systemName: "info", color: .orange)
+                                Image(systemName: "info.circle.fill").font(.title3).foregroundStyle(.orange)
                                 Text(notice)
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
@@ -139,7 +132,7 @@ struct HomeView: View {
                 }
             }
             .navigationTitle("스테이션")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 NavigationLink(value: Screen.settings) {
                     Image(systemName: "gearshape")
@@ -232,14 +225,10 @@ struct HomeView: View {
                         }
                         Text("현재 위치에서 가까운 역으로")
                     }
-                    .font(.caption.weight(.medium))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Color.accentColor.opacity(0.14), in: Capsule())
-                    .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.accentColor)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.small)
                 .disabled(model.isLocating)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, 44)
@@ -277,11 +266,10 @@ struct HomeView: View {
                 model.startCommute(kind)
             } label: {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 8) {
-                        IconBubble(systemName: kind.icon)
-                        Text(kind.title)
-                            .font(.subheadline.weight(.semibold))
-                    }
+                    Label(kind.title, systemImage: kind.icon)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(height: 30)
                     VStack(alignment: .leading, spacing: 5) {
                         commuteStop(commute.from, filled: false)
                         commuteStop(commute.to, filled: true)
@@ -321,19 +309,20 @@ struct HomeView: View {
                 editingCommute = kind
             } label: {
                 VStack(alignment: .leading, spacing: 10) {
-                    IconBubble(systemName: kind.icon, color: .secondary)
+                    Image(systemName: kind.icon)
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                        .frame(height: 30)
                     Text("\(kind.title) 경로 등록")
                         .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
                     Text("한 번 눌러 바로 안내받기")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .padding(14)
-                .background {
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(Color.secondary.opacity(0.4), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-                }
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: 20))
             }
             .buttonStyle(.plain)
