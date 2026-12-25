@@ -36,22 +36,24 @@ struct CommuteEditView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
                 Group {
                 Section {
-                    stationRow(.from, value: from)
-                    stationRow(.via, value: via)
-                        .swipeActions(edge: .trailing) {
-                            if via != nil {
-                                Button("지우기", systemImage: "xmark", role: .destructive) { via = nil }
+                    CardRows {
+                        stationRow(.from, value: from)
+                        stationRow(.via, value: via)
+                            .swipeActions(edge: .trailing) {
+                                if via != nil {
+                                    Button("지우기", systemImage: "xmark", role: .destructive) { via = nil }
+                                }
                             }
+                        stationRow(.to, value: to)
+                        if from != nil || to != nil {
+                            Button("출발역과 도착역 바꾸기", systemImage: "arrow.up.arrow.down") {
+                                withAnimation { swap(&from, &to) }
+                            }
+                            .fontWeight(.medium)
                         }
-                    stationRow(.to, value: to)
-                    if from != nil || to != nil {
-                        Button("출발역과 도착역 바꾸기", systemImage: "arrow.up.arrow.down") {
-                            withAnimation { swap(&from, &to) }
-                        }
-                        .fontWeight(.medium)
                     }
                 } header: {
                     Text("경로").eyebrow()
@@ -67,27 +69,29 @@ struct CommuteEditView: View {
                 }
 
                 Section {
-                    Toggle("정해진 시각에 알림", isOn: $alarm.animation())
-                    if alarm {
-                        DatePicker("시각", selection: $time, displayedComponents: .hourAndMinute)
-                        HStack(spacing: 6) {
-                            ForEach(Commute.weekdayOrder, id: \.self) { day in
-                                let on = weekdays.contains(day)
-                                Button {
-                                    if on { weekdays.remove(day) } else { weekdays.insert(day) }
-                                } label: {
-                                    Text(Commute.weekdayNames[day] ?? "")
-                                        .font(Theme.font(.subheadline).weight(.medium))
-                                        .frame(maxWidth: .infinity, minHeight: 36)
-                                        .background(on ? Theme.ink : Theme.canvas, in: Circle())
-                                        .foregroundStyle(on ? Theme.onInk : Theme.ink)
+                    CardRows {
+                        Toggle("정해진 시각에 알림", isOn: $alarm.animation())
+                        if alarm {
+                            DatePicker("시각", selection: $time, displayedComponents: .hourAndMinute)
+                            HStack(spacing: 6) {
+                                ForEach(Commute.weekdayOrder, id: \.self) { day in
+                                    let on = weekdays.contains(day)
+                                    Button {
+                                        if on { weekdays.remove(day) } else { weekdays.insert(day) }
+                                    } label: {
+                                        Text(Commute.weekdayNames[day] ?? "")
+                                            .font(Theme.font(.subheadline).weight(.medium))
+                                            .frame(maxWidth: .infinity, minHeight: 36)
+                                            .background(on ? Theme.ink : Theme.canvas, in: Circle())
+                                            .foregroundStyle(on ? Theme.onInk : Theme.ink)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("\(Commute.weekdayNames[day] ?? "")요일")
+                                    .accessibilityAddTraits(on ? .isSelected : [])
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("\(Commute.weekdayNames[day] ?? "")요일")
-                                .accessibilityAddTraits(on ? .isSelected : [])
                             }
+                            .padding(.vertical, 2)
                         }
-                        .padding(.vertical, 2)
                     }
                 } header: {
                     Text("알림").eyebrow()
@@ -97,19 +101,18 @@ struct CommuteEditView: View {
 
                 if model.commute(kind) != nil {
                     Section {
-                        Button("\(kind.title) 경로 지우기", role: .destructive) {
-                            model.deleteCommute(kind)
-                            dismiss()
+                        CardRows {
+                            Button("\(kind.title) 경로 지우기", role: .destructive) {
+                                model.deleteCommute(kind)
+                                dismiss()
+                            }
                         }
                     }
                 }
                 }
-                .listRowBackground(Theme.row)
-                .listRowSeparatorTint(Theme.hairline)
             }
             .toggleStyle(SwitchToggleStyle(tint: Theme.success))
-            .scrollContentBackground(.hidden)
-            .background(Theme.canvas)
+            .cardList()
             .tint(Theme.tint)
             .navigationTitle("\(kind.title) 경로")
             .navigationBarTitleDisplayMode(.inline)

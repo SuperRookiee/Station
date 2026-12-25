@@ -260,7 +260,7 @@ final class ThemeStore {
 /// - 회색 글씨를 쓰지 않고 굵기와 크기로 위아래를 나눈다.
 /// - 중요한 내용은 큼직한 색 판 하나에 올린다. 한 화면에 색 판은 되도록 하나만 둔다.
 /// - 누르는 것은 알약 모양, 아이콘 버튼은 동그라미다.
-/// - 그림자 대신 가는 선과 색으로 구분한다.
+/// - 카드는 색과 가는 선으로 구분하고, 바탕에서 살짝 떠 보일 만큼만 옅은 그림자를 깐다. (`cardShadow`)
 enum Theme {
     static var style: ThemeStyle {
         get { ThemeStore.shared.style }
@@ -322,6 +322,19 @@ extension UIColor {
     }
 }
 
+/// 카드가 바탕에서 살짝 떠 보이게 하는 그림자: 넓고 옅은 것 하나와 바로 밑의 가는 것 하나.
+/// 어두운 화면에서는 같은 세기로는 보이지 않아 더 짙게 깐다.
+private struct CardShadow: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        let dark = scheme == .dark
+        content
+            .shadow(color: .black.opacity(dark ? 0.35 : 0.06), radius: 5, y: 2)
+            .shadow(color: .black.opacity(dark ? 0.2 : 0.04), radius: 1, y: 1)
+    }
+}
+
 /// 색 판 안의 화면 모드. 늘 밝은 색 판이면 그 안의 스위치·입력 칸도 밝은 모양으로 그린다.
 private struct BlockScheme: ViewModifier {
     @Environment(\.colorScheme) private var scheme
@@ -372,9 +385,19 @@ extension View {
             .contentShape(Capsule())
     }
 
+    /// 카드 바탕에 까는 옅은 그림자. 글씨에까지 드리우지 않도록 카드의 바탕 모양에만 건다.
+    func cardShadow() -> some View {
+        modifier(CardShadow())
+    }
+
+    /// 옅은 그림자를 깐 카드 바탕
+    func cardBackground(_ color: Color, radius: CGFloat = Theme.radiusLarge) -> some View {
+        background { RoundedRectangle(cornerRadius: radius, style: .continuous).fill(color).cardShadow() }
+    }
+
     /// 가는 테두리를 두른 카드
     func hairlineCard(radius: CGFloat = Theme.radiusLarge) -> some View {
-        background(Theme.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+        cardBackground(Theme.card, radius: radius)
             .overlay { RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1) }
     }
 
@@ -388,7 +411,7 @@ extension View {
     /// 색 판. 그 안의 글씨와 버튼은 테마가 정한 색 판 위 글씨 색을 따른다.
     func colorBlock(_ color: Color, radius: CGFloat = Theme.radiusLarge) -> some View {
         onBlock()
-            .background(color, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .cardBackground(color, radius: radius)
     }
 }
 

@@ -62,7 +62,7 @@ private struct ThemeCard: View {
             .padding(.horizontal, 4)
         }
         .padding(12)
-        .background(Theme.row, in: RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous))
+        .cardBackground(Theme.row)
         .overlay {
             RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous)
                 .strokeBorder(selected ? Theme.ink : Theme.hairline, lineWidth: selected ? 2 : 1)
