@@ -28,6 +28,8 @@ import io.github.superrookiee.station.trip.InAppBanner
 import io.github.superrookiee.station.trip.Notifier
 import io.github.superrookiee.station.trip.Speaker
 import io.github.superrookiee.station.trip.TripHost
+import io.github.superrookiee.station.trip.TripLive
+import io.github.superrookiee.station.trip.TripService
 import io.github.superrookiee.station.trip.TripTracker
 import java.time.Instant
 import kotlinx.coroutines.delay
@@ -64,6 +66,7 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
     init {
         // 앱이 화면에 떠 있을 때 온 알림은 시스템 배너 대신 앱이 직접 그린다.
         notifier.onForeground = { title, body -> showBanner(title, body) }
+        TripLive.onEnd = { endTrip() }
     }
 
     // 어느 인증키를 쓰는지: 개인 키, 빌드에 넣은 키, 공개 샘플 키 순이다.
@@ -369,6 +372,7 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
         tracker.onImportant = { text -> if (settings.voiceGuide) speaker.speak(text, evenWhenSilent = settings.voiceInSilent) }
         restoring?.let(tracker::restore)
         tracker.start()
+        syncLive()
     }
 
     override fun endTrip() {
@@ -376,9 +380,19 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
         trip = null
         via = null
         prefs.edit { remove(SAVED_TRIP_KEY) }
+        syncLive()
         routeOptions = emptyList()
         banner = null
         speaker.stop()
+    }
+
+    // 잠금 화면과 알림창의 안내 현황을 지금 상태에 맞춘다. 안내를 시작하고 끝낼 때, 설정을 바꿨을 때, 앱이 다시 떴을 때 부른다.
+    // 현황이 떠 있는 동안에는 앱을 내려 둬도 열차 위치를 계속 확인한다.
+    fun syncLive() {
+        val shown = trip?.takeIf { settings.liveActivity && it.phase != TripTracker.Phase.Arrived }
+        TripLive.tracker.value = shown
+        // 내리는 것은 서비스가 스스로 한다.
+        if (shown != null) TripService.start(getApplication())
     }
 
     // 알림이 왔을 때 앱이 화면에 떠 있으면 시스템 알림 대신 화면 위에 잠깐 띄운다.
@@ -442,7 +456,9 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
     }
 
     override fun onCleared() {
-        trip?.stop()
+        // 화면이 아주 닫혔다. 위치 확인은 여기서 멈추지만, 걸어 둔 예상 시각 알림은 그대로 두어 내릴 때를 알린다.
+        TripLive.onEnd = null
+        TripLive.tracker.value = null
         speaker.shutdown()
     }
 }

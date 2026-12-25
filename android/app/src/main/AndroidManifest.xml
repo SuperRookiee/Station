@@ -9,6 +9,11 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 앱을 내려 두거나 화면을 꺼도 열차 위치를 계속 확인하고, 안내 현황을 잠금 화면과 알림창에 띄운다. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- 기기를 껐다 켜면 지워지는 출퇴근 알림을 다시 건다. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
@@ -38,6 +43,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- 안내하는 동안에만 떠 있다. 위치 정보는 쓰지 않고, 열차 위치를 서버에서 받아 온다. -->
+        <service
+            android:name=".trip.TripService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="지하철 안내 중에 탄 열차의 위치를 계속 확인해 내릴 역을 알리고, 남은 정거장을 알림으로 보여 준다." />
+        </service>
 
         <!-- 예상 시각에 걸어 둔 알림이 울릴 때 불린다. 앱 안에서만 부른다. -->
         <receiver

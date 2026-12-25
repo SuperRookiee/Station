@@ -45,6 +45,8 @@ class AppSettings(private val prefs: SharedPreferences) : TripSettings {
     override var alightStopsBefore: Int by Stored(prefs.getInt("alightStopsBefore", 1).coerceIn(1, 3)) { prefs.edit { putInt("alightStopsBefore", it) } }
 
     // 안내 화면이 떠 있는 동안 화면이 꺼지지 않게 한다. (화면이 꺼지면 실제 위치 확인이 멈춘다)
+    // 안내 현황을 잠금 화면과 알림창에 띄우고, 앱을 내려 둬도 열차 위치를 계속 확인한다.
+    var liveActivity: Boolean by flag("liveActivity", true)
     var keepAwake: Boolean by flag("keepAwake", true)
 
     // 하차·환승 알림을 소리 내어 읽는다.
