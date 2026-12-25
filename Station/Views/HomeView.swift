@@ -8,6 +8,8 @@ enum Screen: Hashable {
     case search(SearchPurpose)
     case settings
     case themes
+    case apiKey
+    case map
 }
 
 struct HomeView: View {
@@ -49,6 +51,12 @@ struct HomeView: View {
                     ToolbarItem(placement: .topBarLeading) { appName }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink(value: Screen.map) {
+                        Image(systemName: "map")
+                    }
+                    .accessibilityLabel("노선도")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink(value: Screen.settings) {
                         Image(systemName: "gearshape")
                     }
@@ -77,6 +85,10 @@ struct HomeView: View {
                     SettingsView()
                 case .themes:
                     ThemePickerView()
+                case .apiKey:
+                    APIKeyView()
+                case .map:
+                    NetworkMapView()
                 }
             }
             .alert("확인해 주세요", isPresented: Binding(
@@ -148,13 +160,31 @@ struct HomeView: View {
             .listRowSeparatorTint(Theme.blockRule)
 
             Section {
+                // 출발·도착이나 최근 목록처럼 카드 안에 넣어, 어디까지가 즐겨찾기인지 보이게 한다.
                 shortcuts
                     .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
+                    .listRowBackground(Theme.row)
             } header: {
-                Text("즐겨찾기").eyebrow()
+                HStack {
+                    Text("즐겨찾기").eyebrow()
+                    Spacer()
+                    // 길게 누르는 방법을 몰라도 출근·퇴근 경로를 고칠 수 있게 눈에 보이는 단추를 둔다.
+                    // 등록과 수정이 같은 화면이라, 이름은 어느 쪽에도 맞게 "경로"로만 하고 지금 상태를 옆에 적는다.
+                    Menu("출퇴근 경로") {
+                        ForEach(Commute.Kind.allCases, id: \.self) { kind in
+                            Button {
+                                editingCommute = kind
+                            } label: {
+                                Label("\(kind.title) 경로", systemImage: kind.icon)
+                                Text(model.commute(kind).map { "\($0.from) → \($0.to)" } ?? "아직 없음 · 눌러서 등록")
+                            }
+                        }
+                    }
+                    .font(Theme.font(.footnote).weight(.medium))
+                    .textCase(nil)
+                }
             } footer: {
-                Text("누르면 바로 안내를 시작합니다. 길게 누르면 고치거나 뺄 수 있습니다.").note()
+                Text("누르면 바로 안내를 시작합니다. 길게 눌러도 고치거나 뺄 수 있습니다.").note()
             }
 
             if !model.recents.isEmpty {
@@ -192,11 +222,13 @@ struct HomeView: View {
 
             if let notice = dataNotice {
                 Section {
-                    Label {
-                        Text(notice)
-                            .font(Theme.font(.footnote))
-                    } icon: {
-                        Image(systemName: "info.circle.fill")
+                    NavigationLink(value: Screen.apiKey) {
+                        Label {
+                            Text(notice)
+                                .font(Theme.font(.footnote))
+                        } icon: {
+                            Image(systemName: "info.circle.fill")
+                        }
                     }
                     .onBlock()
                 }
@@ -342,14 +374,14 @@ struct HomeView: View {
                     Shortcut(title: "추가", subtitle: nil) {
                         Image(systemName: "plus").font(Theme.font(.title3).weight(.medium)).foregroundStyle(Theme.ink)
                     } background: {
-                        Theme.surfaceSoft
+                        Theme.canvas
                     }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("즐겨찾기에 역 추가")
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 4)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 16)
         }
     }
 
@@ -363,7 +395,7 @@ struct HomeView: View {
             Shortcut(title: kind.title, subtitle: commute?.to ?? "등록") {
                 Image(systemName: kind.icon).font(Theme.font(.title3)).foregroundStyle(commute == nil ? Theme.ink : Theme.onInk)
             } background: {
-                commute == nil ? Theme.surfaceSoft : Theme.ink
+                commute == nil ? Theme.canvas : Theme.ink
             }
         }
         .buttonStyle(.plain)
@@ -378,8 +410,9 @@ struct HomeView: View {
     }
 
     private var dataNotice: String? {
+        if model.settings.keyLooksWrong { return "개인 API 키에 쓸 수 없는 글자가 있습니다. 설정에서 확인해 주세요." }
         if !model.settings.usesSampleKey { return nil }
-        return "인증키 없이 빌드되어 공개 샘플 키를 쓰고 있습니다. 노선당 열차가 5대까지만 보입니다."
+        return "공개 샘플 키를 쓰고 있어 노선당 열차가 5대까지만 보입니다. 설정에서 개인 API 키를 넣으면 전체 열차가 보입니다."
     }
 }
 
@@ -397,6 +430,8 @@ private struct Shortcut<Symbol: View, Background: ShapeStyle>: View {
             symbol
                 .frame(width: 60, height: 60)
                 .background(background(), in: Circle())
+                // 카드 위에서 빈 동그라미의 테두리가 흐려지지 않게 가는 선을 두른다.
+                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
             VStack(spacing: 2) {
                 Text(title)
                     .font(Theme.font(.footnote).weight(.medium))

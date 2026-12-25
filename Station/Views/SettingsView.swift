@@ -4,11 +4,40 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
+    @State private var editingCommute: Commute.Kind?
 
     var body: some View {
         @Bindable var settings = model.settings
         Form {
             Group {
+            Section {
+                ForEach(Commute.Kind.allCases, id: \.self) { kind in
+                    let commute = model.commute(kind)
+                    Button {
+                        editingCommute = kind
+                    } label: {
+                        HStack {
+                            SettingLabel(icon: kind.icon, color: kind == .work ? Theme.blockArrival : Theme.blockDone,
+                                         title: "\(kind.title) 경로", subtitle: commute.map(Self.summary) ?? "아직 등록하지 않았습니다")
+                            Spacer(minLength: 8)
+                            Text(commute == nil ? "등록" : "편집")
+                                .fontWeight(.medium)
+                                .foregroundStyle(Theme.tint)
+                        }
+                    }
+                    .foregroundStyle(Theme.ink)
+                    .swipeActions(edge: .trailing) {
+                        if commute != nil {
+                            Button("지우기", systemImage: "trash", role: .destructive) { model.deleteCommute(kind) }
+                        }
+                    }
+                }
+            } header: {
+                Text("출퇴근").eyebrow()
+            } footer: {
+                Text("홈의 출근·퇴근 단추와 단축어가 이 경로로 안내를 시작합니다. 왼쪽으로 밀면 지울 수 있습니다.").note()
+            }
+
             Section {
                 if model.notificationsDenied {
                     Button {
@@ -28,6 +57,12 @@ struct SettingsView: View {
                 Toggle(isOn: $settings.voiceGuide) {
                     SettingLabel(icon: "speaker.wave.2.fill", color: Theme.blockArrival, title: "음성으로 읽기", subtitle: "하차·환승 알림을 소리 내어 읽습니다")
                 }
+                if settings.voiceGuide {
+                    Toggle(isOn: $settings.voiceInSilent) {
+                        SettingLabel(icon: "bell.slash.fill", color: Theme.blockNotice, title: "무음 모드에서도 읽기",
+                                     subtitle: settings.voiceInSilent ? "무음 모드여도 소리가 납니다" : "무음 모드일 때는 읽지 않습니다")
+                    }
+                }
                 Toggle(isOn: $settings.keepAwake) {
                     SettingLabel(icon: "sun.max.fill", color: Theme.blockNotice, title: "안내 중 화면 켜 두기")
                 }
@@ -37,7 +72,7 @@ struct SettingsView: View {
             } header: {
                 Text("알림").eyebrow()
             } footer: {
-                Text("앱이 화면에 떠 있는 동안에만 실제 열차 위치를 확인합니다. 앱을 내려 두거나 화면이 꺼지면 예상 시각 기준의 알림만 울리고, 잠금 화면 표시도 예상 시각 기준으로 남은 시간만 줄어듭니다. 음성 읽기는 무음 모드에서도 소리가 나므로 이어폰을 쓸 때 켜는 것을 권합니다.").note()
+                Text("앱이 화면에 떠 있는 동안에만 실제 열차 위치를 확인합니다. 앱을 내려 두거나 화면이 꺼지면 예상 시각 기준의 알림만 울리고, 잠금 화면 표시도 예상 시각 기준으로 남은 시간만 줄어듭니다. ‘무음 모드에서도 읽기’를 켜 두면 무음 모드여도 소리가 나므로 이어폰을 쓸 때 켜는 것을 권합니다.").note()
             }
 
             Section {
@@ -93,10 +128,19 @@ struct SettingsView: View {
             } header: {
                 Text("Siri와 단축어").eyebrow()
             } footer: {
-                Text("어느 쪽으로 실행해도 앱이 열리며 안내를 시작합니다. 역 이름은 즐겨찾기와 최근에 간 역만 나옵니다. 출근·퇴근은 홈에서 경로를 먼저 등록해야 합니다.").note()
+                Text("어느 쪽으로 실행해도 앱이 열리며 안내를 시작합니다. 역 이름은 즐겨찾기와 최근에 간 역만 나옵니다. 출근·퇴근은 위의 출퇴근에서 경로를 먼저 등록해야 합니다.").note()
             }
 
             Section {
+                NavigationLink(value: Screen.apiKey) {
+                    HStack {
+                        SettingLabel(icon: "key.fill", color: Theme.blockDone, title: "개인 API 키 입력")
+                        Spacer(minLength: 8)
+                        Text(settings.keyLooksWrong ? "확인 필요" : settings.hasOwnKey ? "사용 중" : "없음")
+                            .fontWeight(Theme.detailWeight)
+                            .foregroundStyle(Theme.ink)
+                    }
+                }
                 LabeledContent("버전") {
                     Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-")
                         .font(Theme.font(.body).monospacedDigit().weight(Theme.detailWeight))
@@ -117,8 +161,20 @@ struct SettingsView: View {
         .navigationTitle("설정")
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.refreshNotificationStatus() }
+        .sheet(item: $editingCommute) { kind in
+            CommuteEditView(kind: kind)
+                .preferredColorScheme(model.settings.colorScheme)
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await model.refreshNotificationStatus() } }
         }
+    }
+
+    /// 등록한 경로를 한 줄로: 어디서 어디로, 거치는 역, 알림 시각.
+    static func summary(_ commute: Commute) -> String {
+        var text = "\(commute.from) → \(commute.to)"
+        if let via = commute.via { text += " · \(via) 경유" }
+        if commute.alarm { text += " · \(String(format: "%02d:%02d", commute.hour, commute.minute)) 알림" }
+        return text
     }
 }
