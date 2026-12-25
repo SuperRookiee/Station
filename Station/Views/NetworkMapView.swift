@@ -323,7 +323,7 @@ struct NetworkMapView: View {
                 }
             }
             .padding(16)
-            .background(Theme.row, in: RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous))
+            .cardBackground(Theme.row)
             .overlay(RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
             .padding(.horizontal, 16)
             .padding(.vertical, 8)

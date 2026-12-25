@@ -121,34 +121,37 @@ struct HomeView: View {
             // 경고는 놓치지 않게 맨 위에 둔다.
             if model.quotaExceededToday {
                 Section {
-                    Label {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("오늘 실시간 조회 횟수를 모두 썼습니다")
-                                .font(Theme.font(.subheadline).weight(.semibold))
-                            Text("하루 \(SeoulTrainService.dailyQuota.formatted())번까지만 받을 수 있어, 내일까지 열차 위치와 알림이 나오지 않습니다.")
-                                .font(Theme.font(.footnote))
+                    CardRows(color: Theme.blockAlert, outlined: Theme.spec.blocksFollowScheme) {
+                        Label {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("오늘 실시간 조회 횟수를 모두 썼습니다")
+                                    .font(Theme.font(.subheadline).weight(.semibold))
+                                Text("하루 \(SeoulTrainService.dailyQuota.formatted())번까지만 받을 수 있어, 내일까지 열차 위치와 알림이 나오지 않습니다.")
+                                    .font(Theme.font(.footnote))
+                            }
+                        } icon: {
+                            Image(systemName: "exclamationmark.triangle.fill")
                         }
-                    } icon: {
-                        Image(systemName: "exclamationmark.triangle.fill")
+                        .onBlock()
+                        .accessibilityElement(children: .combine)
                     }
-                    .onBlock()
-                    .accessibilityElement(children: .combine)
                 }
-                .listRowBackground(Theme.blockAlert)
             }
 
             // 어디서 어디로 갈지. 이 화면의 색 판이다.
             Section {
-                Group {
-                    departureRow
-                    viaRow
-                    Button {
-                        searching = true
-                    } label: {
-                        placeRow(symbol: "mappin.and.ellipse", title: "도착", value: nil, placeholder: "도착역 검색")
+                CardRows(color: Theme.blockRoute, rule: Theme.blockRule, outlined: Theme.spec.blocksFollowScheme) {
+                    Group {
+                        departureRow
+                        viaRow
+                        Button {
+                            searching = true
+                        } label: {
+                            placeRow(symbol: "mappin.and.ellipse", title: "도착", value: nil, placeholder: "도착역 검색")
+                        }
                     }
+                    .onBlock()
                 }
-                .onBlock()
             } footer: {
                 if model.departure == nil {
                     Text("처음이라면 출발역부터 정해 주세요. 한 번 정하면 기억해 둡니다.").note()
@@ -156,14 +159,15 @@ struct HomeView: View {
                     Text("경유역은 이번 안내에만 쓰입니다. 왼쪽으로 밀면 지울 수 있습니다.").note()
                 }
             }
-            .listRowBackground(Theme.blockRoute)
-            .listRowSeparatorTint(Theme.blockRule)
 
             Section {
                 // 출발·도착이나 최근 목록처럼 카드 안에 넣어, 어디까지가 즐겨찾기인지 보이게 한다.
-                shortcuts
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Theme.row)
+                CardRows(insets: EdgeInsets()) {
+                    shortcuts
+                        // 옆으로 미는 줄이 카드의 둥근 모서리 밖으로 비치지 않게 한다.
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous))
+                        .padding(.horizontal, -CardSlice.overhang)
+                }
             } header: {
                 HStack {
                     Text("즐겨찾기").sectionTitle()
@@ -192,23 +196,25 @@ struct HomeView: View {
 
             if !model.recents.isEmpty {
                 Section {
-                    ForEach(model.recents, id: \.self) { station in
-                        Button {
-                            model.startTrip(to: station)
-                        } label: {
-                            StationRow(name: station, icon: "clock")
-                        }
-                        .swipeActions(edge: .trailing) {
-                            Button("지우기", systemImage: "trash", role: .destructive) { model.removeRecent(station) }
-                        }
-                        .swipeActions(edge: .leading) {
-                            Button(model.isFavorite(station) ? "즐겨찾기 해제" : "즐겨찾기",
-                                   systemImage: model.isFavorite(station) ? "star.slash.fill" : "star.fill") {
-                                model.toggleFavorite(station)
+                    CardRows {
+                        ForEach(model.recents, id: \.self) { station in
+                            Button {
+                                model.startTrip(to: station)
+                            } label: {
+                                StationRow(name: station, icon: "clock")
                             }
-                            .tint(Theme.accent)
+                            .swipeActions(edge: .trailing) {
+                                Button("지우기", systemImage: "trash", role: .destructive) { model.removeRecent(station) }
+                            }
+                            .swipeActions(edge: .leading) {
+                                Button(model.isFavorite(station) ? "즐겨찾기 해제" : "즐겨찾기",
+                                       systemImage: model.isFavorite(station) ? "star.slash.fill" : "star.fill") {
+                                    model.toggleFavorite(station)
+                                }
+                                .tint(Theme.accent)
+                            }
+                            .accessibilityHint("이 역까지 안내를 시작합니다")
                         }
-                        .accessibilityHint("이 역까지 안내를 시작합니다")
                     }
                 } header: {
                     HStack {
@@ -221,28 +227,25 @@ struct HomeView: View {
                     }
                     .padding(.bottom, 4)
                 }
-                .listRowBackground(Theme.row)
-                .listRowSeparatorTint(Theme.hairline)
             }
 
             if let notice = dataNotice {
                 Section {
-                    NavigationLink(value: Screen.apiKey) {
-                        Label {
-                            Text(notice)
-                                .font(Theme.font(.footnote))
-                        } icon: {
-                            Image(systemName: "info.circle.fill")
+                    CardRows(color: Theme.blockNotice, outlined: Theme.spec.blocksFollowScheme) {
+                        NavigationLink(value: Screen.apiKey) {
+                            Label {
+                                Text(notice)
+                                    .font(Theme.font(.footnote))
+                            } icon: {
+                                Image(systemName: "info.circle.fill")
+                            }
                         }
+                        .onBlock()
                     }
-                    .onBlock()
                 }
-                .listRowBackground(Theme.blockNotice)
             }
         }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(Theme.canvas)
+        .cardList()
         // 큰 제목이 없으므로 목록이 막대 바로 아래에서 시작하게 위쪽 여백을 줄인다.
         .contentMargins(.top, 8, for: .scrollContent)
     }
