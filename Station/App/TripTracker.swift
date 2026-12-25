@@ -16,9 +16,9 @@ final class TripTracker: Identifiable {
     }
 
     /// 예상 시각에 울리도록 걸어 두는 알림: 내릴 역 몇 정거장 전
-    private static let fallbackID = "leg-end-fallback"
+    static let fallbackID = "leg-end-fallback"
     /// 예상 시각에 울리도록 걸어 두는 알림: 내릴 역 도착
-    private static let arrivalID = "leg-end-arrival"
+    static let arrivalID = "leg-end-arrival"
 
     let legs: [Leg]
     /// 거쳐 가도록 정한 역. 화면에 표시만 한다.
@@ -38,10 +38,12 @@ final class TripTracker: Identifiable {
     private(set) var previewIndex: Int?
     /// 따로 보고 있는 구간의 노선에서 그 방향으로 달리는 열차들
     private(set) var previewTrains: [Train] = []
+    /// 서버가 알려 준, 열차가 승차역에 들어올 시각. 남은 시간을 주는 노선에서만 채워진다.
+    private(set) var arrivals: [String: Date] = [:]
 
     @ObservationIgnored private let service: TrainService
     @ObservationIgnored private let settings: AppSettings
-    @ObservationIgnored private let notifier: Notifier
+    @ObservationIgnored private let notifier: TripNotifying
     @ObservationIgnored private var task: Task<Void, Never>?
     /// 상태가 바뀔 수 있는 시점마다 불린다. 잠금 화면 현황을 맞추는 데 쓴다.
     @ObservationIgnored var onUpdate: (() -> Void)?
@@ -55,6 +57,10 @@ final class TripTracker: Identifiable {
     @ObservationIgnored private var autoPick = false
     /// 고른 열차가 보이는 동안 함께 보였던 열차 번호
     @ObservationIgnored private var knownTrainIDs: Set<String> = []
+    @ObservationIgnored private var arrivalsAsked: Date?
+    @ObservationIgnored private var arrivalsReceived: Date?
+    /// 지금 구간의 노선이 남은 시간을 주지 않는다는 것을 알게 됐는지
+    @ObservationIgnored private var arrivalsUnsupported = false
     /// 탈 열차를 고르지 않았거나 열차를 놓친 채로 있기 시작한 때. 오래 그대로면 확인 간격을 늘린다.
     @ObservationIgnored private var idleSince: Date?
     /// 잇달아 실패한 횟수
@@ -76,7 +82,7 @@ final class TripTracker: Identifiable {
     /// 따로 보고 있는 구간의 열차를 다시 받는 간격(초). 호출 한도를 아끼려고 지금 구간보다 느슨하게 본다.
     static let previewSeconds = 20.0
 
-    init(legs: [Leg], via: String? = nil, service: TrainService, settings: AppSettings, notifier: Notifier) {
+    init(legs: [Leg], via: String? = nil, service: TrainService, settings: AppSettings, notifier: TripNotifying) {
         self.legs = legs
         self.via = via
         self.service = service
@@ -158,7 +164,7 @@ final class TripTracker: Identifiable {
         default:
             // 열차가 승차역까지 오는 시간 + 구간 전체. 탈 열차가 급행이면 급행 시각으로 잰다.
             let coming = phase == .choosing ? candidates.first?.train : train
-            let wait = coming.map { line.seconds(from: $0.stationIndex, to: leg.board, increasing: leg.increasing, by: $0) } ?? 0
+            let wait = coming.map { arrival(of: $0) ?? line.seconds(from: $0.stationIndex, to: leg.board, increasing: leg.increasing, by: $0) } ?? 0
             return wait + line.seconds(along: leg.path, by: coming)
         }
     }
@@ -288,6 +294,40 @@ final class TripTracker: Identifiable {
         Task { await refreshPreview() }
     }
 
+    /// 그 열차가 승차역에 들어오기까지 남은 시간. 서버가 알려 준 값이 없거나 이미 탔으면 nil.
+    func arrival(of train: Train, at date: Date = Date()) -> TimeInterval? {
+        guard !boarded, let received = arrivalsReceived, date.timeIntervalSince(received) < Self.arrivalsLifetime,
+              let due = arrivals[Arrivals.key(train.id)] else { return nil }
+        return max(due.timeIntervalSince(date), 0)
+    }
+
+    /// 승차역 도착 정보를 다시 묻는 간격. 위치 조회와 하루 한도를 함께 쓰는 것으로 보고 드물게 묻는다.
+    static let arrivalsSeconds: TimeInterval = 30
+    /// 받은 도착 정보를 믿는 시간
+    static let arrivalsLifetime: TimeInterval = 120
+
+    /// 타기 전에만, 승차역으로 오는 열차의 도착 예정 시각을 받는다. 남은 시간을 주지 않는 노선이면 한 번 묻고 그만둔다.
+    func refreshArrivals() async {
+        let index = legIndex, leg = leg
+        guard !boarded, !blocked, !arrivalsUnsupported, !candidates.isEmpty else { return }
+        // 열차를 고르지 않고 오래 둔 화면에서는 묻지 않는다.
+        if let idleSince, Date().timeIntervalSince(idleSince) > 5 * 60 { return }
+        if let arrivalsAsked, Date().timeIntervalSince(arrivalsAsked) < Self.arrivalsSeconds - 1 { return }
+        arrivalsAsked = Date()
+        guard let result = try? await service.arrivals(at: leg.boardName, on: leg.line),
+              !Task.isCancelled, index == legIndex else { return }
+        arrivalsUnsupported = result.unsupported
+        arrivalsReceived = Date()
+        arrivals = result.due
+    }
+
+    private func clearArrivals() {
+        arrivals = [:]
+        arrivalsAsked = nil
+        arrivalsReceived = nil
+        arrivalsUnsupported = false
+    }
+
     /// 따로 보고 있는 구간의 열차를 받는다. 지금 구간과 같은 노선이면 이미 받은 것을 쓴다.
     func refreshPreview() async {
         guard let index = previewIndex, legs.indices.contains(index), index != legIndex, !blocked else { return }
@@ -349,6 +389,7 @@ final class TripTracker: Identifiable {
                 await self.refresh()
                 if self.phase == .arrived { return }
                 await self.refreshPreview()
+                await self.refreshArrivals()
                 if self.phase == .choosing || self.phase == .lost {
                     if self.idleSince == nil { self.idleSince = Date() }
                 } else {
@@ -605,6 +646,7 @@ final class TripTracker: Identifiable {
         // 다음 구간으로 넘어가 갈아탈 열차를 찾는다.
         legIndex += 1
         resetLegState()
+        clearArrivals()
         candidates = []
         lineTrains = []
         lastTrains = []

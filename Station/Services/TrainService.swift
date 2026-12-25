@@ -2,6 +2,26 @@ import Foundation
 
 protocol TrainService {
     func trains(on line: SubwayLine) async throws -> [Train]
+    /// 그 역으로 오는 그 노선 열차들의 도착 예정 시각
+    func arrivals(at station: String, on line: SubwayLine) async throws -> Arrivals
+}
+
+extension TrainService {
+    func arrivals(at station: String, on line: SubwayLine) async throws -> Arrivals { Arrivals(due: [:], unsupported: true) }
+}
+
+/// 한 역으로 오는 열차들의 도착 예정 시각. 서버가 남은 시간을 초로 알려 주는 노선에서만 채워진다.
+struct Arrivals: Equatable {
+    /// 열차 번호(`key`로 다듬은 것) → 역에 들어올 시각
+    var due: [String: Date]
+    /// 이 노선은 남은 시간 없이 "몇 번째 전역"만 알려 준다. 다시 물어도 얻을 것이 없다.
+    var unsupported: Bool
+
+    /// 위치 정보와 도착 정보가 열차 번호 앞의 0을 다르게 적는 경우가 있어 떼고 견준다.
+    static func key(_ trainNo: String) -> String {
+        let trimmed = trainNo.drop { $0 == "0" }
+        return trimmed.isEmpty ? trainNo : String(trimmed)
+    }
 }
 
 enum TrainServiceError: LocalizedError {
@@ -52,6 +72,28 @@ struct SeoulTrainService: TrainService {
         let code: String?
     }
 
+    private struct ArrivalResponse: Decodable {
+        struct Row: Decodable {
+            let subwayId: String?
+            let btrainNo: String?
+            /// 도착까지 남은 초. 주지 않는 노선은 "0"
+            let barvlDt: String?
+            /// 99면 아직 몇 정거장 떨어져 운행 중
+            let arvlCd: String?
+            let recptnDt: String?
+        }
+        let realtimeArrivalList: [Row]?
+    }
+
+    /// 도착 정보에서 노선을 가리는 번호
+    private static let subwayIDs: [String: String] = [
+        "1호선": "1001", "2호선": "1002", "3호선": "1003", "4호선": "1004", "5호선": "1005",
+        "6호선": "1006", "7호선": "1007", "8호선": "1008", "9호선": "1009",
+        "GTX-A": "1032", "경의중앙선": "1063", "공항철도": "1065", "경춘선": "1067",
+        "수인분당선": "1075", "신분당선": "1077", "경강선": "1081", "우이신설선": "1092",
+        "서해선": "1093", "신림선": "1094",
+    ]
+
     /// 인증키가 주소에 들어가므로 응답과 주소를 디스크에 남기지 않는 세션을 쓴다.
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -89,14 +131,41 @@ struct SeoulTrainService: TrainService {
     }
 
     func trains(on line: SubwayLine) async throws -> [Train] {
-        guard Self.isWellFormed(key: key) else { throw TrainServiceError.invalidKey }
         // sample 키는 0/5 범위만 허용된다.
-        let count = key == Self.sampleKey ? 5 : 200
+        let data = try await fetch("realtimePosition", count: key == Self.sampleKey ? 5 : 200, name: line.name)
+        guard let decoded = try? JSONDecoder().decode(Response.self, from: data) else { throw TrainServiceError.badResponse }
+        return try Self.trains(from: decoded, on: line)
+    }
+
+    func arrivals(at station: String, on line: SubwayLine) async throws -> Arrivals {
+        // 시험용 키는 정해진 역만 답하므로 묻지 않는다.
+        guard key != Self.sampleKey, Self.subwayIDs[line.name] != nil else { return Arrivals(due: [:], unsupported: true) }
+        let data = try await fetch("realtimeStationArrival", count: 30, name: SubwayLine.normalize(station))
+        return Self.arrivals(from: data, lineName: line.name, now: Date())
+    }
+
+    /// 도착 정보 응답에서 그 노선 열차의 도착 시각을 뽑는다. 응답이 비었거나 해석할 수 없으면 빈 값.
+    static func arrivals(from data: Data, lineName: String, now: Date) -> Arrivals {
+        guard let id = subwayIDs[lineName] else { return Arrivals(due: [:], unsupported: true) }
+        let rows = ((try? JSONDecoder().decode(ArrivalResponse.self, from: data))?.realtimeArrivalList ?? []).filter { $0.subwayId == id }
+        var due: [String: Date] = [:]
+        for row in rows {
+            guard let number = row.btrainNo, !number.isEmpty, let seconds = row.barvlDt.flatMap(Double.init), seconds > 0, seconds < 3600 else { continue }
+            // 남은 시간은 서버가 받은 시각 기준이다. 서버 시계가 조금 어긋나 있기도 해서 지난 시간은 범위를 두고 뺀다.
+            let age = row.recptnDt.flatMap(dateFormatter.date(from:)).map { min(max(now.timeIntervalSince($0), 0), 90) } ?? 0
+            due[Arrivals.key(String(number.prefix(12)))] = now.addingTimeInterval(max(seconds - age, 0))
+        }
+        // 아직 몇 정거장 떨어진 열차가 있는데도 남은 시간이 하나도 없으면, 시간을 주지 않는 노선이다.
+        return Arrivals(due: due, unsupported: due.isEmpty && rows.contains { $0.arvlCd == "99" })
+    }
+
+    private func fetch(_ service: String, count: Int, name: String) async throws -> Data {
+        guard Self.isWellFormed(key: key) else { throw TrainServiceError.invalidKey }
         var allowed = CharacterSet.urlPathAllowed
         allowed.remove(charactersIn: "/")
-        guard let name = line.name.addingPercentEncoding(withAllowedCharacters: allowed),
+        guard let name = name.addingPercentEncoding(withAllowedCharacters: allowed),
               // 서울시 서버는 HTTPS를 받지 않는다. (Info.plist에 이 호스트만 예외로 둠)
-              let url = URL(string: "http://\(Self.host)/api/subway/\(key)/json/realtimePosition/0/\(count)/\(name)"),
+              let url = URL(string: "http://\(Self.host)/api/subway/\(key)/json/\(service)/0/\(count)/\(name)"),
               url.host == Self.host else { throw TrainServiceError.badResponse }
 
         let data: Data, response: URLResponse
@@ -114,9 +183,11 @@ struct SeoulTrainService: TrainService {
             throw TrainServiceError.network
         }
 
-        guard response is HTTPURLResponse, data.count <= Self.maxResponseBytes,
-              let decoded = try? JSONDecoder().decode(Response.self, from: data) else { throw TrainServiceError.badResponse }
+        guard response is HTTPURLResponse, data.count <= Self.maxResponseBytes else { throw TrainServiceError.badResponse }
+        return data
+    }
 
+    private static func trains(from decoded: Response, on line: SubwayLine) throws -> [Train] {
         let code = decoded.errorMessage?.code ?? decoded.code
         if code == "INFO-200" { return [] }   // 해당하는 데이터 없음 (운행 종료 등)
         guard let rows = decoded.realtimePositionList else {

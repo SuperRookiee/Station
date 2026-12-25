@@ -81,7 +81,7 @@ struct SettingsView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .textContentType(.password)
-                    .font(.body.monospaced())
+                    .font(settings.apiKey.isEmpty ? .body : .body.monospaced())
                     Button {
                         showingKey.toggle()
                     } label: {
@@ -138,6 +138,25 @@ struct SettingsView: View {
                 Text("데이터")
             } footer: {
                 Text((settings.usesBuiltInKey ? "지금은 빌드할 때 넣은 인증키를 쓰고 있습니다. 여기에 다른 키를 넣으면 그 키를 씁니다. " : "‘실시간 지하철 인증키’를 발급받아 넣으세요. 비워 두면 공개 샘플 키를 써서 노선당 열차가 5대까지만 보입니다. ") + "여기에 넣은 키는 이 기기의 키체인에만 저장되며, 서울시 서버가 암호화 연결(HTTPS)을 지원하지 않아 조회할 때는 암호화 없이 전송됩니다. 공용 와이파이에서는 유의해 주세요.")
+            }
+
+            Section {
+                Button {
+                    if let url = URL(string: "shortcuts://") { openURL(url) }
+                } label: {
+                    HStack {
+                        SettingLabel(icon: "mic.fill", color: .indigo, title: "단축어 앱 열기")
+                        Spacer()
+                        Image(systemName: "arrow.up.forward")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Color(.tertiaryLabel))
+                    }
+                }
+                .foregroundStyle(Color.primary)
+            } header: {
+                Text("Siri와 단축어")
+            } footer: {
+                Text("“스테이션 출근 안내 시작”, “스테이션에서 강남 가기”처럼 말하면 앱이 열리며 안내를 시작합니다. 역 이름은 즐겨찾기와 최근에 간 역만 알아듣습니다. 단축어 앱에서 자동화에 넣을 수도 있습니다.")
             }
 
             Section {

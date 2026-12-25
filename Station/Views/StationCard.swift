@@ -55,6 +55,8 @@ struct LineBadge: View {
         Text(line.badge)
             .font(compact ? .caption2.bold() : .caption.bold())
             .foregroundStyle(.white)
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, line.badge.count > 1 ? (compact ? 6 : 8) : 0)
             .frame(minWidth: size, minHeight: size)
             .background(line.badgeColor, in: Capsule())
@@ -68,14 +70,26 @@ struct StationResults: View {
     /// 목록에서 뺄 역 (도착역을 고를 때의 출발역)
     var exclude: String?
     let onSelect: (String) -> Void
+    @Environment(AppModel.self) private var model
+
+    private var isBlank: Bool { query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
         let results = StationDirectory.search(query).filter { $0.name != exclude }
-        List(results) { entry in
-            Button {
-                onSelect(entry.name)
-            } label: {
-                StationRow(name: entry.name)
+        List {
+            if isBlank {
+                // 아무것도 넣지 않았을 때는 고를 만한 역부터 보여 준다.
+                let nearby = model.nearby.filter { $0 != exclude }
+                let recents = model.recents.filter { $0 != exclude && !nearby.contains($0) }
+                let favorites = model.favorites.filter { $0 != exclude && !nearby.contains($0) && !recents.contains($0) }
+                group("가까운 역", symbol: "location.fill", nearby)
+                group("최근", symbol: "clock", recents)
+                group("즐겨찾기", symbol: "star.fill", favorites)
+                Section(nearby.isEmpty && recents.isEmpty && favorites.isEmpty ? "" : "모든 역") {
+                    rows(results.map(\.name))
+                }
+            } else {
+                rows(results.map(\.name))
             }
         }
         .listStyle(.plain)
@@ -86,6 +100,28 @@ struct StationResults: View {
             }
         }
         .scrollDismissesKeyboard(.immediately)
+        .task { await model.refreshNearby() }
+    }
+
+    @ViewBuilder
+    private func group(_ title: String, symbol: String, _ names: [String]) -> some View {
+        if !names.isEmpty {
+            Section {
+                rows(names)
+            } header: {
+                Label(title, systemImage: symbol)
+            }
+        }
+    }
+
+    private func rows(_ names: [String]) -> some View {
+        ForEach(names, id: \.self) { name in
+            Button {
+                onSelect(name)
+            } label: {
+                StationRow(name: name)
+            }
+        }
     }
 }
 

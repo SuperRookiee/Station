@@ -214,23 +214,30 @@ struct HomeView: View {
 
     /// 경로를 정하는 한 줄: 아이콘, 작은 이름표, 역 이름(없으면 할 일), 노선 배지.
     private func placeRow(symbol: String, tint: Color, title: String, value: String?, placeholder: String) -> some View {
-        HStack(spacing: 12) {
+        let lines = value.map(StationDirectory.lines(of:)) ?? []
+        return HStack(spacing: 12) {
             Image(systemName: symbol)
                 .font(.title3)
                 .foregroundStyle(tint)
                 .frame(width: 28)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.caption)
-                    .foregroundStyle(Color.secondary)
-                Text(value ?? placeholder)
-                    .foregroundStyle(value == nil ? Color.accentColor : Color.primary)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            if let value {
-                HStack(spacing: 4) {
-                    ForEach(StationDirectory.lines(of: value).prefix(3)) { LineBadge(line: $0, compact: true) }
+            // 글씨가 크거나 노선이 많아 자리가 모자라면 배지를 줄인다.
+            ViewThatFits(in: .horizontal) {
+                ForEach([3, 1, 0], id: \.self) { count in
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(title)
+                                .font(.caption)
+                                .foregroundStyle(Color.secondary)
+                            Text(value ?? placeholder)
+                                .foregroundStyle(value == nil ? Color.accentColor : Color.primary)
+                        }
+                        .lineLimit(1)
+                        .fixedSize(horizontal: count > 0, vertical: false)
+                        Spacer(minLength: 8)
+                        HStack(spacing: 4) {
+                            ForEach(lines.prefix(count)) { LineBadge(line: $0, compact: true) }
+                        }
+                    }
                 }
             }
         }
@@ -326,6 +333,8 @@ private struct Shortcut<Symbol: View, Background: ShapeStyle>: View {
     var subtitleTint: Color?
     @ViewBuilder var symbol: Symbol
     var background: () -> Background
+    /// 글씨를 키우면 이름이 들어갈 자리도 함께 넓힌다.
+    @ScaledMetric(relativeTo: .footnote) private var width: CGFloat = 70
 
     var body: some View {
         VStack(spacing: 6) {
@@ -336,7 +345,8 @@ private struct Shortcut<Symbol: View, Background: ShapeStyle>: View {
                 Text(title)
                     .font(.footnote)
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
                     .minimumScaleFactor(0.8)
                 if let subtitle {
                     Text(subtitle)
@@ -347,7 +357,7 @@ private struct Shortcut<Symbol: View, Background: ShapeStyle>: View {
                 }
             }
         }
-        .frame(width: 70)
+        .frame(width: max(width, 70))
         .contentShape(Rectangle())
     }
 }

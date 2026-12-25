@@ -34,6 +34,22 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
 
     /// `prompt`가 참이면 아직 묻지 않은 경우 위치 권한을 묻는다.
     func nearestStation(prompt: Bool) async -> Result<String, Failure> {
+        switch await currentLocation(prompt: prompt) {
+        case .failure(let failure):
+            return .failure(failure)
+        case .success(let location):
+            guard let (name, km) = Self.nearest(to: location.coordinate), km <= Self.maxDistance else { return .failure(.tooFar) }
+            return .success(name)
+        }
+    }
+
+    /// 가까운 순서로 역 몇 곳. 권한을 묻지 않으며, 위치를 모르면 빈 목록.
+    func nearbyStations(count: Int) async -> [String] {
+        guard case .success(let location) = await currentLocation(prompt: false) else { return [] }
+        return Self.nearest(to: location.coordinate, count: count, within: Self.maxDistance)
+    }
+
+    private func currentLocation(prompt: Bool) async -> Result<CLLocation, Failure> {
         if manager.authorizationStatus == .notDetermined {
             guard prompt else { return .failure(.denied) }
             manager.requestWhenInUseAuthorization()
@@ -46,8 +62,20 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
             if waiters.count == 1 { manager.requestLocation() }
         }
         guard let location else { return .failure(.unavailable) }
-        guard let (name, km) = Self.nearest(to: location.coordinate), km <= Self.maxDistance else { return .failure(.tooFar) }
-        return .success(name)
+        return .success(location)
+    }
+
+    /// `km` 안에 있는 역을 가까운 순서로 `count`곳까지.
+    static func nearest(to point: CLLocationCoordinate2D, count: Int, within km: Double) -> [String] {
+        let cosLat = cos(point.latitude * .pi / 180)
+        return StationCoordinates.all.map { name, c -> (String, Double) in
+            let dy = (c.lat - point.latitude) * 111.0, dx = (c.lon - point.longitude) * 111.0 * cosLat
+            return (name, (dx * dx + dy * dy).squareRoot())
+        }
+        .filter { $0.1 <= km }
+        .sorted { $0.1 < $1.1 }
+        .prefix(count)
+        .map(\.0)
     }
 
     static func nearest(to point: CLLocationCoordinate2D) -> (name: String, km: Double)? {

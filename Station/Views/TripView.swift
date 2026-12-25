@@ -173,8 +173,7 @@ struct TripView: View {
                 Text("\(leg.line.name) · \(leg.line.label(increasing: leg.increasing, from: leg.board)) · \(leg.stops)정거장")
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 liveIndicator
             }
@@ -457,6 +456,8 @@ struct TripView: View {
     private func candidateRow(_ candidate: Candidate) -> some View {
         let line = tracker.leg.line, train = candidate.train
         let wait = line.seconds(from: train.stationIndex, to: tracker.leg.board, increasing: tracker.leg.increasing, by: train)
+        // 서버가 알려 준 도착 예정이 있으면 그 값을 쓰고, 없으면 어림값에 "약"을 붙인다.
+        let measured = tracker.arrival(of: train)
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -476,15 +477,21 @@ struct TripView: View {
                 }
             }
             Spacer()
-            if candidate.stops > 0 {
+            if let measured, measured >= 45 || candidate.stops > 0 {
+                Text("\(minutes(measured))분 후")
+                    .monospacedDigit()
+            } else if candidate.stops > 0 {
                 Text("약 \(minutes(wait))분")
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
-            Image(systemName: "checkmark")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Color.accentColor)
-                .opacity(candidate.id == tracker.trainNo ? 1 : 0)
+            // 고른 열차가 있을 때만 체크 자리를 둔다.
+            if tracker.trainNo != nil {
+                Image(systemName: "checkmark")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .opacity(candidate.id == tracker.trainNo ? 1 : 0)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 11)
