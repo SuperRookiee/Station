@@ -7,6 +7,10 @@ struct TripView: View {
     @Environment(\.openURL) private var openURL
     @State private var changing: RouteChange?
     @State private var confirmingEnd = false
+    /// 승차역으로 오는 열차를 전부 펼쳐 보는지. 평소에는 먼저 올 것만 보인다.
+    @State private var showsAllTrains = false
+    /// 접어 두었을 때 보이는 열차 수
+    private static let shownTrains = 2
 
     /// 안내 중에 바꿀 수 있는 것
     private enum RouteChange: String, Identifiable {
@@ -26,8 +30,9 @@ struct TripView: View {
                     } else {
                         if canChooseRoute { routeChooser }
                         trackCard
-                        trainSection
+                        // 언제 도착하는지가 먼저 보이도록 열차 목록보다 위에 둔다.
                         arrivalCard
+                        trainSection
                         status
                     }
                 }
@@ -106,6 +111,7 @@ struct TripView: View {
             if tracker.phase != .arrived { tracker.start() }
             Task { await model.refreshNotificationStatus() }
         }
+        .onChange(of: tracker.legIndex) { showsAllTrains = false }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = model.settings.keepAwake }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
@@ -461,18 +467,37 @@ struct TripView: View {
                     .hairlineCard()
                 } else {
                     // 한 장에 모으고 가는 선으로 나눈다. 고른 열차에는 체크가 붙는다.
+                    // 먼 열차까지 늘어놓으면 화면이 길어지므로 먼저 올 것만 보이고, 나머지는 눌러서 펼친다.
+                    // 고른 열차는 접어 두어도 보인다.
+                    let all = tracker.candidates
+                    let visible = showsAllTrains ? all
+                        : all.enumerated().filter { $0.offset < Self.shownTrains || $0.element.id == tracker.trainNo }.map(\.element)
                     VStack(spacing: 0) {
-                        ForEach(tracker.candidates) { candidate in
-                            if candidate.id != tracker.candidates.first?.id {
-                                Rectangle()
-                                    .fill(Theme.hairline)
-                                    .frame(height: 1)
-                                    .padding(.leading, 16)
-                            }
+                        ForEach(visible) { candidate in
+                            if candidate.id != visible.first?.id { rowRule }
                             Button {
                                 tracker.selectTrain(candidate.id)
                             } label: {
                                 candidateRow(candidate)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        if all.count > visible.count || (showsAllTrains && all.count > Self.shownTrains) {
+                            rowRule
+                            Button {
+                                withAnimation(.snappy(duration: 0.25)) { showsAllTrains.toggle() }
+                            } label: {
+                                HStack {
+                                    Text(showsAllTrains ? "접기" : "뒤에 오는 열차 \(all.count - visible.count)대 더 보기")
+                                    Spacer(minLength: 8)
+                                    Image(systemName: showsAllTrains ? "chevron.up" : "chevron.down")
+                                        .font(.footnote.weight(.medium))
+                                }
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(Theme.ink)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 13)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
@@ -483,6 +508,14 @@ struct TripView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal)
+    }
+
+    /// 열차 목록에서 줄 사이에 긋는 가는 선
+    private var rowRule: some View {
+        Rectangle()
+            .fill(Theme.hairline)
+            .frame(height: 1)
+            .padding(.leading, 16)
     }
 
     /// 타고 있는 열차의 행선지와 지금 위치. `oneLine`이면 줄을 바꾸지 않은 너비로 잰다.
