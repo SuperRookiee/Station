@@ -166,11 +166,11 @@ struct HomeView: View {
                     .listRowBackground(Theme.row)
             } header: {
                 HStack {
-                    Text("즐겨찾기").eyebrow()
+                    Text("즐겨찾기").sectionTitle()
                     Spacer()
                     // 길게 누르는 방법을 몰라도 출근·퇴근 경로를 고칠 수 있게 눈에 보이는 단추를 둔다.
-                    // 등록과 수정이 같은 화면이라, 이름은 어느 쪽에도 맞게 "경로"로만 하고 지금 상태를 옆에 적는다.
-                    Menu("출퇴근 경로") {
+                    // 아직 없는 경로는 여기서 등록하게 되므로, 메뉴에 지금 상태를 함께 적는다.
+                    Menu {
                         ForEach(Commute.Kind.allCases, id: \.self) { kind in
                             Button {
                                 editingCommute = kind
@@ -179,12 +179,15 @@ struct HomeView: View {
                                 Text(model.commute(kind).map { "\($0.from) → \($0.to)" } ?? "아직 없음 · 눌러서 등록")
                             }
                         }
+                    } label: {
+                        Label("출퇴근 경로 편집", systemImage: "pencil")
+                            .labelStyle(.titleAndIcon)
+                            .headerPill()
                     }
-                    .font(Theme.font(.footnote).weight(.medium))
-                    .textCase(nil)
                 }
+                .padding(.bottom, 4)
             } footer: {
-                Text("누르면 바로 안내를 시작합니다. 길게 눌러도 고치거나 뺄 수 있습니다.").note()
+                Text("누르면 바로 안내를 시작합니다. 길게 눌러도 고치거나 뺄 수 있습니다.").finePrint()
             }
 
             if !model.recents.isEmpty {
@@ -209,12 +212,14 @@ struct HomeView: View {
                     }
                 } header: {
                     HStack {
-                        Text("최근").eyebrow()
+                        Text("최근").sectionTitle()
                         Spacer()
-                        Button("모두 지우기") { model.clearRecents() }
-                            .font(Theme.font(.footnote).weight(.medium))
-                            .textCase(nil)
+                        Button { model.clearRecents() } label: {
+                            Text("모두 지우기").headerPill()
+                        }
+                        .buttonStyle(.plain)
                     }
+                    .padding(.bottom, 4)
                 }
                 .listRowBackground(Theme.row)
                 .listRowSeparatorTint(Theme.hairline)
