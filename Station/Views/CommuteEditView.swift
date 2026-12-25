@@ -77,7 +77,7 @@ struct CommuteEditView: View {
                                     if on { weekdays.remove(day) } else { weekdays.insert(day) }
                                 } label: {
                                     Text(Commute.weekdayNames[day] ?? "")
-                                        .font(.subheadline.weight(.medium))
+                                        .font(Theme.font(.subheadline).weight(.medium))
                                         .frame(maxWidth: .infinity, minHeight: 36)
                                         .background(on ? Theme.ink : Theme.canvas, in: Circle())
                                         .foregroundStyle(on ? Theme.onInk : Theme.ink)

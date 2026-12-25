@@ -5,8 +5,6 @@ import Observation
 final class AppSettings {
     private let defaults = UserDefaults.standard
 
-    /// 인증키는 설정 파일이 아니라 키체인에 둔다.
-    var apiKey: String { didSet { Keychain.write(trimmedKey, account: "apiKey") } }
     var stationAlerts: Bool { didSet { defaults.set(stationAlerts, forKey: "stationAlerts") } }
     /// 하차·환승역 몇 정거장 전에 알릴지
     var alightStopsBefore: Int { didSet { defaults.set(alightStopsBefore, forKey: "alightStopsBefore") } }
@@ -58,34 +56,26 @@ final class AppSettings {
         liveActivity = defaults.bool(forKey: "liveActivity")
         keepAwake = defaults.bool(forKey: "keepAwake")
         appearance = defaults.string(forKey: "appearance") ?? "dark"   // 따로 고르지 않았다면 다크 모드
-        theme = defaults.string(forKey: "theme").flatMap(ThemeStyle.init(rawValue:)) ?? .standard
+        theme = defaults.string(forKey: "theme").flatMap(ThemeStyle.stored) ?? .standard
         defaults.removeObject(forKey: "demoMode")   // 예전 버전의 시연 모드 설정
-        // 예전 버전이 설정 파일에 평문으로 둔 키는 키체인으로 옮기고 지운다.
-        if let legacy = defaults.string(forKey: "apiKey") {
-            if Keychain.read("apiKey") == nil { Keychain.write(legacy.trimmingCharacters(in: .whitespacesAndNewlines), account: "apiKey") }
-            defaults.removeObject(forKey: "apiKey")
-        }
-        apiKey = Keychain.read("apiKey") ?? ""
+        // 예전 버전은 설정 화면에서 인증키를 받아 두었다. 이제는 빌드에 넣은 키만 쓰므로 기기에 남은 값을 지운다.
+        defaults.removeObject(forKey: "apiKey")
+        Keychain.write("", account: "apiKey")
         stationAlerts = defaults.bool(forKey: "stationAlerts")
         alightStopsBefore = min(max(defaults.integer(forKey: "alightStopsBefore"), 1), 3)
         ThemeStore.shared.appearance = appearance
         Theme.style = theme
     }
 
-    private var trimmedKey: String { apiKey.trimmingCharacters(in: .whitespacesAndNewlines) }
-    var hasOwnKey: Bool { !trimmedKey.isEmpty }
-    /// 넣은 키에 영문·숫자가 아닌 글자가 섞여 있는지
-    var keyLooksWrong: Bool { hasOwnKey && !SeoulTrainService.isWellFormed(key: trimmedKey) }
     /// 빌드할 때 `Config/Secrets.xcconfig`로 넣은 키. 넣지 않았거나 형식이 맞지 않으면 nil.
     static let builtInKey: String? = {
         let key = (Bundle.main.object(forInfoDictionaryKey: "SeoulAPIKey") as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return !key.isEmpty && SeoulTrainService.isWellFormed(key: key) ? key : nil
     }()
-    var usesBuiltInKey: Bool { !hasOwnKey && Self.builtInKey != nil }
-    /// 쓸 키가 없어 공개 샘플 키로 받는 중인지 (노선당 5대 제한)
-    var usesSampleKey: Bool { !hasOwnKey && Self.builtInKey == nil }
-    /// 설정에 넣은 키, 빌드에 넣은 키, 공개 샘플 키 순으로 쓴다.
-    var effectiveKey: String { hasOwnKey ? trimmedKey : Self.builtInKey ?? SeoulTrainService.sampleKey }
+    /// 빌드에 넣은 키가 없어 공개 샘플 키로 받는 중인지 (노선당 5대 제한)
+    var usesSampleKey: Bool { Self.builtInKey == nil }
+    /// 빌드에 넣은 키를 쓰고, 없으면 공개 샘플 키를 쓴다.
+    var effectiveKey: String { Self.builtInKey ?? SeoulTrainService.sampleKey }
 }
 
 /// 앱 안에서 그리는 알림 배너 한 장.
@@ -128,6 +118,30 @@ final class AppModel {
     private(set) var banner: InAppBanner?
     /// 사용자가 알림을 꺼 두어 하차 알림이 울리지 않는 상태
     private(set) var notificationsDenied = false
+    /// 실시간 조회 한도를 넘었다는 답을 마지막으로 받은 때. 그 뒤로 조회에 성공하면 지운다.
+    private(set) var quotaHitAt: Date? = UserDefaults.standard.object(forKey: AppModel.quotaKey) as? Date
+    private static let quotaKey = "quotaHitAt"
+
+    /// 오늘 한도를 넘어서 실시간 안내가 되지 않는 상태인지. 한도는 날마다 새로 주어지므로 날이 바뀌면 풀린 것으로 본다.
+    var quotaExceededToday: Bool { quotaHitAt.map { Self.isSameSeoulDay($0, Date()) } ?? false }
+
+    static func isSameSeoulDay(_ a: Date, _ b: Date) -> Bool {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Seoul") ?? .current
+        return calendar.isDate(a, inSameDayAs: b)
+    }
+
+    private func noteQuota(of tracker: TripTracker) {
+        if tracker.quotaExceeded {
+            if !quotaExceededToday {
+                quotaHitAt = Date()
+                UserDefaults.standard.set(quotaHitAt, forKey: Self.quotaKey)
+            }
+        } else if let hit = quotaHitAt, let updated = tracker.lastUpdated, updated > hit {
+            quotaHitAt = nil
+            UserDefaults.standard.removeObject(forKey: Self.quotaKey)
+        }
+    }
 
     init() {
         let defaults = UserDefaults.standard
@@ -364,6 +378,7 @@ final class AppModel {
             guard let self, let tracker, self.trip === tracker else { return }
             self.liveActivity.sync(tracker, enabled: self.settings.liveActivity)
             self.saveTrip(tracker)
+            self.noteQuota(of: tracker)
         }
         tracker.onImportant = { [weak self] text in
             guard let self, self.settings.voiceGuide else { return }

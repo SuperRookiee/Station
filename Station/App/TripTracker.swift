@@ -31,6 +31,8 @@ final class TripTracker: Identifiable {
     private(set) var boarded = false
     private(set) var lastUpdated: Date?
     private(set) var errorMessage: String?
+    /// 오늘 쓸 수 있는 실시간 조회 횟수를 모두 써서 열차 위치를 받지 못하고 있는지
+    private(set) var quotaExceeded = false
     private(set) var isRefreshing = false
     /// 지금 구간의 노선에서 같은 방향으로 달리는 열차 전부. 노선 그림에 모두 그린다.
     private(set) var lineTrains: [Train] = []
@@ -67,6 +69,7 @@ final class TripTracker: Identifiable {
     @ObservationIgnored private var errorStreak = 0
     /// 다시 불러도 소용없는 오류(호출 한도 초과, 잘못된 인증키)가 났는지
     @ObservationIgnored private var blocked = false
+    @ObservationIgnored private var quotaNotified = false
     /// 열차마다 지금 상태(어느 역에 진입·도착·출발)가 된 때. 다음 갱신이 올 때까지 화면의 열차를 조금씩 움직이는 데 쓴다.
     @ObservationIgnored private var sightings: [String: Sighting] = [:]
     /// 지금 구간 노선에서 마지막으로 받은 열차 전부 (양방향)
@@ -328,8 +331,17 @@ final class TripTracker: Identifiable {
         let nearest = watched.compactMap { arrival(of: $0, at: now) }.min()
         if let arrivalsAsked, now.timeIntervalSince(arrivalsAsked) < Self.arrivalsInterval(nearest: nearest) - 1 { return }
         arrivalsAsked = now
-        guard let result = try? await service.arrivals(at: leg.boardName, on: leg.line),
-              !Task.isCancelled, index == legIndex else { return }
+        let result: Arrivals
+        do {
+            result = try await service.arrivals(at: leg.boardName, on: leg.line)
+        } catch TrainServiceError.quotaExceeded {
+            // 이 구간에서는 더 묻지 않는다. 위치 조회도 막혔다면 다음 확인 때 경고가 뜬다.
+            if !Task.isCancelled, index == legIndex { arrivalsUnsupported = true }
+            return
+        } catch {
+            return
+        }
+        guard !Task.isCancelled, index == legIndex else { return }
         arrivalsUnsupported = result.unsupported
         arrivalsReceived = Date()
         arrivals = result.due
@@ -470,6 +482,7 @@ final class TripTracker: Identifiable {
             errorMessage = nil
             errorStreak = 0
             blocked = false
+            quotaExceeded = false
             lastUpdated = Date()
             lastTrains = trains
             lineTrains = trains.filter { $0.increasing == leg.increasing }
@@ -497,13 +510,29 @@ final class TripTracker: Identifiable {
                 errorStreak += 1
                 if case let failure as TrainServiceError = error {
                     switch failure {
-                    case .quotaExceeded, .invalidKey: blocked = true
+                    case .quotaExceeded: noteQuotaExceeded()
+                    case .invalidKey: blocked = true
                     default: blocked = false
                     }
                 }
             }
         }
     }
+
+    /// 한도를 넘은 것을 처음 알았을 때 한 번만 알린다. 화면을 보고 있지 않아도 알 수 있게 알림도 보낸다.
+    private func noteQuotaExceeded() {
+        blocked = true
+        quotaExceeded = true
+        // 열차를 고르기 전이면 화면을 보고 있을 때이므로 화면의 경고로 충분하다. 알림은 한 안내에 한 번만 보낸다.
+        guard !quotaNotified, trainNo != nil, phase != .arrived else { return }
+        quotaNotified = true
+        notifier.send(title: Self.quotaTitle,
+                      body: boarded
+                          ? "오늘은 열차 위치를 더 받을 수 없습니다. 알림은 예상 시각에 울리니 역 이름을 직접 확인해 주세요."
+                          : "오늘은 열차 위치를 더 받을 수 없어 승차·하차 알림이 울리지 않습니다.")
+    }
+
+    static let quotaTitle = "실시간 조회 횟수를 모두 썼습니다"
 
     private static func candidates(in trains: [Train], for leg: Leg) -> [Candidate] {
         trains.compactMap { train -> Candidate? in

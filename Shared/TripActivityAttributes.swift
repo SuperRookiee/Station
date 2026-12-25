@@ -37,7 +37,7 @@ struct TripActivityAttributes: ActivityAttributes {
 
 extension TripActivityAttributes.ContentState {
     /// 앱에서 고른 테마의 값. 모르는 이름이면 기본 테마로 그린다.
-    var spec: ThemeSpec { (ThemeStyle(rawValue: theme) ?? .standard).spec }
+    var spec: ThemeSpec { (ThemeStyle.stored(theme) ?? .standard).spec }
 }
 
 extension Color {

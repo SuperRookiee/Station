@@ -50,12 +50,12 @@ private struct ThemeCard: View {
                     Text(spec.name)
                         .fontWeight(.semibold)
                     Text(spec.summary)
-                        .font(.caption)
+                        .font(Theme.font(.caption))
                 }
                 .foregroundStyle(Theme.ink)
                 Spacer(minLength: 8)
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
+                    .font(Theme.font(.title3))
                     .foregroundStyle(selected ? Theme.ink : Theme.hairline)
                     .accessibilityHidden(true)
             }
@@ -82,9 +82,9 @@ private struct ThemePreview: View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 Text("도착 예상")
-                    .font(.system(size: 9, weight: .medium))
+                    .font(spec.font(size: 9, weight: .medium))
                 Text("10:57")
-                    .font(.system(size: 24, weight: spec.displayWeight, design: spec.fontDesign))
+                    .font(spec.font(size: 24, weight: spec.displayWeight))
                     .monospacedDigit()
             }
             .foregroundStyle(spec.onBlock.color)
@@ -95,7 +95,7 @@ private struct ThemePreview: View {
 
             HStack(spacing: 5) {
                 Text("안내")
-                    .font(.system(size: 9, weight: .medium))
+                    .font(spec.font(size: 9, weight: .medium))
                     .foregroundStyle(spec.onInk.color)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
@@ -109,7 +109,7 @@ private struct ThemePreview: View {
                 }
             }
             Text(label)
-                .font(.system(size: 9, weight: .medium))
+                .font(spec.font(size: 9, weight: .medium))
                 .foregroundStyle(spec.ink.color)
         }
         .padding(9)
@@ -117,7 +117,7 @@ private struct ThemePreview: View {
         .background(spec.canvas.color, in: RoundedRectangle(cornerRadius: corner + 4, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: corner + 4, style: .continuous).strokeBorder(spec.hairline.color, lineWidth: 1) }
         // 앱 전체에 걸린 글꼴 모양 대신 이 테마의 것으로 그린다.
-        .fontDesign(spec.fontDesign)
+        .fontDesign(spec.systemDesign)
         .accessibilityHidden(true)
     }
 }

@@ -1,3 +1,4 @@
+import CoreText
 import Observation
 import SwiftUI
 import UIKit
@@ -7,8 +8,8 @@ import UIKit
 enum ThemeStyle: String, CaseIterable, Identifiable, Codable {
     /// iOS 기본 화면을 닮은 것. 따로 고르지 않으면 이 테마다.
     case standard
-    /// getdesign.md의 Figma 디자인 분석(https://getdesign.md/figma/design-md)을 옮긴 것
-    case figma
+    /// 흑백 바탕에 파스텔 색 판. getdesign.md의 디자인 분석(https://getdesign.md/figma/design-md)을 옮긴 것이다.
+    case pastel
     case mono
     case paper
     case midnight
@@ -18,6 +19,11 @@ enum ThemeStyle: String, CaseIterable, Identifiable, Codable {
     var id: String { rawValue }
 
     var spec: ThemeSpec { ThemeSpec.all[self]! }
+
+    /// 저장해 둔 이름으로 테마를 찾는다. 이름을 바꾸기 전에 저장된 값도 알아본다.
+    static func stored(_ name: String) -> ThemeStyle? {
+        name == "figma" ? .pastel : ThemeStyle(rawValue: name)
+    }
 }
 
 /// 테마 한 벌의 값
@@ -94,8 +100,58 @@ struct ThemeSpec {
     let radiusSmall: CGFloat
     /// 큰 제목과 시각의 굵기
     let displayWeight: Font.Weight
-    /// 글꼴 모양. 한글은 시스템 고딕으로 나오고, 숫자와 영문에서 차이가 난다.
+    /// 시스템 글꼴의 모양. 한글에는 영향이 없고, 숫자와 영문에서 차이가 난다.
     let fontDesign: Font.Design
+    /// 앱에 넣어 둔 글꼴의 이름(`Shared/Fonts`). nil이면 시스템 글꼴을 쓴다.
+    /// 이 글꼴에 없는 글자는 시스템 글꼴로 나온다.
+    let fontFamily: String?
+
+    /// 화면 전체에 걸어 둘 글꼴 모양. 넣어 둔 글꼴을 쓰는 테마에서는 nil이어야 한다:
+    /// 글꼴 모양을 걸어 두면 시스템이 넣어 둔 글꼴 대신 시스템 글꼴로 그린다. (기본 모양을 걸어도 그렇다)
+    var systemDesign: Font.Design? {
+        fontFamily == nil && fontDesign != .default ? fontDesign : nil
+    }
+
+    /// 여러 줄 글의 줄 사이에 더 띄울 간격. 넣어 둔 글꼴 가운데 줄이 바짝 붙어 나오는 것만 띄운다.
+    var lineSpacing: CGFloat {
+        switch fontFamily {
+        case "NanumMyeongjo": 3
+        case "Sunflower": 5
+        default: 0
+        }
+    }
+
+    /// 글씨 크기 단계에 맞는 이 테마의 글꼴. 기기의 글씨 크기 설정을 따라 커진다.
+    func font(_ style: Font.TextStyle) -> Font {
+        guard let fontFamily else { return .system(style, design: fontDesign) }
+        ThemeFonts.register()
+        let font = Font.custom(fontFamily, size: Self.baseSize(style), relativeTo: style)
+        return style == .headline ? font.weight(.semibold) : font
+    }
+
+    /// 크기를 고정한 글꼴. 미리 보기처럼 줄여 그린 그림에만 쓴다.
+    func font(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        guard let fontFamily else { return .system(size: size, weight: weight, design: fontDesign) }
+        ThemeFonts.register()
+        return Font.custom(fontFamily, fixedSize: size).weight(weight)
+    }
+
+    /// 시스템 글꼴의 단계별 기본 크기
+    private static func baseSize(_ style: Font.TextStyle) -> CGFloat {
+        switch style {
+        case .largeTitle: 34
+        case .title: 28
+        case .title2: 22
+        case .title3: 20
+        case .headline, .body: 17
+        case .callout: 16
+        case .subheadline: 15
+        case .footnote: 13
+        case .caption: 12
+        case .caption2: 11
+        @unknown default: 17
+        }
+    }
 
     static let all: [ThemeStyle: ThemeSpec] = [
         // iOS의 묶음 목록 화면: 옅은 회색 바탕에 흰 칸, 파랑 강조, 굵은 제목.
@@ -107,19 +163,19 @@ struct ThemeSpec {
             blockDone: Tone(0xDDF5E3, 0x0F3019), blockAlert: Tone(0xFFE1DB, 0x3D1611), blockExtra: Tone(0xECE3FF, 0x2A1B45),
             onBlock: Tone(0x000000, 0xFFFFFF), blocksFollowScheme: true,
             accent: Tone(0x007AFF, 0x0A84FF), onAccent: Tone(0xFFFFFF), success: Tone(0x34C759, 0x30D158),
-            radiusLarge: 20, radiusSmall: 8, displayWeight: .bold, fontDesign: .default),
+            radiusLarge: 20, radiusSmall: 8, displayWeight: .bold, fontDesign: .default, fontFamily: nil),
 
         // 흑백 바탕, 파스텔 색 판, 가는 제목. 색 판은 두 모드에서 같은 색이고 그 위의 글씨는 늘 검다.
         // (원본은 라이트 화면만 다뤄서, 다크는 그 뒤집은 판으로 정했다.)
-        .figma: ThemeSpec(
-            name: "피그마", summary: "흑백 바탕과 파스텔 색 판",
+        .pastel: ThemeSpec(
+            name: "파스텔", summary: "흑백 바탕과 파스텔 색 판",
             canvas: Tone(0xFFFFFF, 0x000000), ink: Tone(0x000000, 0xFFFFFF), onInk: Tone(0xFFFFFF, 0x000000),
             card: Tone(0xFFFFFF, 0x000000), row: Tone(0xF7F7F5, 0x171717), surfaceSoft: Tone(0xF7F7F5, 0x171717), hairline: Tone(0xE6E6E6, 0x2E2E2E), tint: Tone(0x000000, 0xFFFFFF),
             blockRoute: Tone(0xDCEEB1), blockArrival: Tone(0xC5B0F4), blockNotice: Tone(0xF4ECD6),
             blockDone: Tone(0xC8E6CD), blockAlert: Tone(0xF3C9B6), blockExtra: Tone(0xEFD4D4),
             onBlock: Tone(0x000000), blocksFollowScheme: false,
             accent: Tone(0xFF3D8B), onAccent: Tone(0xFFFFFF), success: Tone(0x1EA64A),
-            radiusLarge: 24, radiusSmall: 8, displayWeight: .light, fontDesign: .default),
+            radiusLarge: 24, radiusSmall: 8, displayWeight: .light, fontDesign: .default, fontFamily: nil),
 
         // 색을 쓰지 않는다. 밝기와 굵기로만 나눈다.
         .mono: ThemeSpec(
@@ -130,40 +186,40 @@ struct ThemeSpec {
             blockDone: Tone(0xE2E2E2, 0xF2F2F2), blockAlert: Tone(0xD4D4D4, 0xDADADA), blockExtra: Tone(0xEBEBEB, 0xEDEDED),
             onBlock: Tone(0x111111), blocksFollowScheme: false,
             accent: Tone(0x111111, 0xF5F5F5), onAccent: Tone(0xFFFFFF, 0x000000), success: Tone(0x2B2B2B, 0x8E8E93),
-            radiusLarge: 10, radiusSmall: 5, displayWeight: .semibold, fontDesign: .default),
+            radiusLarge: 10, radiusSmall: 5, displayWeight: .semibold, fontDesign: .default, fontFamily: nil),
 
         // 따뜻한 종이 바탕에 흙빛 색 판, 숫자는 명조풍.
         .paper: ThemeSpec(
             name: "종이", summary: "따뜻한 종이와 흙빛",
-            canvas: Tone(0xFBF7EF, 0x1B1815), ink: Tone(0x2A2420, 0xF1E9DC), onInk: Tone(0xFBF7EF, 0x1B1815),
-            card: Tone(0xFBF7EF, 0x1B1815), row: Tone(0xF3ECDF, 0x26221D), surfaceSoft: Tone(0xF3ECDF, 0x26221D), hairline: Tone(0xE0D5C2, 0x3C352D), tint: Tone(0x2A2420, 0xF1E9DC),
-            blockRoute: Tone(0xDDE2C0), blockArrival: Tone(0xE8CDB5), blockNotice: Tone(0xF0E4C4),
-            blockDone: Tone(0xCFDCC3), blockAlert: Tone(0xEBC4A6), blockExtra: Tone(0xE6CFC9),
+            canvas: Tone(0xF5ECD9, 0x2A2118), ink: Tone(0x2A2420, 0xF3E8D2), onInk: Tone(0xF5ECD9, 0x2A2118),
+            card: Tone(0xF5ECD9, 0x2A2118), row: Tone(0xEBDFC6, 0x382C20), surfaceSoft: Tone(0xEBDFC6, 0x382C20), hairline: Tone(0xD6C6A6, 0x54432F), tint: Tone(0x2A2420, 0xF3E8D2),
+            blockRoute: Tone(0xE6CFA3), blockArrival: Tone(0xE8BFA0), blockNotice: Tone(0xF2E2B4),
+            blockDone: Tone(0xD3DBB4), blockAlert: Tone(0xE9B595), blockExtra: Tone(0xE2CBBB),
             onBlock: Tone(0x2A2420), blocksFollowScheme: false,
-            accent: Tone(0xC2542D, 0xE07A52), onAccent: Tone(0xFFFFFF, 0x1B1815), success: Tone(0x5E8C4A, 0x8DBA78),
-            radiusLarge: 14, radiusSmall: 6, displayWeight: .regular, fontDesign: .serif),
+            accent: Tone(0xB84A24, 0xE07A52), onAccent: Tone(0xFFFFFF, 0x2A2118), success: Tone(0x5E8C4A, 0x8DBA78),
+            radiusLarge: 14, radiusSmall: 6, displayWeight: .regular, fontDesign: .serif, fontFamily: "NanumMyeongjo"),
 
         // 짙은 남색 바탕에 선명한 색 판.
         .midnight: ThemeSpec(
             name: "미드나이트", summary: "짙은 남색과 선명한 색",
-            canvas: Tone(0xF5F7FC, 0x0A0F1E), ink: Tone(0x0B1226, 0xEAF0FF), onInk: Tone(0xFFFFFF, 0x0A0F1E),
-            card: Tone(0xF5F7FC, 0x0A0F1E), row: Tone(0xE9EDF7, 0x141B30), surfaceSoft: Tone(0xE9EDF7, 0x141B30), hairline: Tone(0xD3DAEB, 0x28324F), tint: Tone(0x4B4DFF, 0x9C9EFF),
+            canvas: Tone(0xECF0FC, 0x0A1030), ink: Tone(0x0B1226, 0xEAF0FF), onInk: Tone(0xFFFFFF, 0x0A1030),
+            card: Tone(0xECF0FC, 0x0A1030), row: Tone(0xDDE4F8, 0x161F4A), surfaceSoft: Tone(0xDDE4F8, 0x161F4A), hairline: Tone(0xC3CEEC, 0x2E3B73), tint: Tone(0x4B4DFF, 0x9C9EFF),
             blockRoute: Tone(0x9FE8FF), blockArrival: Tone(0xB9B4FF), blockNotice: Tone(0xFFE58A),
             blockDone: Tone(0x9FF5C8), blockAlert: Tone(0xFFB4A1), blockExtra: Tone(0xF5B8FF),
             onBlock: Tone(0x0B1226), blocksFollowScheme: false,
-            accent: Tone(0x4B4DFF, 0x9C9EFF), onAccent: Tone(0xFFFFFF, 0x0A0F1E), success: Tone(0x0FA97C, 0x2EE6B8),
-            radiusLarge: 20, radiusSmall: 8, displayWeight: .medium, fontDesign: .default),
+            accent: Tone(0x4B4DFF, 0x9C9EFF), onAccent: Tone(0xFFFFFF, 0x0A1030), success: Tone(0x0FA97C, 0x2EE6B8),
+            radiusLarge: 20, radiusSmall: 8, displayWeight: .medium, fontDesign: .default, fontFamily: "Orbit"),
 
         // 풀빛 바탕에 잎과 볏짚 색, 둥근 모서리와 둥근 숫자.
         .forest: ThemeSpec(
             name: "숲", summary: "풀빛과 둥근 모서리",
-            canvas: Tone(0xF4F8F1, 0x0D1410), ink: Tone(0x16241A, 0xE3EEE5), onInk: Tone(0xF4F8F1, 0x0D1410),
-            card: Tone(0xF4F8F1, 0x0D1410), row: Tone(0xE8F0E4, 0x17211A), surfaceSoft: Tone(0xE8F0E4, 0x17211A), hairline: Tone(0xD1DDCC, 0x2B3B2F), tint: Tone(0x1F7A45, 0x6FD694),
+            canvas: Tone(0xEAF3E3, 0x0E2217), ink: Tone(0x16241A, 0xE3EEE5), onInk: Tone(0xEAF3E3, 0x0E2217),
+            card: Tone(0xEAF3E3, 0x0E2217), row: Tone(0xDBE9D2, 0x183325), surfaceSoft: Tone(0xDBE9D2, 0x183325), hairline: Tone(0xC0D4B6, 0x2F5240), tint: Tone(0x1F7A45, 0x6FD694),
             blockRoute: Tone(0xCFE8A8), blockArrival: Tone(0xA9DDB8), blockNotice: Tone(0xF2E6B4),
             blockDone: Tone(0xBFE3D0), blockAlert: Tone(0xF4C9A0), blockExtra: Tone(0xE3D5BB),
             onBlock: Tone(0x16241A), blocksFollowScheme: false,
-            accent: Tone(0xE8702A, 0xFF9655), onAccent: Tone(0x16241A, 0x0D1410), success: Tone(0x2F9E5B, 0x5FCB88),
-            radiusLarge: 28, radiusSmall: 10, displayWeight: .regular, fontDesign: .rounded),
+            accent: Tone(0xE8702A, 0xFF9655), onAccent: Tone(0x16241A, 0x0E2217), success: Tone(0x2F9E5B, 0x5FCB88),
+            radiusLarge: 28, radiusSmall: 10, displayWeight: .medium, fontDesign: .rounded, fontFamily: "Sunflower"),
 
         // 역 전광판: 다크에서는 검은 판에 호박색 글씨, 모서리는 각지게.
         .board: ThemeSpec(
@@ -174,8 +230,19 @@ struct ThemeSpec {
             blockDone: Tone(0xB8F2A0, 0x9BE86E), blockAlert: Tone(0xFF9E80, 0xFF8A65), blockExtra: Tone(0xFFD9B0, 0xFFCF99),
             onBlock: Tone(0x111111), blocksFollowScheme: false,
             accent: Tone(0xD93025, 0xFF5A4F), onAccent: Tone(0xFFFFFF, 0x000000), success: Tone(0x2E9E3F, 0x7CFF6B),
-            radiusLarge: 6, radiusSmall: 3, displayWeight: .bold, fontDesign: .default),
+            radiusLarge: 6, radiusSmall: 3, displayWeight: .bold, fontDesign: .default, fontFamily: "Do Hyeon"),
     ]
+}
+
+/// 앱에 넣어 둔 글꼴을 쓸 수 있게 등록한다. 앱과 위젯이 각자 자기 묶음 안의 파일을 등록한다.
+enum ThemeFonts {
+    private static let registered: Void = {
+        for url in Bundle.main.urls(forResourcesWithExtension: "ttf", subdirectory: nil) ?? [] {
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        }
+    }()
+
+    static func register() { _ = registered }
 }
 
 /// 지금 고른 테마. 화면이 이 값을 읽어 두었다가, 바뀌면 스스로 다시 그린다.
@@ -232,7 +299,9 @@ enum Theme {
     static var displayWeight: Font.Weight { spec.displayWeight }
     /// 큰 글씨 옆에 붙는 덜 중요한 글씨의 굵기. 가는 제목을 쓰는 테마에서만 가늘다.
     static var detailWeight: Font.Weight { spec.displayWeight == .light ? .light : .regular }
-    static var fontDesign: Font.Design { spec.fontDesign }
+    static var fontDesign: Font.Design? { spec.systemDesign }
+    /// 글씨 크기 단계에 맞는 지금 테마의 글꼴
+    static func font(_ style: Font.TextStyle) -> Font { spec.font(style) }
 }
 
 private struct ThemeStyleKey: EnvironmentKey {
@@ -265,7 +334,7 @@ private struct BlockScheme: ViewModifier {
 extension View {
     /// 구역을 알리는 작은 이름표: 작게, 자간을 벌려 적는다.
     func eyebrow() -> some View {
-        font(.caption.weight(.medium))
+        font(Theme.font(.caption).weight(.medium))
             .tracking(0.6)
             // 목록 머리글이 영문을 대문자로 바꾸지 않게 한다 ("Siri"가 "SIRI"가 되지 않도록).
             .textCase(nil)
@@ -274,7 +343,7 @@ extension View {
 
     /// 덧붙이는 설명. 회색으로 죽이지 않고 작은 글씨로만 낮춘다.
     func note() -> some View {
-        font(.footnote)
+        font(Theme.font(.footnote))
             .foregroundStyle(Theme.ink)
     }
 
@@ -317,7 +386,7 @@ struct PillButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font((compact ? Font.footnote : .body).weight(.medium))
+            .font(Theme.font(compact ? .footnote : .body).weight(.medium))
             .foregroundStyle(foreground)
             .padding(.horizontal, compact ? 14 : 20)
             .padding(.vertical, compact ? 7 : 11)
@@ -356,7 +425,7 @@ struct CircleIconButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline.weight(.medium))
+            .font(Theme.font(.subheadline).weight(.medium))
             .foregroundStyle(onBlock ? Theme.onBlock : Theme.ink)
             .frame(width: size, height: size)
             .background(onBlock ? Theme.blockControl : Theme.surfaceSoft, in: Circle())

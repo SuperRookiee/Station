@@ -4,14 +4,6 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
-    @State private var showingKey = false
-    @State private var keyCheck: KeyCheck = .idle
-
-    private enum KeyCheck: Equatable {
-        case idle, running
-        case ok(Int)
-        case failed(String)
-    }
 
     var body: some View {
         @Bindable var settings = model.settings
@@ -79,101 +71,35 @@ struct SettingsView: View {
             }
 
             Section {
-                SettingLabel(icon: "key.fill", color: Theme.blockDone, title: "실시간 지하철 인증키",
-                             subtitle: settings.hasOwnKey ? "직접 넣은 키를 쓰는 중" : settings.usesBuiltInKey ? "빌드에 넣은 키를 쓰는 중" : "공개 샘플 키를 쓰는 중")
-                HStack {
-                    Group {
-                        if showingKey {
-                            TextField("인증키 붙여 넣기", text: $settings.apiKey)
-                        } else {
-                            SecureField("인증키 붙여 넣기", text: $settings.apiKey)
-                        }
-                    }
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .textContentType(.password)
-                    .font(settings.apiKey.isEmpty ? .body : .body.monospaced())
-                    Button {
-                        showingKey.toggle()
-                    } label: {
-                        Image(systemName: showingKey ? "eye.slash" : "eye")
-                            .frame(width: 32, height: 32)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(Theme.ink)
-                    .accessibilityLabel(showingKey ? "인증키 가리기" : "인증키 보기")
-                }
-                if settings.keyLooksWrong {
-                    Label("인증키는 영문과 숫자로만 되어 있습니다. 다시 확인해 주세요.", systemImage: "exclamationmark.triangle.fill")
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                }
-                if !settings.usesSampleKey && !settings.keyLooksWrong {
-                    Button {
-                        Task { await checkKey() }
-                    } label: {
-                        HStack(spacing: 8) {
-                            switch keyCheck {
-                            case .idle: Text("인증키 확인").fontWeight(.medium)
-                            case .running:
-                                ProgressView().controlSize(.small)
-                                Text("확인하는 중")
-                            case .ok(let n): Label("정상 · 열차 \(n)대 수신", systemImage: "checkmark.circle.fill")
-                            case .failed: Label("확인 실패 · 다시 시도", systemImage: "xmark.circle.fill")
-                            }
-                        }
-                    }
-                    .tint(keyCheckColor)
-                    .disabled(keyCheck == .running)
-                    if case .failed(let message) = keyCheck {
-                        Text(message)
-                            .font(.footnote)
-                            .foregroundStyle(.red)
-                    }
-                }
-                if let url = URL(string: "https://data.seoul.go.kr/") {
-                    Link(destination: url) {
-                        HStack {
-                            Text("키 발급받기")
-                                .fontWeight(.medium)
-                            Spacer()
-                            Text("서울 열린데이터광장")
-                                .fontWeight(Theme.detailWeight)
-                            Image(systemName: "arrow.up.right")
-                                .font(.footnote.weight(.medium))
-                        }
-                    }
-                }
-            } header: {
-                Text("데이터").eyebrow()
-            } footer: {
-                Text((settings.usesBuiltInKey ? "지금은 빌드할 때 넣은 인증키를 쓰고 있습니다. 여기에 다른 키를 넣으면 그 키를 씁니다. " : "‘실시간 지하철 인증키’를 발급받아 넣으세요. 비워 두면 공개 샘플 키를 써서 노선당 열차가 5대까지만 보입니다. ") + "여기에 넣은 키는 이 기기의 키체인에만 저장되며, 서울시 서버가 암호화 연결(HTTPS)을 지원하지 않아 조회할 때는 암호화 없이 전송됩니다. 공용 와이파이에서는 유의해 주세요.").note()
-            }
-
-            Section {
+                // 단축어 앱의 보관함에는 이 앱의 단축어가 따로 보이지 않는다. 그래서 여는 단추 하나만 두지 않고 쓰는 길을 적는다.
+                SettingLabel(icon: "mic.fill", color: Theme.blockArrival, title: "Siri에게 말하기",
+                             subtitle: "“스테이션 출근 안내 시작”, “스테이션에서 강남 가기”")
+                SettingLabel(icon: "magnifyingglass", color: Theme.blockNotice, title: "검색에서 바로 실행",
+                             subtitle: "홈 화면 검색에 ‘스테이션’을 입력하면 출근·퇴근과 역 단추가 나옵니다")
                 Button {
                     if let url = URL(string: "shortcuts://") { openURL(url) }
                 } label: {
                     HStack {
-                        SettingLabel(icon: "mic.fill", color: Theme.blockArrival, title: "단축어 앱 열기")
-                        Spacer()
+                        SettingLabel(icon: "square.stack.3d.up.fill", color: Theme.blockExtra, title: "단축어에 넣기",
+                                     subtitle: "단축어 앱에서 ＋를 누르고 동작 검색에 ‘스테이션’을 입력합니다")
+                        Spacer(minLength: 8)
                         Image(systemName: "arrow.up.forward")
-                            .font(.footnote.weight(.medium))
+                            .font(Theme.font(.footnote).weight(.medium))
                             .foregroundStyle(Theme.ink)
                     }
                 }
                 .foregroundStyle(Theme.ink)
+                .accessibilityHint("단축어 앱을 엽니다")
             } header: {
                 Text("Siri와 단축어").eyebrow()
             } footer: {
-                Text("“스테이션 출근 안내 시작”, “스테이션에서 강남 가기”처럼 말하면 앱이 열리며 안내를 시작합니다. 역 이름은 즐겨찾기와 최근에 간 역만 알아듣습니다. 단축어 앱에서 자동화에 넣을 수도 있습니다.").note()
+                Text("어느 쪽으로 실행해도 앱이 열리며 안내를 시작합니다. 역 이름은 즐겨찾기와 최근에 간 역만 나옵니다. 출근·퇴근은 홈에서 경로를 먼저 등록해야 합니다.").note()
             }
 
             Section {
                 LabeledContent("버전") {
                     Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "-")
-                        .font(.body.monospacedDigit().weight(Theme.detailWeight))
+                        .font(Theme.font(.body).monospacedDigit().weight(Theme.detailWeight))
                         .foregroundStyle(Theme.ink)
                 }
             } header: {
@@ -193,28 +119,6 @@ struct SettingsView: View {
         .task { await model.refreshNotificationStatus() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await model.refreshNotificationStatus() } }
-        }
-        .onChange(of: settings.apiKey) { keyCheck = .idle }
-        .onDisappear { showingKey = false }
-    }
-
-    private var keyCheckColor: Color {
-        switch keyCheck {
-        case .ok: Theme.success
-        case .failed: .red
-        default: Theme.ink
-        }
-    }
-
-    /// 지금 쓰는 키로 2호선을 한 번 조회해 본다.
-    private func checkKey() async {
-        guard let line = SubwayLine.all.first(where: { $0.name == "2호선" }) else { return }
-        keyCheck = .running
-        do {
-            let trains = try await SeoulTrainService(key: model.settings.effectiveKey).trains(on: line)
-            keyCheck = .ok(trains.count)
-        } catch {
-            keyCheck = .failed(error.localizedDescription)
         }
     }
 }

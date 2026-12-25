@@ -53,7 +53,7 @@ struct LineBadge: View {
     var body: some View {
         let size: CGFloat = compact ? 20 : 26
         Text(line.badge)
-            .font(compact ? .caption2.bold() : .caption.bold())
+            .font(Theme.font(compact ? .caption2 : .caption).bold())
             .foregroundStyle(line.onBadge)
             .lineLimit(1)
             .fixedSize()

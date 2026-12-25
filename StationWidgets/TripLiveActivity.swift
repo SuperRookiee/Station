@@ -19,7 +19,7 @@ struct TripLiveActivity: Widget {
                     HStack(spacing: 6) {
                         LineChip(state: state)
                         Text(state.isTransfer ? "환승" : "하차")
-                            .font(.caption2.weight(.medium))
+                            .font(state.spec.font(.caption2).weight(.medium))
                             .tracking(0.6)
                     }
                     .padding(.leading, 4)
@@ -32,25 +32,25 @@ struct TripLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.center) {
                     Text(state.target)
-                        .font(.headline.weight(.semibold))
+                        .font(state.spec.font(.headline).weight(.semibold))
                         .lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 7) {
                         Text(state.title)
-                            .font(.title3.weight(spec.displayWeight))
+                            .font(state.spec.font(.title3).weight(spec.displayWeight))
                             .tracking(-0.3)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                         Text(context.isStale && state.stage != .arrived ? "예상 시각 기준 · 앱을 열면 실제 위치로 갱신됩니다" : state.detail)
-                            .font(.caption)
+                            .font(state.spec.font(.caption))
                             .lineLimit(1)
                         ProgressBar(value: state.progress, fill: .white, track: .white.opacity(0.22))
                     }
                     .padding(.horizontal, 4)
                     // 아래 모서리가 둥글어서 막대 양끝이 잘리지 않게 띄운다.
                     .padding(.bottom, 8)
-                    .fontDesign(spec.fontDesign)
+                    .fontDesign(spec.systemDesign)
                 }
             } compactLeading: {
                 LineChip(state: state)
@@ -77,7 +77,7 @@ private struct LockScreenView: View {
         let ink: Color = dimmed ? .white : spec.onBlock.color
         let paper: Color = dimmed ? .black : spec.blockArrival.color
         content(state: state, spec: spec, ink: ink, paper: paper)
-            .fontDesign(spec.fontDesign)
+            .fontDesign(spec.systemDesign)
             // 앱에서 화면 모드를 따로 정했다면 잠금 화면의 색 판도 그 모드를 따른다.
             .environment(\.colorScheme, state.appearance == "light" ? .light : state.appearance == "dark" ? .dark : scheme)
     }
@@ -88,7 +88,7 @@ private struct LockScreenView: View {
             HStack(spacing: 6) {
                 LineChip(state: state)
                 Text("\(context.attributes.origin) → \(context.attributes.destination)")
-                    .font(.caption2.weight(.medium))
+                    .font(state.spec.font(.caption2).weight(.medium))
                     .tracking(0.6)
                     .lineLimit(1)
                 Spacer(minLength: 4)
@@ -99,7 +99,7 @@ private struct LockScreenView: View {
                             .overlay { if context.isStale { Circle().strokeBorder(ink, lineWidth: 1) } }
                             .frame(width: 6, height: 6)
                         Text(context.isStale ? "예상 시각 기준" : "실시간")
-                            .font(.caption2.weight(context.isStale ? .semibold : .regular))
+                            .font(state.spec.font(.caption2).weight(context.isStale ? .semibold : .regular))
                             .lineLimit(1)
                     }
                 }
@@ -113,12 +113,12 @@ private struct LockScreenView: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(state.title)
-                        .font(.title3.weight(spec.displayWeight))
+                        .font(state.spec.font(.title3).weight(spec.displayWeight))
                         .tracking(-0.3)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     Text(context.isStale && state.stage != .arrived ? "앱을 열면 실제 위치로 갱신됩니다" : state.detail)
-                        .font(.caption)
+                        .font(state.spec.font(.caption))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
@@ -148,17 +148,17 @@ private struct ArrivalClock: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 1) {
             Text(state.arrival, style: .time)
-                .font(.title3.weight(state.spec.displayWeight))
+                .font(state.spec.font(.title3).weight(state.spec.displayWeight))
                 .tracking(-0.3)
                 .monospacedDigit()
             if state.arrival > Date() {
                 Text(timerInterval: Date()...state.arrival, countsDown: true)
-                    .font(.caption2.monospaced())
+                    .font(state.spec.font(.caption2).monospaced())
                     .multilineTextAlignment(.trailing)
                     .frame(maxWidth: 60, alignment: .trailing)
             } else {
                 Text("도착 예상")
-                    .font(.caption2)
+                    .font(state.spec.font(.caption2))
             }
         }
     }
@@ -188,7 +188,7 @@ private struct LineChip: View {
 
     var body: some View {
         Text(state.lineBadge)
-            .font(.caption2.bold())
+            .font(state.spec.font(.caption2).bold())
             .foregroundStyle(Color.onLine(state.lineColor))
             .lineLimit(1)
             .padding(.horizontal, state.lineBadge.count > 1 ? 6 : 0)
@@ -206,14 +206,14 @@ private struct StopsBadge: View {
         case .riding:
             VStack(spacing: -2) {
                 Text("\(state.stopsLeft)")
-                    .font(.system(size: 22, weight: .medium))
+                    .font(state.spec.font(size: 22, weight: .medium))
                     .monospacedDigit()
                 Text("정거장")
-                    .font(.system(size: 9, weight: .medium))
+                    .font(state.spec.font(size: 9, weight: .medium))
             }
         default:
             Image(systemName: icon(for: state))
-                .font(.title3.weight(.medium))
+                .font(state.spec.font(.title3).weight(.medium))
         }
     }
 }
@@ -227,11 +227,11 @@ private struct StopsLabel: View {
         switch state.stage {
         case .riding:
             Text(short ? "\(state.stopsLeft)" : "\(state.stopsLeft)정거장")
-                .font(.caption.weight(.semibold))
+                .font(state.spec.font(.caption).weight(.semibold))
                 .monospacedDigit()
         default:
             Image(systemName: icon(for: state))
-                .font(.caption.weight(.semibold))
+                .font(state.spec.font(.caption).weight(.semibold))
         }
     }
 }

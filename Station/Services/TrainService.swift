@@ -35,8 +35,8 @@ enum TrainServiceError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidKey: "인증키가 올바르지 않습니다. 설정에서 키를 확인해 주세요."
-        case .quotaExceeded: "오늘 쓸 수 있는 실시간 조회 횟수를 모두 썼습니다."
+        case .invalidKey: "인증키가 올바르지 않습니다. 빌드에 넣은 키를 확인해 주세요."
+        case .quotaExceeded: "오늘 쓸 수 있는 실시간 조회 횟수(하루 \(SeoulTrainService.dailyQuota.formatted())회)를 모두 썼습니다."
         case .offline: "인터넷에 연결되어 있지 않습니다."
         case .timeout: "서버 응답이 늦어지고 있습니다. 곧 다시 시도합니다."
         case .network: "열차 정보를 받아오지 못했습니다. 곧 다시 시도합니다."
@@ -49,12 +49,15 @@ enum TrainServiceError: LocalizedError {
 /// 서울 열린데이터광장 실시간 열차 위치 API.
 struct SeoulTrainService: TrainService {
     static let sampleKey = "sample"
+    /// 인증키 하나로 하루에 부를 수 있는 횟수. 위치 조회와 도착 조회를 합쳐 센다.
+    static let dailyQuota = 1_000
 
     let key: String
 
     private struct Response: Decodable {
         struct Status: Decodable {
             let code: String?
+            let message: String?
         }
         struct Row: Decodable {
             let statnNm: String
@@ -68,8 +71,37 @@ struct SeoulTrainService: TrainService {
         }
         let errorMessage: Status?
         let realtimePositionList: [Row]?
-        // 오류 응답은 최상위에 code가 온다.
+        // 오류 응답은 최상위에 code와 message가 온다.
         let code: String?
+        let message: String?
+    }
+
+    /// 오류 응답에서 코드와 설명만 읽을 때 쓴다.
+    private struct Envelope: Decodable {
+        struct Status: Decodable {
+            let code: String?
+            let message: String?
+        }
+        let errorMessage: Status?
+        let code: String?
+        let message: String?
+    }
+
+    /// 서버가 돌려준 코드와 설명으로 오류의 종류를 가린다.
+    /// 하루 한도를 넘으면 ERROR-337이 온다. 코드가 달라져도 알아볼 수 있게 설명의 낱말도 함께 본다.
+    static func failure(code: String?, message: String?) -> TrainServiceError {
+        if code == "INFO-100" { return .invalidKey }
+        let text = message ?? ""
+        let overLimit = text.contains("트래픽") || (text.contains("초과") && (text.contains("호출") || text.contains("건수")))
+        if code == "ERROR-337" || overLimit { return .quotaExceeded }
+        return .server(String((code ?? "알 수 없음").prefix(20)))
+    }
+
+    /// 응답이 오류를 알리는 것이면 그 오류. 정상 응답이거나 "자료 없음"이면 nil.
+    static func failure(in data: Data) -> TrainServiceError? {
+        guard let envelope = try? JSONDecoder().decode(Envelope.self, from: data),
+              let code = envelope.errorMessage?.code ?? envelope.code, code != "INFO-000", code != "INFO-200" else { return nil }
+        return failure(code: code, message: envelope.errorMessage?.message ?? envelope.message)
     }
 
     private struct ArrivalResponse: Decodable {
@@ -141,6 +173,8 @@ struct SeoulTrainService: TrainService {
         // 시험용 키는 정해진 역만 답하므로 묻지 않는다.
         guard key != Self.sampleKey, Self.subwayIDs[line.name] != nil else { return Arrivals(due: [:], unsupported: true) }
         let data = try await fetch("realtimeStationArrival", count: 30, name: SubwayLine.normalize(station))
+        // 도착 정보는 없어도 안내가 되므로 다른 오류는 빈 값으로 넘기지만, 한도 초과는 알려야 한다.
+        if case .quotaExceeded = Self.failure(in: data) { throw TrainServiceError.quotaExceeded }
         return Self.arrivals(from: data, lineName: line.name, now: Date())
     }
 
@@ -183,7 +217,8 @@ struct SeoulTrainService: TrainService {
             throw TrainServiceError.network
         }
 
-        guard response is HTTPURLResponse, data.count <= Self.maxResponseBytes else { throw TrainServiceError.badResponse }
+        guard let http = response as? HTTPURLResponse, data.count <= Self.maxResponseBytes else { throw TrainServiceError.badResponse }
+        if http.statusCode == 429 { throw TrainServiceError.quotaExceeded }
         return data
     }
 
@@ -191,11 +226,7 @@ struct SeoulTrainService: TrainService {
         let code = decoded.errorMessage?.code ?? decoded.code
         if code == "INFO-200" { return [] }   // 해당하는 데이터 없음 (운행 종료 등)
         guard let rows = decoded.realtimePositionList else {
-            switch code {
-            case "INFO-100": throw TrainServiceError.invalidKey
-            case "ERROR-337": throw TrainServiceError.quotaExceeded
-            default: throw TrainServiceError.server(String((code ?? "알 수 없음").prefix(20)))
-            }
+            throw failure(code: code, message: decoded.errorMessage?.message ?? decoded.message)
         }
 
         return rows.compactMap { row in
