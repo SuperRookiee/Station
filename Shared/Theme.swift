@@ -347,6 +347,31 @@ extension View {
             .foregroundStyle(Theme.ink)
     }
 
+    /// 구역의 제목. 이름표(`eyebrow`)보다 크고 굵게 적어, 그 아래 카드가 무엇인지 먼저 읽히게 한다.
+    func sectionTitle() -> some View {
+        font(Theme.font(.headline).weight(Theme.displayWeight))
+            .textCase(nil)
+            .foregroundStyle(Theme.ink)
+    }
+
+    /// 카드 아래에 붙이는 작은 도움말. 설명(`note`)보다 한 단계 작다.
+    func finePrint() -> some View {
+        font(Theme.font(.caption))
+            .foregroundStyle(Theme.ink)
+    }
+
+    /// 구역 제목 옆에 두는 작은 알약 단추의 모양. 메뉴처럼 단추 모양을 따로 줄 수 없는 곳의 글자에 쓴다.
+    func headerPill() -> some View {
+        font(Theme.font(.footnote).weight(.medium))
+            .textCase(nil)
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Theme.surfaceSoft, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+            .contentShape(Capsule())
+    }
+
     /// 가는 테두리를 두른 카드
     func hairlineCard(radius: CGFloat = Theme.radiusLarge) -> some View {
         background(Theme.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
