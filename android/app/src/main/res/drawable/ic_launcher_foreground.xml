@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iOS 앱 아이콘과 같은 그림: 세 노선이 한 환승역에서 만나는 노선도 조각. (Config/gen_icon.swift와 같은 좌표)
+     1024 크기의 원본을 가운데 72dp에 맞추고, 가려지는 바깥 여백까지 선을 늘렸다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.0703125"
+        android:scaleY="0.0703125"
+        android:translateX="18"
+        android:translateY="18">
+        <path
+            android:pathData="M-400,844 L260,844 L764,180 L1424,180"
+            android:strokeColor="#EF7C1C"
+            android:strokeWidth="96"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M512,-400 L512,1424"
+            android:strokeColor="#0052A4"
+            android:strokeWidth="96"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M-400,512 L1424,512"
+            android:strokeColor="#00A84D"
+            android:strokeWidth="96"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M344,512a168,168 0 1,0 336,0a168,168 0 1,0 -336,0"
+            android:fillColor="#111111" />
+        <path
+            android:pathData="M400,512a112,112 0 1,0 224,0a112,112 0 1,0 -224,0"
+            android:fillColor="#FFFFFF" />
+    </group>
+</vector>

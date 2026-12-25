@@ -13,3 +13,6 @@ Secrets.*
 
 # Python
 __pycache__/
+
+# 내보낸 앱 파일 (빌드에 넣은 인증키가 들어 있을 수 있다)
+Export/
