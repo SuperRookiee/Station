@@ -21,23 +21,34 @@ struct TripView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
+                // 경로를 바꾸면 안내가 새것으로 바뀐다. 경로를 고르는 단추는 제자리에 두고,
+                // 그 위아래의 내용만 옛것이 흐려지며 새것으로 바뀌게 한다.
                 VStack(spacing: 20) {
-                    if tracker.quotaExceeded && tracker.phase != .arrived { quotaBanner }
-                    if model.notificationsDenied && tracker.phase != .arrived { notificationBanner }
-                    if tracker.phase == .arrived { arrivedCard } else { header }
-                    sign
+                    VStack(spacing: 20) {
+                        if tracker.quotaExceeded && tracker.phase != .arrived { quotaBanner }
+                        if model.notificationsDenied && tracker.phase != .arrived { notificationBanner }
+                        if tracker.phase == .arrived { arrivedCard } else { header }
+                        sign
+                    }
+                    .id(tracker.id)
+                    .transition(.opacity)
                     if tracker.phase == .arrived {
                         arrivedActions
                     } else {
                         if canChooseRoute { routeChooser }
-                        trackCard
-                        // 언제 도착하는지가 먼저 보이도록 열차 목록보다 위에 둔다.
-                        arrivalCard
-                        trainSection
-                        status
+                        VStack(spacing: 20) {
+                            trackCard
+                            // 언제 도착하는지가 먼저 보이도록 열차 목록보다 위에 둔다.
+                            arrivalCard
+                            trainSection
+                            status
+                        }
+                        .id(tracker.id)
+                        .transition(.opacity)
                     }
                 }
                 .padding(.vertical)
+                .animation(.easeInOut(duration: 0.3), value: tracker.id)
             }
             .background(Theme.canvas)
             .navigationTitle("\(tracker.originName) → \(tracker.destName)")
