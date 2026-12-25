@@ -37,6 +37,7 @@ struct CommuteEditView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Group {
                 Section {
                     stationRow(.from, value: from)
                     stationRow(.via, value: via)
@@ -50,17 +51,18 @@ struct CommuteEditView: View {
                         Button("출발역과 도착역 바꾸기", systemImage: "arrow.up.arrow.down") {
                             withAnimation { swap(&from, &to) }
                         }
+                        .fontWeight(.medium)
                     }
                 } header: {
-                    Text("경로")
+                    Text("경로").eyebrow()
                 } footer: {
                     if let from, let to, SubwayLine.transferKey(from) == SubwayLine.transferKey(to) {
                         Text("출발역과 도착역이 같습니다.")
                             .foregroundStyle(.red)
                     } else if via != nil {
-                        Text("경유역은 왼쪽으로 밀면 지울 수 있습니다.")
+                        Text("경유역은 왼쪽으로 밀면 지울 수 있습니다.").note()
                     } else {
-                        Text("경유역을 정하면 그 역을 거치는 길로 안내합니다.")
+                        Text("경유역을 정하면 그 역을 거치는 길로 안내합니다.").note()
                     }
                 }
 
@@ -77,8 +79,8 @@ struct CommuteEditView: View {
                                     Text(Commute.weekdayNames[day] ?? "")
                                         .font(.subheadline.weight(.medium))
                                         .frame(maxWidth: .infinity, minHeight: 36)
-                                        .background(on ? Color.accentColor : Color(.tertiarySystemFill), in: Circle())
-                                        .foregroundStyle(on ? Color.white : Color.primary)
+                                        .background(on ? Theme.ink : Theme.canvas, in: Circle())
+                                        .foregroundStyle(on ? Theme.onInk : Theme.ink)
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("\(Commute.weekdayNames[day] ?? "")요일")
@@ -88,9 +90,9 @@ struct CommuteEditView: View {
                         .padding(.vertical, 2)
                     }
                 } header: {
-                    Text("알림")
+                    Text("알림").eyebrow()
                 } footer: {
-                    Text(alarm ? "알림을 누르면 이 경로로 바로 안내를 시작합니다." : "켜 두면 고른 요일의 그 시각에 알림이 울립니다.")
+                    Text(alarm ? "알림을 누르면 이 경로로 바로 안내를 시작합니다." : "켜 두면 고른 요일의 그 시각에 알림이 울립니다.").note()
                 }
 
                 if model.commute(kind) != nil {
@@ -101,7 +103,14 @@ struct CommuteEditView: View {
                         }
                     }
                 }
+                }
+                .listRowBackground(Theme.surfaceSoft)
+                .listRowSeparatorTint(Theme.hairline)
             }
+            .toggleStyle(SwitchToggleStyle(tint: Theme.success))
+            .scrollContentBackground(.hidden)
+            .background(Theme.canvas)
+            .tint(Theme.ink)
             .navigationTitle("\(kind.title) 경로")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -134,14 +143,15 @@ struct CommuteEditView: View {
         } label: {
             HStack(spacing: 8) {
                 Text(field.title)
-                    .foregroundStyle(Color.primary)
+                    .foregroundStyle(Theme.ink)
                 Spacer(minLength: 8)
                 if let value {
                     ViewThatFits(in: .horizontal) {
                         ForEach([3, 1, 0], id: \.self) { count in
                             HStack(spacing: 6) {
                                 Text(value)
-                                    .foregroundStyle(Color.secondary)
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(Theme.ink)
                                     .lineLimit(1)
                                     .fixedSize(horizontal: count > 0, vertical: false)
                                 HStack(spacing: 3) {
@@ -152,7 +162,8 @@ struct CommuteEditView: View {
                     }
                 } else {
                     Text(field == .via ? "없음" : "선택")
-                        .foregroundStyle(field == .via ? AnyShapeStyle(Color.secondary) : AnyShapeStyle(Color.accentColor))
+                        .fontWeight(.light)
+                        .foregroundStyle(Theme.ink)
                 }
                 Chevron()
             }

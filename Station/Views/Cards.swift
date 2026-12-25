@@ -1,17 +1,17 @@
 import SwiftUI
 
-/// 색 바탕에 흰 아이콘을 넣은 둥근 네모. 시스템 설정의 아이콘과 같은 모양이다.
+/// 파스텔 색 동그라미에 검은 아이콘을 넣은 것. 설정 목록의 줄마다 하나씩 붙는다.
 struct IconBubble: View {
     let systemName: String
-    var color: Color = .accentColor
-    var size: CGFloat = 29
+    var color: Color = Theme.lime
+    var size: CGFloat = 30
 
     var body: some View {
         Image(systemName: systemName)
-            .font(.system(size: size * 0.52, weight: .medium))
-            .foregroundStyle(.white)
+            .font(.system(size: size * 0.47, weight: .medium))
+            .foregroundStyle(.black)
             .frame(width: size, height: size)
-            .background(color.gradient, in: RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+            .background(color, in: Circle())
             .accessibilityHidden(true)
     }
 }
@@ -19,7 +19,7 @@ struct IconBubble: View {
 /// 설정 목록의 한 줄에 쓰는 이름표: 아이콘, 제목, 작은 설명.
 struct SettingLabel: View {
     let icon: String
-    var color: Color = .accentColor
+    var color: Color = Theme.lime
     let title: String
     var subtitle: String?
 
@@ -27,11 +27,11 @@ struct SettingLabel: View {
         Label {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .foregroundStyle(Color.primary)
+                    .foregroundStyle(Theme.ink)
                 if let subtitle {
                     Text(subtitle)
                         .font(.caption)
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(Theme.ink)
                 }
             }
         } icon: {
@@ -44,8 +44,8 @@ struct SettingLabel: View {
 struct Chevron: View {
     var body: some View {
         Image(systemName: "chevron.right")
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(Color(.tertiaryLabel))
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(Theme.ink)
             .accessibilityHidden(true)
     }
 }
