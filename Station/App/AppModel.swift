@@ -119,6 +119,7 @@ final class AppModel {
     var departure: String? { didSet { UserDefaults.standard.set(departure, forKey: "departure") } }
     /// 거쳐 갈 역. 이번 안내에만 쓰고, 안내가 끝나면 지운다.
     var via: String?
+    var simpleNextTrip = false
     var trip: TripTracker?
     /// 지금 안내의 출발·도착역으로 고를 수 있는 경로들. 하나뿐이면 고를 것이 없다.
     private(set) var routeOptions: [RouteOption] = []
@@ -386,10 +387,12 @@ final class AppModel {
     }
 
     private func begin(_ option: RouteOption, restoring state: TripTracker.Saved? = nil) {
+        let simple = state?.simple ?? trip?.simple ?? simpleNextTrip
+        simpleNextTrip = false
         trip?.stop()
         liveActivity.end()
         routeKind = option.kind
-        let tracker = TripTracker(legs: option.legs, via: via, service: service, settings: settings, notifier: notifier)
+        let tracker = TripTracker(legs: option.legs, via: via, service: service, settings: settings, notifier: notifier, simple: simple)
         trip = tracker
         tracker.onUpdate = { [weak self, weak tracker] in
             guard let self, let tracker, self.trip === tracker else { return }

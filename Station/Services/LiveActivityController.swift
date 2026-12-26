@@ -17,7 +17,7 @@ final class LiveActivityController {
     }
 
     func sync(_ tracker: TripTracker, enabled: Bool) {
-        guard enabled, ActivityAuthorizationInfo().areActivitiesEnabled else {
+        guard enabled, !tracker.simple || tracker.boarded, ActivityAuthorizationInfo().areActivitiesEnabled else {
             end()
             return
         }
@@ -27,7 +27,7 @@ final class LiveActivityController {
         lastState = state
 
         // 다음 갱신이 오지 않으면(앱이 내려감) 이 시각부터 "예상 시각 기준"으로 표시된다.
-        let staleDate = tracker.phase == .arrived ? nil : Date().addingTimeInterval(75)
+        let staleDate = tracker.phase == .arrived || tracker.simple ? nil : Date().addingTimeInterval(75)
         let content = ActivityContent(state: state, staleDate: staleDate)
 
         if let activity {
@@ -75,15 +75,15 @@ extension TripTracker {
         default: isLastLeg ? "\(destName)까지 \(stopsToFinal)정거장" : "\(leg.destName) 환승 · \(destName)까지 \(stopsToFinal)정거장"
         }
         return .init(
-            stage: stage,
+            stage: simple && phase != .arrived ? .estimated : recovering ? .lost : stage,
             title: headline,
-            detail: detail,
+            detail: recovering || simple && phase != .arrived ? "열차 안에서 역 이름을 확인하세요" : detail,
             stopsLeft: stopsToLegEnd,
             target: leg.destName,
             isTransfer: !isLastLeg,
             lineBadge: leg.line.badge,
             lineColor: leg.line.hex,
-            arrival: Date().addingTimeInterval(secondsToFinal),
+            arrival: Date().addingTimeInterval(simple || recovering ? secondsToLegEnd : secondsToFinal),
             progress: progress,
             theme: Theme.style.rawValue,
             appearance: ThemeStore.shared.appearance)

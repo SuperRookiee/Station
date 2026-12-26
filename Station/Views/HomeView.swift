@@ -128,7 +128,7 @@ struct HomeView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("오늘 실시간 조회 횟수를 모두 썼습니다")
                                     .font(Theme.font(.subheadline).weight(.semibold))
-                                Text("하루 \(SeoulTrainService.dailyQuota.formatted())번까지만 받을 수 있어, 내일까지 열차 위치와 알림이 나오지 않습니다.")
+                                Text("하루 \(SeoulTrainService.dailyQuota.formatted())번까지만 받을 수 있어, 내일까지 실시간 조회가 어렵습니다. 간편 알림은 사용할 수 있어요.")
                                     .font(Theme.font(.footnote))
                             }
                         } icon: {
@@ -154,8 +154,15 @@ struct HomeView: View {
                     }
                     .onBlock()
                 }
+                CardRows {
+                    Toggle("간편 알림", isOn: Binding(get: { model.simpleNextTrip }, set: { model.simpleNextTrip = $0 }))
+                        .font(Theme.font(.subheadline).weight(.medium))
+                        .tint(Theme.tint)
+                }
             } footer: {
-                if model.departure == nil {
+                if model.simpleNextTrip {
+                    Text("이번 안내는 열차를 조회하지 않습니다. 탑승 후 ‘지금 출발’을 누르면 역간 운행 시간으로 알립니다.").note()
+                } else if model.departure == nil {
                     Text("처음이라면 출발역부터 정해 주세요. 한 번 정하면 기억해 둡니다.").note()
                 } else if model.via != nil {
                     Text("경유역은 이번 안내에만 쓰입니다. 왼쪽으로 밀면 지울 수 있습니다.").note()

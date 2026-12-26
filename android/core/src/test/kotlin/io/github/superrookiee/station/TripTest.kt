@@ -3,6 +3,7 @@ package io.github.superrookiee.station
 import io.github.superrookiee.station.model.RoutePlanner
 import io.github.superrookiee.station.model.Train
 import io.github.superrookiee.station.service.TrainServiceError
+import io.github.superrookiee.station.trip.SleepAlerts
 import io.github.superrookiee.station.trip.TripTracker
 import io.github.superrookiee.station.trip.TripTracker.Phase
 import java.time.Instant
@@ -274,6 +275,141 @@ class TripAlertTest {
     }
 
     @Test
+    fun missingTrainKeepsEstimatesUntilRealArrival() = runTest {
+        val tracker = riding("서현", "선릉")
+        move(tracker, 1)
+        val pending = notifier.pending.toMap()
+        service.trains = emptyList()
+        repeat(4) { tracker.refresh() }
+        assertTrue(tracker.state.value.recovering)
+        assertEquals(Phase.Riding(1), tracker.phase)
+        assertEquals(pending, notifier.pending)
+        assertEquals(listOf("곧 내리실 역입니다"), notifier.sent)
+        move(tracker, 0, Train.Status.ARRIVED)
+        assertFalse(tracker.state.value.recovering)
+        assertEquals(Phase.Arrived, tracker.phase)
+        assertTrue(notifier.pending.isEmpty())
+    }
+
+    @Test
+    fun confirmMissingTransferOnlyOnce() = runTest {
+        val tracker = riding("서현", "강남", "수서")
+        move(tracker, 1)
+        tracker.confirmArrival()
+        assertEquals(0, tracker.legIndex)
+        service.trains = emptyList()
+        repeat(3) { tracker.refresh() }
+        assertEquals(0, tracker.legIndex)
+        tracker.confirmArrival()
+        tracker.confirmArrival()
+        assertEquals(1, tracker.legIndex)
+        assertEquals(Phase.Choosing, tracker.phase)
+        assertNotNull(tracker.saved.transferReadyMillis)
+        assertTrue(notifier.pending.isEmpty())
+        assertEquals(listOf("곧 환승역입니다"), notifier.sent)
+    }
+
+    @Test
+    fun simpleTripRestoresAndTransfersWithoutRequests() = runTest {
+        val legs = RoutePlanner.options("서현", "강남", "수서").first().legs
+        val tracker = TripTracker(legs, "수서", service, settings, notifier, backgroundScope, simple = true)
+        val now = Instant.ofEpochSecond(1_900_000_000)
+        tracker.start()
+        tracker.refresh()
+        tracker.refreshArrivals()
+        tracker.depart(0, now)
+        val original = notifier.pending.getValue(TripTracker.ARRIVAL_ID)
+        tracker.setSleeping(true, now)
+        tracker.depart(1, now)
+        val adjusted = notifier.pending.getValue(TripTracker.ARRIVAL_ID)
+        assertTrue(adjusted < original)
+        val saved = Json.decodeFromString<TripTracker.Saved>(Json.encodeToString(tracker.saved))
+        val restored = TripTracker(legs, "수서", service, settings, notifier, backgroundScope)
+        restored.restore(saved)
+        restored.start()
+        val state = restored.state.value
+        assertTrue(state.simple && state.sleeping && state.boarded)
+        assertFalse(state.recovering)
+        assertEquals(legs[0].stops - 1, state.displayStops(now))
+        assertEquals(0, state.displayStops(now.plusMillis((adjusted * 1000).toLong())))
+        assertEquals(kotlin.math.ceil(adjusted).toInt() - 10, state.timeLeft(now.plusSeconds(10)))
+        restored.confirmArrival()
+        assertEquals(1, restored.legIndex)
+        assertFalse(restored.state.value.sleeping)
+        assertTrue(notifier.pending.isEmpty())
+        restored.depart(restored.leg.stops - 1, now)
+        assertEquals(1, notifier.pending.size)
+        restored.confirmArrival()
+        assertEquals(Phase.Arrived, restored.phase)
+        assertTrue(notifier.pending.isEmpty())
+        assertEquals(0, service.calls)
+    }
+
+    @Test
+    fun sleepCanBeDismissedWithoutLosingNormalAlerts() = runTest {
+        val tracker = riding("서현", "선릉")
+        move(tracker, 6)
+        val normal = notifier.pending.toMap()
+        tracker.setSleeping(true, Instant.now())
+        assertEquals(normal.size + 3, notifier.pending.size)
+        assertNull(notifier.pending["wake-one"])
+        tracker.setSleeping(false, Instant.now())
+        assertEquals(normal, notifier.pending)
+        tracker.setSleeping(true, Instant.now())
+        move(tracker, 0, Train.Status.APPROACHING)
+        assertFalse(tracker.state.value.sleeping)
+        assertTrue(notifier.pending.isEmpty())
+    }
+
+    @Test
+    fun onBoardMatchesStationDirectionStatusAndFreshness() = runTest {
+        val legs = RoutePlanner.options("서현", "선릉").first().legs
+        val tracker = TripTracker(legs, null, service, settings, notifier, backgroundScope)
+        val leg = tracker.leg
+        val now = Instant.now()
+        val at = leg.path[1]
+        val a = Train("A", at, Train.Status.DEPARTED, leg.increasing, "왕십리", false, isLast = false, receivedAt = now)
+        service.trains = listOf(a, a.copy(id = "B", increasing = !leg.increasing), a.copy(id = "C", receivedAt = now.minusSeconds(150)))
+        tracker.refresh()
+        val state = tracker.state.value
+        assertEquals(listOf(a), state.matches(at, Train.Status.DEPARTED, now))
+        assertTrue(state.matches(at, Train.Status.ARRIVED, now).isEmpty())
+        assertTrue(state.matches(at, Train.Status.DEPARTED, now.plusSeconds(60)).isEmpty())
+        tracker.selectTrain("A", alreadyOnBoard = true)
+        assertEquals(Phase.Riding(leg.stops - 1), tracker.phase)
+    }
+
+    @Test
+    fun delayDoesNotRepeatElapsedSleepWarning() = runTest {
+        val state = riding("서현", "선릉").state.value.copy(phase = Phase.Riding(1))
+        val alerts = SleepAlerts(notifier)
+        val now = Instant.ofEpochSecond(1_900_000_000)
+        fun update(elapsed: Long) {
+            alerts.update(state.copy(estimatedEnd = now.plusSeconds(elapsed + 60)), 1, now.plusSeconds(elapsed))
+        }
+        update(0)
+        assertEquals(15.0, notifier.pending.remove("wake-45"))
+        update(16)
+        assertNull(notifier.pending["wake-45"])
+        assertEquals(40.0, notifier.pending["wake-20"])
+        alerts.cancel()
+        assertTrue(notifier.pending.isEmpty())
+    }
+
+    @Test
+    fun sleepPausesStationAlertsOnlyUntilDismissed() = runTest {
+        val tracker = riding("서현", "선릉")
+        settings.stationAlerts = true
+        move(tracker, 6)
+        tracker.setSleeping(true, Instant.now())
+        move(tracker, 5, Train.Status.ARRIVED)
+        assertTrue(notifier.sent.isEmpty())
+        tracker.setSleeping(false, Instant.now())
+        move(tracker, 4, Train.Status.ARRIVED)
+        assertEquals(1, notifier.sent.size)
+    }
+
+    @Test
     fun stationAlertsFollowTheSetting() = runTest {
         settings.stationAlerts = true
         val tracker = riding("서현", "선릉")
@@ -350,7 +486,7 @@ class TripLoopTest {
     }
 
     @Test
-    fun picksTheFirstTrainAfterATransferAndStopsPollingOnArrival() = runTest {
+    fun allowsWalkingTimeAfterATransferAndStopsPollingOnArrival() = runTest {
         val legs = RoutePlanner.options("서현", "강남", "수서").first().legs
         assertEquals(2, legs.size)
         val (first, second) = legs
@@ -358,28 +494,33 @@ class TripLoopTest {
         val tracker = TripTracker(legs, "수서", service, settings, notifier, backgroundScope)
         tracker.restore(TripTracker.Saved(legIndex = 0, trainNo = "T1", boarded = true, soonSent = true, endSent = false, lastAnnouncedStation = null, stops = 1))
 
-        // 환승역에 닿으면 다음 구간으로 넘어가고, 그 승차역으로 가장 먼저 오는 열차를 스스로 고른다.
-        val coming = second.line.approach(second.board, second.increasing, 2)
+        // 환승역에 닿으면 다음 구간으로 넘어가고, 걷는 동안 떠나는 열차는 건너뛴다.
+        val coming = second.line.approach(second.board, second.increasing, 5)
         service.byLine[first.line.id] = listOf(train("T1", first.dest, Train.Status.ARRIVED, first.increasing, firstEnd))
         service.byLine[second.line.id] = listOf(
-            train("N2", coming[0], Train.Status.ARRIVED, second.increasing, "성수"),
-            train("N1", coming[1], Train.Status.DEPARTED, second.increasing, "성수"),
-            train("X1", coming[1], Train.Status.DEPARTED, !second.increasing, "성수"),
+            train("N3", coming[0], Train.Status.ARRIVED, second.increasing, "성수"),
+            train("N2", coming[1], Train.Status.ARRIVED, second.increasing, "성수"),
+            train("N1", coming[4], Train.Status.DEPARTED, second.increasing, "성수"),
+            train("X1", coming[4], Train.Status.DEPARTED, !second.increasing, "성수"),
         )
         tracker.start()
         runCurrent()
         assertEquals(listOf("이번 역에서 환승하세요"), notifier.sent)
         assertEquals(1, tracker.legIndex)
-        assertEquals("N1", tracker.trainNo)
-        assertEquals(Phase.Waiting(1), tracker.phase)
-        assertEquals(listOf("N1", "N2"), tracker.candidates.map { it.id })
+        assertEquals("N2", tracker.trainNo)
+        assertEquals(Phase.Waiting(4), tracker.phase)
+        assertEquals(listOf("N1", "N2", "N3"), tracker.candidates.map { it.id })
+        val next = requireNotNull(tracker.state.value.nextTrain(Instant.now()))
+        assertEquals("N3", next.id)
+        tracker.selectTrain(next.id)
+        assertEquals("N3", tracker.trainNo)
 
         // 갈아탄 열차가 도착역에 닿으면 안내를 마치고, 위치 확인도 멈춘다.
-        service.byLine[second.line.id] = listOf(train("N1", second.board, Train.Status.DEPARTED, second.increasing, "성수"))
+        service.byLine[second.line.id] = listOf(train("N3", second.board, Train.Status.DEPARTED, second.increasing, "성수"))
         advanceTimeBy(10_000)
         runCurrent()
         assertEquals(Phase.Riding(second.stops), tracker.phase)
-        service.byLine[second.line.id] = listOf(train("N1", second.dest, Train.Status.ARRIVED, second.increasing, "성수"))
+        service.byLine[second.line.id] = listOf(train("N3", second.dest, Train.Status.ARRIVED, second.increasing, "성수"))
         advanceTimeBy(20_000)
         runCurrent()
         assertEquals(Phase.Arrived, tracker.phase)

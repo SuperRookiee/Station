@@ -195,7 +195,7 @@ fun TripScreen(
                         if (s.quotaExceeded && !done) QuotaBanner(s)
                         if (host.notificationsDenied && !done) NotificationBanner()
                         if (done) ArrivedCard(s) else Header(s)
-                        Sign(s)
+                        if (!s.recovering && !s.simple) Sign(s)
                     }
                 }
                 if (arrived) {
@@ -211,16 +211,31 @@ fun TripScreen(
                         }
                         if (s.phase != Phase.Arrived) {
                             Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                                TrackCard(s, onPreview = { live { shown.preview(it) } }, onSelect = { live { shown.selectTrain(it) } })
-                                // 언제 도착하는지가 먼저 보이도록 열차 목록보다 위에 둔다.
-                                ArrivalCard(s)
-                                TrainSection(
-                                    s, host.usesSampleKey, showsAllTrains,
-                                    onToggleAll = { showsAllTrains = !showsAllTrains },
-                                    onSelect = { live { shown.selectTrain(it) } },
-                                    onReselect = { live { shown.clearTrain() } },
-                                )
-                                Status(s, host, onRefresh = { live { if (s.canRefreshManually()) shown.start() } })
+                                TripTools(s, shown, ::live)
+                                if (s.recovering) {
+                                    Pill("${s.leg.destName}역에 도착했어요", PillKind.SECONDARY, compact = true,
+                                        modifier = Modifier.padding(horizontal = 16.dp), onClick = { live { shown.confirmArrival() } })
+                                }
+                                s.nextTrain(Instant.now())?.let { next ->
+                                    Pill("다음 열차로 변경 · ${next.train.terminus}행 ${next.id}", PillKind.SECONDARY, compact = true,
+                                        modifier = Modifier.padding(horizontal = 16.dp), onClick = {
+                                            live {
+                                                if (shown.state.value.nextTrain(Instant.now())?.id == next.id) shown.selectTrain(next.id)
+                                            }
+                                        })
+                                }
+                                if (!s.simple) {
+                                    TrackCard(s, onPreview = { live { shown.preview(it) } }, onSelect = { live { shown.selectTrain(it) } })
+                                    // 언제 도착하는지가 먼저 보이도록 열차 목록보다 위에 둔다.
+                                    ArrivalCard(s)
+                                    TrainSection(
+                                        s, host.usesSampleKey, showsAllTrains,
+                                        onToggleAll = { showsAllTrains = !showsAllTrains },
+                                        onSelect = { live { shown.selectTrain(it) } },
+                                        onReselect = { live { shown.clearTrain() } },
+                                    )
+                                    Status(s, host, onRefresh = { live { if (s.canRefreshManually()) shown.start() } })
+                                }
                             }
                         }
                     }
@@ -370,7 +385,7 @@ private fun Header(state: TripState) {
     val p = LocalPalette.current
     val phase = state.phase
     // 큰 제목은 테마의 굵기로 쓰고, 지금 역 이름만 굵기를 달리해서 눈에 띄게 한다.
-    val title = if (phase is Phase.Riding && phase.stops > 0) {
+    val title = if (phase is Phase.Riding && phase.stops > 0 && !state.recovering) {
         val lead = keepWords("이번 정거장은 ")
         val name = keepWords(state.currentStationName)
         AnnotatedString(
@@ -380,7 +395,7 @@ private fun Header(state: TripState) {
     } else {
         AnnotatedString(keepWords(state.headline))
     }
-    val spoken = if (phase is Phase.Riding && phase.stops > 0) "이번 정거장은 ${state.currentStationName}입니다" else state.headline
+    val spoken = if (phase is Phase.Riding && phase.stops > 0 && !state.recovering) "이번 정거장은 ${state.currentStationName}입니다" else state.headline
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp).semantics(mergeDescendants = true) {},
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -509,7 +524,7 @@ private fun TrackCard(state: TripState, onPreview: (Int) -> Unit, onSelect: (Str
 }
 
 private fun trackHint(state: TripState, shown: Int): String = when {
-    shown > state.legIndex -> "갈아탈 구간을 미리 보고 있습니다. 탈 열차는 환승역에 닿으면 가장 먼저 오는 것으로 자동으로 정해집니다."
+    shown > state.legIndex -> "갈아탈 구간을 미리 보고 있습니다. 환승역에 도착하면 이동 시간을 고려해 열차를 자동으로 고릅니다."
     shown < state.legIndex -> "이미 지나온 구간입니다."
     state.train == null -> "노선 위의 열차를 누르면 그 열차로 안내합니다."
     else -> "다른 열차를 누르면 그 열차로 바꿉니다."
@@ -526,7 +541,7 @@ private fun LiveIndicator(state: TripState) {
         }
     }
     // 한도를 넘은 뒤에는 방금 받은 위치가 있어도 더 갱신되지 않으므로 실시간이라고 하지 않는다.
-    val fresh = !state.quotaExceeded && (state.lastUpdated?.let { Duration.between(it, now).seconds < 45 } ?: false)
+    val fresh = !state.recovering && state.errorMessage == null && state.phase != Phase.Lost && !state.quotaExceeded && (state.lastUpdated?.let { Duration.between(it, now).seconds < 45 } ?: false)
     Row(
         Modifier.background(p.surfaceSoft, CircleShape).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -534,7 +549,7 @@ private fun LiveIndicator(state: TripState) {
         Box(Modifier.size(7.dp).background(if (fresh) p.success else p.hairline, CircleShape))
         Spacer(Modifier.width(5.dp))
         BasicText(
-            if (fresh) "실시간" else if (state.quotaExceeded) "갱신 멈춤" else "확인 중",
+            if (fresh) "실시간" else if (state.quotaExceeded) "갱신 멈춤" else if (state.recovering) "예상 안내" else "확인 중",
             style = textStyle(TextSize.caption2, color = p.ink).copy(fontFamily = FontFamily.Monospace, letterSpacing = 0.4.sp),
             maxLines = 1,
         )
@@ -581,6 +596,113 @@ private fun LegTabs(state: TripState, shown: Int, onPreview: (Int) -> Unit) {
                 Label(leg.destName, TextSize.footnote, FontWeight.Medium, color, maxLines = 1)
                 if (index == state.legIndex) Icon(Icons.Train, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
             }
+        }
+    }
+}
+
+// 역과 상태는 구간이 바뀔 때마다 다시 고르게 한다.
+@Composable
+private fun TripTools(state: TripState, tracker: TripTracker, live: (() -> Unit) -> Unit) {
+    val leg = state.leg
+    var finding by remember(tracker, state.legIndex) { mutableStateOf(false) }
+    var position by remember(tracker, state.legIndex) {
+        mutableStateOf(if (state.simple) leg.stops - state.stopsToLegEnd else 0)
+    }
+    val station = leg.path[position.coerceIn(0, leg.stops)]
+    val name = leg.line.stations[station]
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (state.boarded && (state.simple || state.sleeping)) {
+            TripCountdown(state)
+        }
+        if (state.simple) {
+            Label("실시간 지연과 급행은 반영되지 않아요. 각 구간에서 열차가 출발할 때 눌러 주세요.", TextSize.footnote)
+        } else if (!state.boarded) {
+            Pill(if (finding) "열차 찾기 닫기" else "이미 탑승한 열차 찾기", PillKind.SECONDARY, compact = true) { finding = !finding }
+        }
+        if (state.simple || (finding && !state.boarded)) {
+            TripStationMenu(state, name) { position = it }
+            if (state.simple) {
+                Pill(if (position == 0 && !state.boarded) "지금 출발" else "${name}역 출발로 맞추기", PillKind.PRIMARY) {
+                    live { tracker.depart(position, Instant.now()) }
+                }
+                if (state.boarded) {
+                    Pill("${leg.destName}역에 도착했어요", PillKind.SECONDARY, compact = true) { live { tracker.confirmArrival() } }
+                }
+            } else {
+                OnBoardSearch(state, station) { train ->
+                    live {
+                        if (train in tracker.state.value.matches(station, train.status, Instant.now())) {
+                            tracker.selectTrain(train.id, alreadyOnBoard = true)
+                        }
+                    }
+                }
+            }
+        }
+        if (state.sleeping || state.canStartSleep(Instant.now())) {
+            Pill(if (state.sleeping) "깨어 있어요 · 수면 모드 끄기" else "수면 모드 켜기", PillKind.SECONDARY, compact = true) {
+                live { tracker.setSleeping(!state.sleeping, Instant.now()) }
+            }
+            if (state.sleeping) {
+                Label("매 역 알림은 잠시 쉽니다. 예상 도착 3정거장 전과 1정거장 전, 45초 전과 20초 전에 알립니다. 기본 알림과 겹치는 정거장은 건너뜁니다. 무음·방해 금지 모드에서는 소리가 나지 않을 수 있어요.", TextSize.footnote)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TripCountdown(state: TripState) {
+    val p = LocalPalette.current
+    val leg = state.leg
+    val now by produceState(Instant.now()) {
+        while (true) {
+            delay(1000)
+            value = Instant.now()
+        }
+    }
+    val left = state.timeLeft(now)
+    Column(Modifier.fillMaxWidth().colorBlock(p.blockArrival).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Eyebrow("${leg.destName}역 ${if (state.isLastLeg) "하차" else "환승"}까지 · 예상", color = p.onBlock)
+        Label(if (left > 0) "%d:%02d".format(left / 60, left % 60) else "역 이름을 확인하세요",
+            if (left > 0) LARGE_TITLE else TextSize.title3, p.displayWeight, p.onBlock)
+        if (left > 0 && !state.recovering) {
+            Label("${state.displayStops(now)}정거장 남음", TextSize.title3, p.detailWeight, p.onBlock)
+        }
+    }
+}
+
+@Composable
+private fun TripStationMenu(state: TripState, name: String, onSelect: (Int) -> Unit) {
+    val leg = state.leg
+    var menu by remember(leg) { mutableStateOf(false) }
+    Box {
+        Pill("현재 역 · $name ▾", PillKind.SECONDARY, compact = true) { menu = true }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            val count = if (state.simple) leg.stops else leg.stops + 1
+            repeat(count) { i ->
+                DropdownMenuItem(text = { Label(leg.line.stations[leg.path[i]]) },
+                    onClick = { onSelect(i); menu = false })
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnBoardSearch(state: TripState, station: Int, onSelect: (Train) -> Unit) {
+    var status by remember(state.leg) { mutableStateOf(Train.Status.DEPARTED) }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Train.Status.entries.forEach { option ->
+            Pill(option.text, if (status == option) PillKind.PRIMARY else PillKind.SECONDARY, compact = true) { status = option }
+        }
+    }
+    val matches = state.matches(station, status, Instant.now())
+    if (matches.isEmpty()) {
+        Label("조건에 맞는 열차가 없어요. 역과 상태를 확인하거나 다음 갱신을 기다려 주세요.", TextSize.footnote)
+    }
+    matches.forEach { train ->
+        Pill("${train.terminus}행 · ${train.id}${if (train.isExpress) " 급행" else ""}", PillKind.PRIMARY) {
+            onSelect(train)
         }
     }
 }
@@ -745,7 +867,7 @@ private fun TrainSection(
     val train = state.train
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (state.boarded && train != null) {
-            SectionHeader("타고 있는 열차")
+            SectionHeader(if (state.recovering) "마지막으로 확인한 열차" else "타고 있는 열차")
             Row(Modifier.fillMaxWidth().hairlineCard().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(36.dp).background(rgb(line.hex), CircleShape), contentAlignment = Alignment.Center) {
                     Icon(Icons.Train, contentDescription = null, tint = if (line.darkTextOnBadge) Color.Black else Color.White, modifier = Modifier.size(18.dp))

@@ -28,7 +28,7 @@ struct TripView: View {
                         if tracker.quotaExceeded && tracker.phase != .arrived { quotaBanner }
                         if model.notificationsDenied && tracker.phase != .arrived { notificationBanner }
                         if tracker.phase == .arrived { arrivedCard } else { header }
-                        sign
+                        if !tracker.recovering && !tracker.simple { sign }
                     }
                     .id(tracker.id)
                     .transition(.opacity)
@@ -37,11 +37,24 @@ struct TripView: View {
                     } else {
                         if canChooseRoute { routeChooser }
                         VStack(spacing: 20) {
-                            trackCard
-                            // 언제 도착하는지가 먼저 보이도록 열차 목록보다 위에 둔다.
-                            arrivalCard
-                            trainSection
-                            status
+                            TripTools(tracker: tracker).id(tracker.legIndex)
+                            if tracker.recovering {
+                                Button("\(tracker.leg.destName)역에 도착했어요") { tracker.confirmArrival() }
+                                    .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+                            }
+                            if let next = tracker.nextTrain(now: Date()) {
+                                Button("다음 열차로 변경 · \(next.train.terminus)행 \(next.id)") {
+                                    if tracker.nextTrain(now: Date())?.id == next.id { tracker.selectTrain(next.id) }
+                                }
+                                .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+                            }
+                            if !tracker.simple {
+                                trackCard
+                                // 언제 도착하는지가 먼저 보이도록 열차 목록보다 위에 둔다.
+                                arrivalCard
+                                trainSection
+                                status
+                            }
                         }
                         .id(tracker.id)
                         .transition(.opacity)
@@ -134,7 +147,7 @@ struct TripView: View {
         VStack(alignment: .leading, spacing: 8) {
             // 큰 제목은 가늘게 쓰고, 지금 역 이름만 굵게 해서 굵기로 눈에 띄게 한다.
             Group {
-                if case .riding(let n) = tracker.phase, n > 0 {
+                if case .riding(let n) = tracker.phase, n > 0, !tracker.recovering {
                     Text("이번 정거장은 ") + Text(tracker.currentStationName).fontWeight(.semibold) + Text("입니다")
                 } else {
                     Text(tracker.headline)
@@ -257,7 +270,7 @@ struct TripView: View {
     }
 
     private func trackHint(_ shown: Int) -> String {
-        if shown > tracker.legIndex { return "갈아탈 구간을 미리 보고 있습니다. 탈 열차는 환승역에 닿으면 가장 먼저 오는 것으로 자동으로 정해집니다." }
+        if shown > tracker.legIndex { return "갈아탈 구간을 미리 보고 있습니다. 환승역에 도착하면 이동 시간을 고려해 열차를 자동으로 고릅니다." }
         if shown < tracker.legIndex { return "이미 지나온 구간입니다." }
         return tracker.train == nil ? "노선 위의 열차를 누르면 그 열차로 안내합니다." : "다른 열차를 누르면 그 열차로 바꿉니다."
     }
@@ -266,12 +279,12 @@ struct TripView: View {
     private var liveIndicator: some View {
         TimelineView(.periodic(from: .now, by: 5)) { context in
             // 한도를 넘은 뒤에는 방금 받은 위치가 있어도 더 갱신되지 않으므로 실시간이라고 하지 않는다.
-            let fresh = !tracker.quotaExceeded && (tracker.lastUpdated.map { context.date.timeIntervalSince($0) < 45 } ?? false)
+            let fresh = !tracker.recovering && tracker.errorMessage == nil && tracker.phase != .lost && !tracker.quotaExceeded && (tracker.lastUpdated.map { context.date.timeIntervalSince($0) < 45 } ?? false)
             HStack(spacing: 5) {
                 Circle()
                     .fill(fresh ? Theme.success : Theme.hairline)
                     .frame(width: 7, height: 7)
-                Text(fresh ? "실시간" : tracker.quotaExceeded ? "갱신 멈춤" : "확인 중")
+                Text(fresh ? "실시간" : tracker.quotaExceeded ? "갱신 멈춤" : tracker.recovering ? "예상 안내" : "확인 중")
                     .font(Theme.font(.caption2).monospaced())
                     .tracking(0.4)
                     .foregroundStyle(Theme.ink)
@@ -473,7 +486,7 @@ struct TripView: View {
             if tracker.phase == .arrived {
                 EmptyView()
             } else if tracker.boarded, let train = tracker.train {
-                sectionHeader("타고 있는 열차")
+                sectionHeader(tracker.recovering ? "마지막으로 확인한 열차" : "타고 있는 열차")
                 // 열차를 잘못 골랐을 때, 타기 전 상태로 돌아가 다시 고르는 버튼.
                 let reselect = Button("다시 고르기") { tracker.clearTrain() }
                     .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))

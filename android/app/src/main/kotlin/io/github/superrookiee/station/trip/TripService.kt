@@ -154,7 +154,7 @@ class TripService : Service() {
         val title: String,
         val detail: String,
         // 지금 구간의 끝(환승역 또는 도착역)까지 남은 정거장 수
-        val stopsLeft: Int,
+        val stopsLeft: Int?,
         // 최종 도착 예상 시각 (분 단위)
         val arrival: Instant,
         // 구간마다 노선 색과 정거장 수
@@ -168,7 +168,7 @@ class TripService : Service() {
         constructor(state: TripState) : this(
             title = state.headline,
             // 알림은 한 줄이 짧아서, 앱 화면보다 줄인 문구를 쓴다.
-            detail = when (val phase = state.phase) {
+            detail = if (state.recovering) state.subheadline else when (val phase = state.phase) {
                 Phase.Arrived -> "안내를 마쳤습니다."
                 Phase.Lost -> "앱에서 다른 열차를 골라 주세요."
                 is Phase.Riding if phase.stops == 0 -> state.subheadline
@@ -178,12 +178,13 @@ class TripService : Service() {
                     "${state.leg.destName} 환승 · ${state.destName}까지 ${state.stopsToFinal}정거장"
                 }
             },
-            stopsLeft = state.stopsToLegEnd,
+            stopsLeft = if (state.recovering) null else state.stopsToLegEnd,
             arrival = Instant.now().plusSeconds(state.secondsToFinal.toLong()).plusSeconds(30).truncatedTo(ChronoUnit.MINUTES),
             legs = state.legs.map { (0xFF000000.toInt() or it.line.hex) to it.stops },
             done = state.legs.sumOf { it.stops } - state.stopsToFinal,
             lineColor = 0xFF000000.toInt() or state.leg.line.hex,
-            idle = state.phase == Phase.Choosing || state.phase == Phase.Lost,
+            idle = state.phase == Phase.Choosing || state.phase == Phase.Lost ||
+                (state.recovering && state.secondsToLegEnd <= 0),
         )
     }
 
@@ -215,7 +216,7 @@ class TripService : Service() {
             val total = shown.legs.sumOf { it.second }
             builder
                 .setSubText("${clock.format(shown.arrival)} 도착 예상")
-                .setShortCriticalText(if (shown.stopsLeft > 0) "${shown.stopsLeft}정거장" else "하차")
+                .setShortCriticalText(shown.stopsLeft?.let { if (it > 0) "${it}정거장" else "하차" } ?: "예상")
                 .setColor(shown.lineColor)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && total > 0) {
                 // 구간마다 노선 색으로 나눈 진행 막대 위를 열차가 지나간다.

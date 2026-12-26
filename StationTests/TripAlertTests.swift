@@ -23,7 +23,15 @@ final class TripAlertTests: XCTestCase {
         var trains: [Train] = []
         /// 정해 두면 열차 대신 이 오류를 낸다.
         var failure: Error?
+        var due: [String: Date] = [:]
+        var calls = 0
+        func arrivals(at station: String, on line: SubwayLine) async throws -> Arrivals {
+            calls += 1
+            return Arrivals(due: due, unsupported: due.isEmpty)
+        }
+
         func trains(on line: SubwayLine) async throws -> [Train] {
+            calls += 1
             if let failure { throw failure }
             return trains
         }
@@ -158,6 +166,167 @@ final class TripAlertTests: XCTestCase {
         XCTAssertEqual(tracker.legIndex, 1)
         XCTAssertEqual(tracker.phase, .choosing)
         XCTAssertTrue(notifier.pending.isEmpty, "앞 구간의 예약이 다음 구간에서 울리면 안 된다")
+    }
+
+    func testMissingTrainKeepsEstimatesUntilRealArrival() async throws {
+        let tracker = try riding(from: "서현", to: "선릉")
+        defer { tracker.stop() }
+        await move(tracker, remaining: 1)
+        let pending = notifier.pending
+        service.trains = []
+        for _ in 0..<4 { await tracker.refresh() }
+        XCTAssertTrue(tracker.recovering)
+        XCTAssertEqual(tracker.phase, .riding(1))
+        XCTAssertEqual(notifier.pending, pending)
+        XCTAssertEqual(notifier.sent, ["곧 내리실 역입니다"])
+        await move(tracker, remaining: 0, status: .arrived)
+        XCTAssertFalse(tracker.recovering)
+        XCTAssertEqual(tracker.phase, .arrived)
+        XCTAssertTrue(notifier.pending.isEmpty)
+    }
+
+    func testConfirmMissingTransferOnlyOnce() async throws {
+        let tracker = try riding(from: "서현", to: "강남", via: "수서")
+        defer { tracker.stop() }
+        await move(tracker, remaining: 1)
+        tracker.confirmArrival()
+        XCTAssertEqual(tracker.legIndex, 0)
+        service.trains = []
+        for _ in 0..<3 { await tracker.refresh() }
+        XCTAssertEqual(tracker.legIndex, 0)
+        XCTAssertEqual(tracker.activityState.stage, .lost)
+        tracker.confirmArrival()
+        tracker.confirmArrival()
+        XCTAssertEqual(tracker.legIndex, 1)
+        XCTAssertEqual(tracker.phase, .choosing)
+        XCTAssertNotNil(tracker.saved.transferReadyAt)
+        XCTAssertTrue(notifier.pending.isEmpty)
+        XCTAssertEqual(notifier.sent, ["곧 환승역입니다"])
+    }
+
+    func testTransferWaitsForWalkAndAllowsSwitch() async throws {
+        let tracker = try riding(from: "서현", to: "강남", via: "수서")
+        defer { tracker.stop() }
+        let ready = Date().addingTimeInterval(180)
+        tracker.restore(.init(legIndex: 1, boarded: false, soonSent: false, endSent: false, transferReadyAt: ready))
+        let leg = tracker.leg
+        let approach = leg.line.approach(to: leg.board, increasing: leg.increasing, count: 5)
+        service.trains = approach.enumerated().map { i, station in
+            Train(id: "N" + String(i), stationIndex: station, status: .departed,
+                  increasing: leg.increasing, terminus: "성수", isExpress: false, isLast: false, receivedAt: Date())
+        }
+        await tracker.refresh()
+        let now = ready.addingTimeInterval(-180)
+        tracker.pickTransfer(now: now.addingTimeInterval(-900))
+        XCTAssertNil(tracker.trainNo)
+        service.due = ["N4": ready.addingTimeInterval(-90), "N3": ready.addingTimeInterval(-30), "N2": ready]
+        await tracker.refreshArrivals()
+        tracker.pickTransfer(now: now)
+        XCTAssertEqual(tracker.trainNo, "N2")
+        let next = try XCTUnwrap(tracker.nextTrain(now: Date()))
+        tracker.selectTrain(next.id)
+        XCTAssertEqual(tracker.trainNo, next.id)
+        XCTAssertNil(tracker.transferReadyAt)
+    }
+
+    func testSimpleTripRestoresAndTransfersWithoutRequests() async throws {
+        let legs = try XCTUnwrap(RoutePlanner.options(from: "서현", to: "강남", via: "수서").first?.legs)
+        let tracker = TripTracker(legs: legs, service: service, settings: settings, notifier: notifier, simple: true)
+        let now = Date(timeIntervalSince1970: 1_900_000_000)
+        tracker.start()
+        await tracker.refresh()
+        await tracker.refreshArrivals()
+        tracker.depart(at: 0, now: now)
+        let original = try XCTUnwrap(notifier.pending[TripTracker.arrivalID])
+        tracker.setSleeping(true, now: now)
+        tracker.depart(at: 1, now: now)
+        let adjusted = try XCTUnwrap(notifier.pending[TripTracker.arrivalID])
+        XCTAssertLessThan(adjusted, original)
+        let saved = try JSONDecoder().decode(TripTracker.Saved.self, from: JSONEncoder().encode(tracker.saved))
+        let restored = TripTracker(legs: legs, service: service, settings: settings, notifier: notifier)
+        restored.restore(saved)
+        restored.start()
+        XCTAssertTrue(restored.simple && restored.sleeping && restored.boarded)
+        XCTAssertFalse(restored.recovering)
+        XCTAssertEqual(restored.activityState.stage, .estimated)
+        XCTAssertEqual(restored.displayStops(now: now), legs[0].stops - 1)
+        XCTAssertEqual(restored.displayStops(now: now.addingTimeInterval(adjusted)), 0)
+        XCTAssertEqual(restored.timeLeft(now: now.addingTimeInterval(10)), Int(ceil(adjusted)) - 10)
+        restored.confirmArrival()
+        XCTAssertEqual(restored.legIndex, 1)
+        XCTAssertFalse(restored.sleeping)
+        XCTAssertTrue(notifier.pending.isEmpty)
+        restored.depart(at: restored.leg.stops - 1, now: now)
+        XCTAssertEqual(notifier.pending.count, 1)
+        restored.confirmArrival()
+        XCTAssertEqual(restored.phase, .arrived)
+        XCTAssertTrue(notifier.pending.isEmpty)
+        XCTAssertEqual(service.calls, 0)
+    }
+
+    func testSleepCanBeDismissedWithoutLosingNormalAlerts() async throws {
+        let tracker = try riding(from: "서현", to: "선릉")
+        defer { tracker.stop() }
+        await move(tracker, remaining: 6)
+        let normal = notifier.pending
+        tracker.setSleeping(true, now: Date())
+        XCTAssertEqual(notifier.pending.count, normal.count + 3)
+        XCTAssertNil(notifier.pending["wake-one"])
+        tracker.setSleeping(false, now: Date())
+        XCTAssertEqual(notifier.pending, normal)
+        tracker.setSleeping(true, now: Date())
+        await move(tracker, remaining: 0, status: .approaching)
+        XCTAssertFalse(tracker.sleeping)
+        XCTAssertTrue(notifier.pending.isEmpty)
+    }
+
+    func testOnBoardMatchesStationDirectionStatusAndFreshness() async throws {
+        let legs = try XCTUnwrap(RoutePlanner.options(from: "서현", to: "선릉").first?.legs)
+        let tracker = TripTracker(legs: legs, service: service, settings: settings, notifier: notifier)
+        defer { tracker.stop() }
+        let leg = tracker.leg, now = Date()
+        let at = leg.path[1]
+        func train(_ id: String, _ direction: Bool, _ age: Double) -> Train {
+            Train(id: id, stationIndex: at, status: .departed, increasing: direction, terminus: "왕십리",
+                  isExpress: false, isLast: false, receivedAt: now.addingTimeInterval(-age))
+        }
+        service.trains = [train("A", leg.increasing, 2), train("B", !leg.increasing, 2), train("C", leg.increasing, 150)]
+        await tracker.refresh()
+        XCTAssertEqual(tracker.matches(station: at, status: .departed, now: now).map(\.id), ["A"])
+        XCTAssertTrue(tracker.matches(station: at, status: .arrived, now: now).isEmpty)
+        XCTAssertTrue(tracker.matches(station: at, status: .departed, now: now.addingTimeInterval(60)).isEmpty)
+        tracker.selectTrain("A", alreadyOnBoard: true)
+        XCTAssertEqual(tracker.phase, .riding(leg.stops - 1))
+    }
+
+    func testDelayDoesNotRepeatElapsedSleepWarning() throws {
+        let tracker = try riding(from: "서현", to: "선릉")
+        let alerts = SleepAlerts(notifier: notifier)
+        let now = Date(timeIntervalSince1970: 1_900_000_000)
+        func update(_ elapsed: Double) {
+            alerts.update(leg: tracker.leg, train: nil, remaining: 1, normalWarning: 1, isLastLeg: true,
+                          end: now.addingTimeInterval(elapsed + 60), now: now.addingTimeInterval(elapsed))
+        }
+        update(0)
+        XCTAssertEqual(notifier.pending.removeValue(forKey: "wake-45"), 15)
+        update(16)
+        XCTAssertNil(notifier.pending["wake-45"])
+        XCTAssertEqual(notifier.pending["wake-20"], 40)
+        alerts.cancel()
+        XCTAssertTrue(notifier.pending.isEmpty)
+    }
+
+    func testSleepPausesStationAlertsOnlyUntilDismissed() async throws {
+        let tracker = try riding(from: "서현", to: "선릉")
+        defer { tracker.stop() }
+        settings.stationAlerts = true
+        await move(tracker, remaining: 6)
+        tracker.setSleeping(true, now: Date())
+        await move(tracker, remaining: 5, status: .arrived)
+        XCTAssertTrue(notifier.sent.isEmpty)
+        tracker.setSleeping(false, now: Date())
+        await move(tracker, remaining: 4, status: .arrived)
+        XCTAssertEqual(notifier.sent.count, 1)
     }
 
     func testStationAlertsFollowTheSetting() async throws {

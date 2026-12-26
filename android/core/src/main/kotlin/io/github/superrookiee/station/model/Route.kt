@@ -12,6 +12,10 @@ data class Leg(
     val boardName: String get() = line.stations[board]
     val destName: String get() = line.stations[dest]
     val stops: Int get() = path.size - 1
+
+    // 내릴 역에서 정차하는 시간은 도착 시각에 포함하지 않는다.
+    fun arrivalSeconds(remaining: Int, train: Train? = null): Double =
+        line.secondsAlong(path.takeLast(remaining + 1), train) - SubwayLine.DWELL_SECONDS
 }
 
 class StationEntry(val name: String, val lines: List<SubwayLine>) {
