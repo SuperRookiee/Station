@@ -1,0 +1,75 @@
+# 스테이션 (Station)
+
+수도권 지하철에서 내릴 역을 놓치지 않게 알려 주는 앱이다. 도착역을 고르면 환승을 포함한 경로를 찾고, 사용자가 탄 열차의 실시간 위치를 따라가며 하차·환승 시점에 알림과 음성으로 알린다. iOS 판(SwiftUI)이 원본이고, 안드로이드 판(Kotlin, Jetpack Compose)은 그것을 옮긴 것이다. 서버는 없고, 밖으로 나가는 통신은 서울시 실시간 지하철 API 하나뿐이다.
+
+## 폴더
+
+| 경로 | 내용 |
+|---|---|
+| `Station/` | iOS 앱. `App/`(상태와 안내 로직), `Models/`(노선·경로·급행·환승), `Services/`(API, 알림, 위치, 음성, 키체인), `Views/` |
+| `Shared/` | 앱과 위젯 확장이 함께 쓰는 코드: `Theme.swift`(테마 7벌), `TripActivityAttributes.swift`, 글꼴 |
+| `StationWidgets/` | 잠금 화면과 다이내믹 아일랜드의 Live Activity |
+| `StationTests/` | XCTest. 가짜 운행 데이터는 `Support.swift`의 `MockTrainService`와 `Fixture` |
+| `android/core/` | 안드로이드에 기대지 않는 순수 Kotlin 모듈(모델, `TrainService`, `TripTracker`). JVM에서 바로 테스트한다 |
+| `android/app/` | Compose 화면, 포그라운드 서비스(`trip/TripService.kt`), 알림, 설정 |
+| `Config/` | 원본 자료(`*.json`), 생성 스크립트(`gen_*.py`), 빌드 설정(`*.xcconfig`, `Info.plist`), `export.sh` |
+
+`Export/`와 `build/`는 산출물이고 저장소에 올리지 않는다.
+
+## 핵심 구조
+
+iOS와 안드로이드는 같은 이름의 타입을 같은 역할로 쓴다. 한쪽을 읽으면 다른 쪽도 찾을 수 있다.
+
+- `SubwayLine`: 운행 계통 하나와 그 역 순서. 역 배열의 인덱스가 곧 노선 위의 위치다. 지선이 있는 노선은 같은 `name`으로 계통마다 하나씩 만든다.
+- `Train`: 열차 한 대의 위치. 좌표가 아니라 "어느 역에 진입·도착·출발"로 표현된다.
+- `RoutePlanner`(`Route.swift`): 역 이름 두 개로 최단 경로를 찾아 `Leg`(갈아타지 않는 구간) 배열로 돌려준다. 경유역과 경로 종류(`RouteOption`)를 고를 수 있다.
+- `TripTracker`: 안내의 중심이다. `Leg`를 차례로 따라가며 고른 열차의 위치로 단계(`choosing`, `waiting(n)`, `riding(n)`, `arrived`, `lost`)를 계산하고 알림을 보낸다. 다음 호출까지의 간격은 `pollSeconds`가 정한다.
+- `TrainService` / `SeoulTrainService`: `http://swopenapi.seoul.go.kr/api/subway/{키}/json/...`의 `realtimePosition`(열차 위치)과 `realtimeStationArrival`(도착 예정)을 부른다.
+- `Express`: 급행 열차가 어느 역에 서는지 판별한다. 코레일 노선은 시각표의 열차 번호로, 번호를 모르면 행선지로 좁힌다. 확신할 수 없으면 사용자가 확인하도록 표시한다.
+- `FastTransfer`: 환승 통로와 가까운 칸·문. `Holidays`: 평일·휴일 시각표 판별. `NetworkMap`: 실제 좌표에 놓은 노선도.
+- `AppModel`: 앱 전체 상태(출발역, 최근·즐겨찾기, 출퇴근 경로, 진행 중인 안내의 저장과 복원). `AppSettings`: 사용자 설정.
+
+플랫폼에 따라 다른 점:
+
+- iOS는 앱이 화면에 떠 있을 때만 열차 위치를 확인한다. 앱을 내려 두면 미리 걸어 둔 예상 시각 알림(`fallbackID`, `arrivalID`)과 Live Activity의 남은 시간 표시에 기댄다.
+- 안드로이드는 `TripService`(포그라운드 서비스)가 앱을 내려 둬도 계속 추적하고, `TripTracker`는 바뀌지 않는 `TripState`를 내보내 화면이 그것만 보고 그린다.
+- 안드로이드에는 위젯과 단축어가 아직 없다. iOS에는 Siri 단축어(`App/Shortcuts.swift`)가 있다.
+
+## 지켜야 할 제약
+
+- **호출 한도**: 인증키 하나에 하루 1,000회다(위치 조회와 도착 조회를 합쳐 센다). 호출을 늘리는 변경은 `pollSeconds`의 간격 규칙을 함께 본다. 호출 사이에는 역 사이 운행 시간으로 화면의 열차를 어림해 움직인다.
+- **인증키**: 저장소에 넣지 않는다. `Config/Secrets.xcconfig`(gitignore됨)의 `SEOUL_API_KEY`를 두 앱의 빌드가 함께 읽는다. 키가 없으면 공개 샘플 키로 동작하고 노선당 열차가 5대까지만 보인다. 사용자가 넣은 키는 iOS 키체인에 둔다.
+- **HTTP**: 서울시 서버는 HTTPS를 받지 않는다. 그 호스트 하나만 예외로 열어 두었다(`Config/Info.plist`, 안드로이드 `network_security_config.xml`). 키가 주소에 들어가므로 오류 문구나 로그에 주소를 내보내지 않는다.
+- **개인정보**: 수집하지 않는다. 위치는 가까운 역을 찾는 데만 쓰고 저장하거나 보내지 않는다. 다루는 정보가 달라지면 `PRIVACY.md`도 고친다.
+- **생성 파일**: `Station/Models/`의 `LineCatalog.swift`, `ExpressData.swift`, `FastTransferData.swift`, `SegmentTimeData.swift`, `StationCoordinates.swift`와 `android/core/src/main/resources/data/*.json`은 직접 고치지 않는다. `Config/`의 원본을 고친 뒤 스크립트로 다시 만든다. 각 스크립트 맨 위에 사용법이 있다.
+- **양쪽 맞추기**: 모델 로직이나 자료 규칙을 바꾸면 iOS와 안드로이드를 함께 고친다. 자료를 거르는 규칙은 iOS 쪽 `gen_*.py`와 `gen_android.py`가 같아야 한다.
+- **디자인 규칙**: 화면은 색과 글꼴을 직접 정하지 않고 `Theme`에서 꺼내 쓴다. 회색 글씨 대신 굵기와 크기로 위아래를 나누고, 누르는 것은 알약 모양, 아이콘 버튼은 동그라미다. 노선 색은 어느 테마에서나 그대로 둔다. 자세한 규칙은 `Shared/Theme.swift`의 `Theme` 주석에 있다.
+
+## 빌드와 테스트
+
+iOS (Xcode 16 이상, iOS 17 이상, Swift 5). 프로젝트가 폴더 동기화 그룹을 쓰므로 새 파일을 만들어도 `project.pbxproj`를 고칠 필요가 없다.
+
+```bash
+xcodebuild test -project Station.xcodeproj -scheme Station -destination 'platform=iOS Simulator,name=iPhone 18 Pro'
+```
+
+안드로이드 (JDK 25, Android SDK 플랫폼 37.2, minSdk 26). JDK는 `/opt/homebrew/opt/openjdk@25`에 있고 PATH에 들어 있지 않으므로 `JAVA_HOME`으로 지정한다. SDK 위치는 `android/local.properties`의 `sdk.dir`에 적는다.
+
+```bash
+cd android && JAVA_HOME=/opt/homebrew/opt/openjdk@25 ./gradlew :core:test :app:assembleDebug
+```
+
+원본 자료를 고친 뒤 안드로이드 자료 다시 만들기:
+
+```bash
+python3 Config/gen_android.py Config Station/Models/StationCoordinates.swift android/core/src/main/resources/data
+```
+
+`Config/export.sh`는 두 앱을 빌드해 `Export/`에 ipa와 apk를 만들고 연결된 아이폰에 설치한다. `--no-install`을 붙이면 설치를 건너뛴다.
+
+## 작업 방식
+
+- 주석, 화면 문구, 커밋 메시지는 한국어로 쓴다. 주석은 "~한다" 꼴의 평서문이고, 무엇을 하는지보다 왜 그렇게 하는지를 적는다.
+- 로직을 바꾸면 테스트를 함께 고친다. 시간에 기대는 로직은 `now`를 인자로 받아 테스트할 수 있게 한다(`TripTracker.pollSeconds`, `Express.stop` 참고).
+- 커밋과 푸시는 하지 않는다. 사용자가 직접 하므로 실행할 명령만 알려 준다.
+- 사용자에게는 한국어로 답한다.
