@@ -104,6 +104,7 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
         private set
 
     // 지금 하고 있는 안내. 없으면 null.
+    var simpleNextTrip by mutableStateOf(false)
     var trip by mutableStateOf<TripTracker?>(null)
         private set
 
@@ -359,9 +360,11 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
     }
 
     private fun begin(option: RouteOption, restoring: TripTracker.Saved? = null) {
+        val simple = restoring?.simple ?: trip?.state?.value?.simple ?: simpleNextTrip
+        simpleNextTrip = false
         trip?.stop()
         routeKind = option.kind
-        val tracker = TripTracker(option.legs, via, service, settings, notifier, viewModelScope)
+        val tracker = TripTracker(option.legs, via, service, settings, notifier, viewModelScope, simple = simple)
         trip = tracker
         tracker.onUpdate = {
             if (trip === tracker) {
@@ -389,7 +392,7 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
     // 잠금 화면과 알림창의 안내 현황을 지금 상태에 맞춘다. 안내를 시작하고 끝낼 때, 설정을 바꿨을 때, 앱이 다시 떴을 때 부른다.
     // 현황이 떠 있는 동안에는 앱을 내려 둬도 열차 위치를 계속 확인한다.
     fun syncLive() {
-        val shown = trip?.takeIf { settings.liveActivity && it.phase != TripTracker.Phase.Arrived }
+        val shown = trip?.takeIf { settings.liveActivity && !it.state.value.simple && it.phase != TripTracker.Phase.Arrived }
         TripLive.tracker.value = shown
         // 내리는 것은 서비스가 스스로 한다.
         if (shown != null) TripService.start(getApplication())

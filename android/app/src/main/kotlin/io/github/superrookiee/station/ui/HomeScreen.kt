@@ -156,7 +156,7 @@ private fun HomeList(model: AppModel, onSearchDestination: () -> Unit) {
                         Label("오늘 실시간 조회 횟수를 모두 썼습니다", TextSize.subheadline, FontWeight.SemiBold, p.onBlock)
                         Spacer(Modifier.size(3.dp))
                         Label(
-                            "하루 ${"%,d".format(SeoulTrainService.DAILY_QUOTA)}번까지만 받을 수 있어, 내일까지 열차 위치와 알림이 나오지 않습니다.",
+                            "하루 ${"%,d".format(SeoulTrainService.DAILY_QUOTA)}번까지만 받을 수 있어, 내일까지 실시간 조회가 어렵습니다. 간편 알림은 사용할 수 있어요.",
                             TextSize.footnote, color = p.onBlock,
                         )
                     }
@@ -197,7 +197,12 @@ private fun HomeList(model: AppModel, onSearchDestination: () -> Unit) {
                 }
                 row { PlaceRow(Icons.Place, "도착", null, "도착역 검색", onClick = onSearchDestination) }
             }
+            Row(Modifier.fillMaxWidth().padding(horizontal = CardMetrics.padding, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Label("간편 알림", TextSize.subheadline, FontWeight.Medium, modifier = Modifier.weight(1f))
+                AppSwitch(model.simpleNextTrip, { model.simpleNextTrip = it })
+            }
             val note = when {
+                model.simpleNextTrip -> "이번 안내는 열차를 조회하지 않습니다. 탑승 후 ‘지금 출발’을 누르면 역간 운행 시간으로 알립니다."
                 model.departure == null -> "처음이라면 출발역부터 정해 주세요. 한 번 정하면 기억해 둡니다."
                 model.via != null -> "경유역은 이번 안내에만 쓰입니다. × 단추로 지울 수 있습니다."
                 else -> null

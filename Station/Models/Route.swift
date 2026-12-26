@@ -12,6 +12,11 @@ struct Leg {
     var boardName: String { line.stations[board] }
     var destName: String { line.stations[dest] }
     var stops: Int { path.count - 1 }
+
+    /// 내릴 역에서 정차하는 시간은 도착 시각에 포함하지 않는다.
+    func arrivalSeconds(remaining: Int, train: Train? = nil) -> TimeInterval {
+        line.seconds(along: Array(path.suffix(remaining + 1)), by: train) - SubwayLine.dwellSeconds
+    }
 }
 
 struct StationEntry: Identifiable {

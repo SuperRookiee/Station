@@ -93,13 +93,14 @@ private struct LockScreenView: View {
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 if state.stage != .arrived {
+                    let estimated = context.isStale || state.stage == .lost || state.stage == .estimated
                     HStack(spacing: 4) {
                         Circle()
-                            .fill(context.isStale ? Color.clear : spec.success.color)
-                            .overlay { if context.isStale { Circle().strokeBorder(ink, lineWidth: 1) } }
+                            .fill(estimated ? Color.clear : spec.success.color)
+                            .overlay { if estimated { Circle().strokeBorder(ink, lineWidth: 1) } }
                             .frame(width: 6, height: 6)
-                        Text(context.isStale ? "예상 시각 기준" : "실시간")
-                            .font(state.spec.font(.caption2).weight(context.isStale ? .semibold : .regular))
+                        Text(estimated ? "예상 시각 기준" : "실시간")
+                            .font(state.spec.font(.caption2).weight(estimated ? .semibold : .regular))
                             .lineLimit(1)
                     }
                 }
@@ -244,5 +245,6 @@ private func icon(for state: TripActivityAttributes.ContentState) -> String {
     case .alighting: state.isTransfer ? "arrow.triangle.swap" : "figure.walk"
     case .arrived: "checkmark"
     case .lost: "questionmark"
+    case .estimated: "timer"
     }
 }

@@ -57,6 +57,7 @@ class TripTracker(
     private val notifier: TripNotifying,
     // 위치 확인을 돌리는 곳
     private val scope: CoroutineScope,
+    simple: Boolean = false,
 ) {
     sealed interface Phase {
         // 탈 열차를 아직 고르지 않음
@@ -73,7 +74,7 @@ class TripTracker(
         data object Lost : Phase
     }
 
-    private val mutableState = MutableStateFlow(TripState(legs = legs, via = via))
+    private val mutableState = MutableStateFlow(TripState(legs = legs, via = via, simple = simple))
 
     // 화면에 그릴 지금 상태. 바뀔 때마다 새 값이 나간다.
     val state: StateFlow<TripState> = mutableState.asStateFlow()
@@ -145,6 +146,7 @@ class TripTracker(
     // 서버가 알려 준, 열차가 승차역에 들어올 시각. 남은 시간을 주는 노선에서만 채워진다.
     val arrivals: Map<String, Instant> get() = s.arrivals
 
+    private val sleepAlerts = SleepAlerts(notifier)
     private var job: Job? = null
 
     // 상태가 바뀔 수 있는 시점마다 불린다. 안내를 저장해 두는 데 쓴다.
@@ -156,9 +158,6 @@ class TripTracker(
     private var lastAnnouncedStation: Int? = null
     private var soonSent = false
     private var endSent = false
-
-    // 환승 뒤에는 가장 먼저 오는 열차를 자동으로 고른다.
-    private var autoPick = false
 
     // 고른 열차가 보이는 동안 함께 보였던 열차 번호
     private val knownTrainIDs = HashSet<String>()
@@ -197,6 +196,10 @@ class TripTracker(
         val lastAnnouncedStation: Int? = null,
         // 타기 전에는 열차가 승차역까지 남은 정거장, 탄 뒤에는 구간 끝까지 남은 정거장
         val stops: Int? = null,
+        val transferReadyMillis: Long? = null,
+        val estimatedEndMillis: Long? = null,
+        val simple: Boolean = false,
+        val sleeping: Boolean = false,
     )
 
     val saved: Saved
@@ -206,26 +209,29 @@ class TripTracker(
                 is Phase.Riding -> phase.stops
                 else -> null
             }
-            return Saved(legIndex, trainNo, boarded, soonSent, endSent, lastAnnouncedStation, stops)
+            return Saved(legIndex, trainNo, boarded, soonSent, endSent, lastAnnouncedStation, stops,
+                s.transferReadyAt?.toEpochMilli(), s.estimatedEnd?.toEpochMilli(), s.simple, s.sleeping)
         }
 
     // 저장해 둔 상태로 되돌린다. `start()` 전에 부른다. 열차 위치는 다음 갱신에서 다시 맞춰진다.
     fun restore(saved: Saved) {
         if (saved.legIndex !in legs.indices) return
-        val boarded = saved.trainNo != null && saved.boarded
+        val boarded = (saved.trainNo != null || saved.simple && saved.estimatedEndMillis != null) && saved.boarded
         soonSent = saved.soonSent
         endSent = saved.endSent
         lastAnnouncedStation = saved.lastAnnouncedStation
         val leg = legs[saved.legIndex]
-        val phase = if (saved.trainNo == null) {
-            autoPick = saved.legIndex > 0   // 환승 뒤 열차를 기다리던 중이었다
+        val phase = if (saved.trainNo == null && !boarded) {
             Phase.Choosing
         } else if (boarded) {
             Phase.Riding(minOf(saved.stops ?: leg.stops, leg.stops))
         } else {
             Phase.Waiting(saved.stops ?: 0)
         }
-        s = s.copy(legIndex = saved.legIndex, trainNo = saved.trainNo, boarded = boarded, phase = phase)
+        s = s.copy(legIndex = saved.legIndex, trainNo = saved.trainNo, boarded = boarded, phase = phase,
+            simple = saved.simple, sleeping = boarded && saved.sleeping,
+            recovering = boarded && !saved.simple, transferReadyAt = saved.transferReadyMillis?.let(Instant::ofEpochMilli),
+            estimatedEnd = saved.estimatedEndMillis?.let(Instant::ofEpochMilli))
     }
 
     val leg: Leg get() = s.leg
@@ -262,6 +268,7 @@ class TripTracker(
 
     // 타기 전에만, 승차역으로 오는 열차의 도착 예정 시각을 받는다. 남은 시간을 주지 않는 노선이면 한 번 묻고 그만둔다.
     suspend fun refreshArrivals() {
+        if (s.simple) return
         val index = legIndex
         val leg = leg
         if (boarded || blocked || arrivalsUnsupported || candidates.isEmpty()) return
@@ -297,6 +304,7 @@ class TripTracker(
 
     // 따로 보고 있는 구간의 열차를 받는다. 지금 구간과 같은 노선이면 이미 받은 것을 쓴다.
     suspend fun refreshPreview() {
+        if (s.simple) return
         val index = previewIndex ?: return
         if (index !in legs.indices || index == legIndex || blocked) return
         val target = legs[index]
@@ -320,7 +328,7 @@ class TripTracker(
 
     private val nextPollSeconds: Double
         get() = pollSeconds(
-            phase = phase,
+            phase = if (s.recovering) Phase.Lost else phase,
             idle = idleSince?.let { seconds(it, Instant.now()) } ?: 0.0,
             errors = errorStreak,
             blocked = blocked,
@@ -330,6 +338,10 @@ class TripTracker(
     // 위치 확인을 (다시) 시작한다. 사용자가 열차를 고르거나 앱으로 돌아왔을 때도 불리므로, 오래 방치된 것으로 치던 시간을 지운다.
     fun start() {
         job?.cancel()
+        if (s.simple) {
+            onUpdate?.invoke()
+            return
+        }
         idleSince = null
         job = scope.launch {
             while (isActive) {
@@ -337,7 +349,8 @@ class TripTracker(
                 if (phase == Phase.Arrived) return@launch
                 refreshPreview()
                 refreshArrivals()
-                if (phase == Phase.Choosing || phase == Phase.Lost) {
+                if (isActive) pickTransfer(Instant.now())
+                if (phase == Phase.Choosing || phase == Phase.Lost || s.recovering) {
                     if (idleSince == null) idleSince = Instant.now()
                 } else {
                     idleSince = null
@@ -348,6 +361,7 @@ class TripTracker(
     }
 
     fun stop() {
+        cancelSleep()
         job?.cancel()
         job = null
         notifier.cancel(FALLBACK_ID)
@@ -355,10 +369,11 @@ class TripTracker(
     }
 
     // 탈 열차를 고르거나 다른 열차로 바꾼다.
-    fun selectTrain(id: String) {
-        if (id == trainNo) return
+    fun selectTrain(id: String, alreadyOnBoard: Boolean = false) {
+        if (s.simple || (id == trainNo && (!alreadyOnBoard || boarded))) return
         resetLegState()
         trainNo = id
+        boarded = alreadyOnBoard
         // 다음 갱신을 기다리지 않고, 이미 받아 둔 위치로 바로 상태를 맞춘다.
         lineTrains.firstOrNull { it.id == id }?.let { apply(it) }
         onUpdate?.invoke()
@@ -374,18 +389,20 @@ class TripTracker(
     }
 
     private fun resetLegState() {
+        cancelSleep()
         s = s.copy(trainNo = null, train = null, boarded = false)
         missCount = 0
         lastAnnouncedStation = null
         soonSent = false
         endSent = false
-        autoPick = false
+        s = s.copy(transferReadyAt = null, estimatedEnd = null, recovering = false)
         knownTrainIDs.clear()
         notifier.cancel(FALLBACK_ID)
         notifier.cancel(ARRIVAL_ID)
     }
 
     suspend fun refresh() {
+        if (s.simple) return
         val index = legIndex
         val leg = leg
         refreshing += 1
@@ -404,19 +421,12 @@ class TripTracker(
             )
             note(trains, leg.line)
             candidates = Boarding.candidates(trains, leg)
-            // 환승 뒤 자동 선택은 내릴 역에 서는 것이 확실한 열차만 고른다.
-            if (trainNo == null && autoPick) {
-                candidates.firstOrNull { it.express.isReliable }?.let {
-                    autoPick = false
-                    trainNo = it.id
-                }
-            }
             val trainNo = trainNo
             if (trainNo == null) {
                 phase = Phase.Choosing
                 return
             }
-            val current = trains.firstOrNull { it.id == trainNo }
+            val current = lineTrains.firstOrNull { it.id == trainNo }
             if (current != null) {
                 trains.mapTo(knownTrainIDs) { it.id }
                 apply(current)
@@ -426,7 +436,8 @@ class TripTracker(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            if (currentCoroutineContext().isActive) {
+            if (currentCoroutineContext().isActive && index == legIndex) {
+                if (boarded) s = s.copy(recovering = true)
                 errorMessage = error.message ?: "열차 정보를 받아오지 못했습니다."
                 errorStreak += 1
                 if (error is TrainServiceError) {
@@ -466,7 +477,7 @@ class TripTracker(
     private fun successor(trains: List<Train>): Train? {
         if (!awaitingRenumber) return null
         val turn = leg.line.turnIndex ?: return null
-        val next = trains.filter { it.id !in knownTrainIDs && it.stationIndex > turn && it.stationIndex <= turn + 2 }
+        val next = trains.filter { it.increasing == leg.increasing && it.id !in knownTrainIDs && it.stationIndex > turn && it.stationIndex <= turn + 2 }
             .minByOrNull { it.stationIndex }
         if (next != null) trainNo = next.id
         return next
@@ -483,16 +494,15 @@ class TripTracker(
         val leg = leg
         if (current == null) {
             missCount += 1
-            val phase = phase
-            // 구간 끝 직전에 사라졌다면 종착 등으로 운행을 마친 것으로 본다.
-            if (missCount >= 3 && phase is Phase.Riding && phase.stops <= 1) {
-                legFinished()
-            } else if (missCount >= (if (awaitingRenumber) 10 else 3)) {
-                // 번호가 바뀌는 곳에서는 새 번호의 열차가 보일 때까지 더 기다린다.
-                this.phase = Phase.Lost
+            // 위치 누락만으로 도착을 확정하면 예약 알림이 지워지고 환승 구간까지 넘어간다.
+            if (boarded) {
+                s = s.copy(recovering = true)
+            } else if (missCount >= 3) {
+                phase = Phase.Lost
             }
             return
         }
+        s = s.copy(recovering = false)
         missCount = 0
         train = current
 
@@ -536,6 +546,8 @@ class TripTracker(
         val target = if (isLastLeg) "${leg.destName}역" else "환승역 ${leg.destName}"
 
         if (remaining == 0) {
+            cancelSleep()
+            s = s.copy(estimatedEnd = Instant.now())
             if (!endSent) {
                 endSent = true
                 soonSent = true
@@ -555,15 +567,22 @@ class TripTracker(
             notifier.send(title, "${target}까지 ${remaining}정거장 남았습니다. (현재 $stationName)")
             val hint = fastTransferDoor?.let { " 빠른 환승은 ${FastTransfer.describe(it)}입니다." } ?: ""
             onImportant?.invoke("$title. ${target}까지 ${remaining}정거장 남았습니다.$hint")
-        } else if (settings.stationAlerts && current.status != Train.Status.DEPARTED && lastAnnouncedStation != current.stationIndex) {
+        } else if (!s.sleeping && settings.stationAlerts && current.status != Train.Status.DEPARTED && lastAnnouncedStation != current.stationIndex) {
             lastAnnouncedStation = current.stationIndex
             notifier.send("이번 정거장: $stationName", "${target}까지 ${remaining}정거장 남았습니다.")
         }
 
         // 앱이 백그라운드로 가면 위치 확인이 멈출 수 있으므로, 예상 시각 기준 알림을 미리 걸어 두고 갱신할 때마다 다시 맞춘다.
         val line = leg.line
-        val elapsed = s.sightings[TripState.sightingKey(current, line)]?.let { seconds(it.since, Instant.now()) } ?: 0.0
+        val now = Instant.now()
+        val elapsed = s.sightings[TripState.sightingKey(current, line)]?.let { seconds(it.since, now) } ?: 0.0
         val rest = leg.path.takeLast(remaining + 1)
+
+        val arrival = leg.arrivalSeconds(remaining, current)
+        val estimate = arrival - maxOf(0.0, elapsed)
+        s = s.copy(estimatedEnd = now.plusMillis((estimate * 1000).toLong()))
+
+        if (s.sleeping) sleepAlerts.update(s, settings.alightStopsBefore, now)
 
         // 내릴 역의 몇 정거장 전: 실제 알림이 아직 나가지 않았을 때만.
         if (!soonSent) {
@@ -582,12 +601,65 @@ class TripTracker(
                 id = ARRIVAL_ID,
                 title = if (isLastLeg) "내릴 역에 도착할 시각입니다 (예상)" else "환승역에 도착할 시각입니다 (예상)",
                 body = "예상 시각 기준으로 ${target}에 도착합니다. 역 이름을 확인하고 ${if (isLastLeg) "내리세요" else "갈아타세요"}.",
-                after = fallbackDelay(line.secondsAlong(rest, current) - SubwayLine.DWELL_SECONDS, elapsed),
+                after = fallbackDelay(arrival, elapsed),
             )
         }
     }
 
+    internal fun pickTransfer(now: Instant) {
+        val ready = s.transferReadyAt ?: return
+        if (trainNo != null || errorMessage != null) return
+        val pick = s.earliest(now, maxOf(0.0, seconds(now, ready))) ?: return
+        s = s.copy(transferReadyAt = null, trainNo = pick.id)
+        apply(pick.train)
+        onUpdate?.invoke()
+    }
+
+    // 간편 알림에서는 사용자가 확인한 역에서만 시계를 다시 맞춘다. 앱 복귀로 예약이 밀리지 않게 한다.
+    fun depart(position: Int, now: Instant) {
+        if (!s.simple || phase == Phase.Arrived || position !in 0 until leg.stops) return
+        val keepSleep = s.sleeping
+        resetLegState()
+        val rest = leg.path.drop(position)
+        val seconds = maxOf(1.0, leg.arrivalSeconds(leg.stops - position))
+        s = s.copy(boarded = true, phase = Phase.Riding(leg.stops - position),
+            estimatedEnd = now.plusMillis((seconds * 1000).toLong()), sleeping = keepSleep)
+        val before = leg.line.secondsAlong(rest.dropLast(settings.alightStopsBefore))
+        if (before > 0 && before < seconds) {
+            notifier.send(FALLBACK_ID, "곧 ${leg.destName}역입니다 (예상)", "열차 안에서 역 이름을 확인해 주세요.", before)
+        }
+        notifier.send(ARRIVAL_ID, if (isLastLeg) "하차 시각입니다 (예상)" else "환승 시각입니다 (예상)",
+            "${leg.destName}역인지 확인해 주세요.", seconds)
+        if (s.sleeping) sleepAlerts.update(s, settings.alightStopsBefore, now)
+        onUpdate?.invoke()
+    }
+
+    fun setSleeping(enabled: Boolean, now: Instant) {
+        if (!boarded || phase == Phase.Arrived) return
+        cancelSleep()
+        if (enabled && s.canStartSleep(now)) {
+            s = s.copy(sleeping = true)
+            sleepAlerts.update(s, settings.alightStopsBefore, now)
+        }
+        onUpdate?.invoke()
+    }
+
+    private fun cancelSleep() {
+        s = s.copy(sleeping = false)
+        sleepAlerts.cancel()
+    }
+
+    fun confirmArrival() {
+        if ((!s.recovering && !s.simple) || !boarded || phase == Phase.Arrived) return
+        job?.cancel()
+        s = s.copy(recovering = false)
+        endSent = true
+        legFinished()
+        onUpdate?.invoke()
+    }
+
     private fun legFinished() {
+        cancelSleep()
         notifier.cancel(FALLBACK_ID)
         notifier.cancel(ARRIVAL_ID)
         if (!endSent) {
@@ -614,7 +686,9 @@ class TripTracker(
             previewTrains = emptyList(),
             phase = Phase.Choosing,
         )
-        autoPick = true
+        // 경로 비용 7분에는 대기도 포함되어 있어 걷는 시간은 기본 3분으로 잡는다.
+        val walk = 180L + legs[legIndex - 1].line.extraTransferSeconds + leg.line.extraTransferSeconds
+        if (!s.simple) s = s.copy(transferReadyAt = Instant.now().plusSeconds(walk))
         start()
     }
 

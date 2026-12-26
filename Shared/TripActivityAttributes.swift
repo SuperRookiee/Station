@@ -6,7 +6,7 @@ import Foundation
 struct TripActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         enum Stage: String, Codable {
-            case choosing, waiting, riding, alighting, arrived, lost
+            case choosing, waiting, riding, alighting, arrived, lost, estimated
         }
 
         var stage: Stage
