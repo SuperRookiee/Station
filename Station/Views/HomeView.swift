@@ -154,6 +154,17 @@ struct HomeView: View {
                     }
                     .onBlock()
                 }
+            } footer: {
+                if model.departure == nil {
+                    Text("처음이라면 출발역부터 정해 주세요. 한 번 정하면 기억해 둡니다.").note()
+                } else if model.via != nil {
+                    Text("경유역은 이번 안내에만 쓰입니다. 왼쪽으로 밀면 지울 수 있습니다.").note()
+                }
+            }
+
+            // 경로 카드에 바로 붙이면 두 카드의 둥근 모서리가 맞닿아 한 덩어리로도 따로로도 보이지 않는다.
+            // 구역을 나눠 다른 카드들과 같은 간격을 두고, 설명도 스위치 바로 아래에 둔다.
+            Section {
                 CardRows {
                     Toggle("간편 알림", isOn: Binding(get: { model.simpleNextTrip }, set: { model.simpleNextTrip = $0 }))
                         .font(Theme.font(.subheadline).weight(.medium))
@@ -162,10 +173,6 @@ struct HomeView: View {
             } footer: {
                 if model.simpleNextTrip {
                     Text("이번 안내는 열차를 조회하지 않습니다. 탑승 후 ‘지금 출발’을 누르면 역간 운행 시간으로 알립니다.").note()
-                } else if model.departure == nil {
-                    Text("처음이라면 출발역부터 정해 주세요. 한 번 정하면 기억해 둡니다.").note()
-                } else if model.via != nil {
-                    Text("경유역은 이번 안내에만 쓰입니다. 왼쪽으로 밀면 지울 수 있습니다.").note()
                 }
             }
 
