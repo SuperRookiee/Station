@@ -199,7 +199,7 @@ fun TripScreen(
                     }
                 }
                 if (arrived) {
-                    ArrivedActions(host, state.destName)
+                    ArrivedActions(host, state)
                 } else {
                     // 첫 열차를 타기 전까지만 경로를 바꿀 수 있다.
                     if (host.routeOptions.size > 1 && state.legIndex == 0 && !state.boarded) RouteChooser(host)
@@ -526,7 +526,7 @@ private fun TrackCard(state: TripState, onPreview: (Int) -> Unit, onSelect: (Str
 private fun trackHint(state: TripState, shown: Int): String = when {
     shown > state.legIndex -> "갈아탈 구간을 미리 보고 있습니다. 환승역에 도착하면 이동 시간을 고려해 열차를 자동으로 고릅니다."
     shown < state.legIndex -> "이미 지나온 구간입니다."
-    state.train == null -> "노선 위의 열차를 누르면 그 열차로 안내합니다."
+    state.train == null -> "노선 위의 열차를 누르면 그 열차로 안내합니다. 이미 탔다면 타고 있는 열차를 누르세요."
     else -> "다른 열차를 누르면 그 열차로 바꿉니다."
 }
 
@@ -604,7 +604,6 @@ private fun LegTabs(state: TripState, shown: Int, onPreview: (Int) -> Unit) {
 @Composable
 private fun TripTools(state: TripState, tracker: TripTracker, live: (() -> Unit) -> Unit) {
     val leg = state.leg
-    var finding by remember(tracker, state.legIndex) { mutableStateOf(false) }
     var position by remember(tracker, state.legIndex) {
         mutableStateOf(if (state.simple) leg.stops - state.stopsToLegEnd else 0)
     }
@@ -617,25 +616,15 @@ private fun TripTools(state: TripState, tracker: TripTracker, live: (() -> Unit)
         }
         if (state.simple) {
             Label("실시간 지연과 급행은 반영되지 않아요. 각 구간에서 열차가 출발할 때 눌러 주세요.", TextSize.footnote)
-        } else if (!state.boarded) {
-            Pill(if (finding) "열차 찾기 닫기" else "이미 탑승한 열차 찾기", PillKind.SECONDARY, compact = true) { finding = !finding }
         }
-        if (state.simple || (finding && !state.boarded)) {
+        if (state.simple) {
             TripStationMenu(state, name) { position = it }
-            if (state.simple) {
+            run {
                 Pill(if (position == 0 && !state.boarded) "지금 출발" else "${name}역 출발로 맞추기", PillKind.PRIMARY) {
                     live { tracker.depart(position, Instant.now()) }
                 }
                 if (state.boarded) {
                     Pill("${leg.destName}역에 도착했어요", PillKind.SECONDARY, compact = true) { live { tracker.confirmArrival() } }
-                }
-            } else {
-                OnBoardSearch(state, station) { train ->
-                    live {
-                        if (train in tracker.state.value.matches(station, train.status, Instant.now())) {
-                            tracker.selectTrain(train.id, alreadyOnBoard = true)
-                        }
-                    }
                 }
             }
         }
@@ -684,25 +673,6 @@ private fun TripStationMenu(state: TripState, name: String, onSelect: (Int) -> U
                 DropdownMenuItem(text = { Label(leg.line.stations[leg.path[i]]) },
                     onClick = { onSelect(i); menu = false })
             }
-        }
-    }
-}
-
-@Composable
-private fun OnBoardSearch(state: TripState, station: Int, onSelect: (Train) -> Unit) {
-    var status by remember(state.leg) { mutableStateOf(Train.Status.DEPARTED) }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Train.Status.entries.forEach { option ->
-            Pill(option.text, if (status == option) PillKind.PRIMARY else PillKind.SECONDARY, compact = true) { status = option }
-        }
-    }
-    val matches = state.matches(station, status, Instant.now())
-    if (matches.isEmpty()) {
-        Label("조건에 맞는 열차가 없어요. 역과 상태를 확인하거나 다음 갱신을 기다려 주세요.", TextSize.footnote)
-    }
-    matches.forEach { train ->
-        Pill("${train.terminus}행 · ${train.id}${if (train.isExpress) " 급행" else ""}", PillKind.PRIMARY) {
-            onSelect(train)
         }
     }
 }
@@ -1082,24 +1052,24 @@ private fun Status(state: TripState, host: TripHost, onRefresh: () -> Unit) {
             style = textStyle(TextSize.caption2, color = p.ink).copy(textAlign = TextAlign.Center),
         )
 
-        FavoriteButton(host, state.destName, Modifier.padding(top = 4.dp))
+        FavoriteButton(host, state, Modifier.padding(top = 4.dp))
     }
 }
 
 @Composable
-private fun FavoriteButton(host: TripHost, station: String, modifier: Modifier = Modifier) {
-    val saved = host.isFavorite(station)
+private fun FavoriteButton(host: TripHost, state: TripState, modifier: Modifier = Modifier) {
+    val saved = host.isFavorite(state.originName, state.destName, state.via)
     Pill(
-        if (saved) "자주 가는 도착역에서 빼기" else "자주 가는 도착역에 추가",
+        if (saved) "즐겨찾기에서 이 경로 빼기" else "이 경로를 즐겨찾기에 추가",
         PillKind.SECONDARY, modifier, compact = true, icon = if (saved) Icons.Star else TripIcons.StarOutline,
-    ) { host.toggleFavorite(station) }
+    ) { host.toggleFavorite(state.originName, state.destName, state.via) }
 }
 
 @Composable
-private fun ArrivedActions(host: TripHost, station: String) {
+private fun ArrivedActions(host: TripHost, state: TripState) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Pill("닫기", PillKind.PRIMARY, Modifier.padding(horizontal = 16.dp).fillMaxWidth()) { host.endTrip() }
-        FavoriteButton(host, station)
+        FavoriteButton(host, state)
     }
 }
 
@@ -1261,7 +1231,7 @@ private fun Pill(text: String, kind: PillKind, modifier: Modifier = Modifier, co
             .heightIn(min = if (compact) 34.dp else 46.dp)
             .clip(CircleShape)
             .background(background)
-            .clickable(role = Role.Button, onClick = onClick)
+            .pressClickable(wash = color, onClick = onClick)
             .padding(horizontal = if (compact) 14.dp else 20.dp, vertical = if (compact) 7.dp else 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -1270,7 +1240,8 @@ private fun Pill(text: String, kind: PillKind, modifier: Modifier = Modifier, co
             Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(if (compact) 14.dp else 18.dp))
             Spacer(Modifier.width(6.dp))
         }
-        Label(text, if (compact) TextSize.footnote else TextSize.body, FontWeight.Medium, color, maxLines = 1)
+        // 버튼의 글씨는 둘레의 글보다 한 단계 굵게 해서, 옅은 바탕 위에서도 또렷하게 읽히게 한다.
+        Label(text, if (compact) TextSize.footnote else TextSize.body, FontWeight.SemiBold, color, maxLines = 1)
     }
 }
 

@@ -14,7 +14,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.superrookiee.station.model.Commute
+import io.github.superrookiee.station.model.FavoriteRoute
 import io.github.superrookiee.station.model.Leg
 import io.github.superrookiee.station.model.RouteOption
 import io.github.superrookiee.station.model.SeoulTime
@@ -41,7 +41,7 @@ import org.json.JSONObject
 
 // 홈 위에 쌓이는 화면
 sealed interface Screen {
-    enum class SearchPurpose { DEPARTURE, VIA, FAVORITE }
+    enum class SearchPurpose { DEPARTURE, VIA }
 
     data class Search(val purpose: SearchPurpose) : Screen
     data object Settings : Screen
@@ -49,8 +49,8 @@ sealed interface Screen {
     data object ApiKey : Screen
     data object Map : Screen
 
-    // 출근·퇴근 경로와 알림 시각을 정하는 화면
-    data class CommuteEdit(val kind: Commute.Kind) : Screen
+    // 즐겨찾기 경로와 알림 시각을 정하는 화면. 새로 만들 때는 `id`가 null이다.
+    data class FavoriteEdit(val id: String?) : Screen
 }
 
 // 앱의 상태. 저장하는 값의 이름은 iOS 앱의 것과 같다.
@@ -91,15 +91,14 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
         private set
     private var lastNearby = 0L
 
-    var commutes by mutableStateOf(readCommutes())
-        private set
-
     // 거쳐 갈 역. 이번 경로에만 쓰고, 경로 화면을 닫으면 지운다.
     override var via by mutableStateOf<String?>(null)
 
-    // 저장된 이름 가운데 지금 역 목록에 없는 것은 버린다.
-    var favorites by mutableStateOf(readList("favoriteStations"))
+    // 즐겨찾기에 둔 경로들. 누르면 그 길로 바로 안내를 시작한다.
+    var favorites by mutableStateOf(readFavorites())
         private set
+
+    // 저장된 이름 가운데 지금 역 목록에 없는 것은 버린다.
     var recents by mutableStateOf(readList("recentStations"))
         private set
 
@@ -194,46 +193,67 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
         }
     }
 
-    // MARK: - 출퇴근 경로
+    // MARK: - 즐겨찾기 경로
 
-    private fun readCommutes(): List<Commute> {
-        val raw = prefs.getString("commutes", null) ?: return emptyList()
-        return try {
-            Json.decodeFromString(ListSerializer(Commute.serializer()), raw).filter { StationDirectory.contains(it.from) && StationDirectory.contains(it.to) }
-        } catch (_: Exception) {
-            emptyList()
+    // 저장해 둔 경로를 읽는다. 예전 버전은 출근·퇴근 경로와 자주 가는 역을 따로 두었으므로, 한 번만 경로로 옮긴다.
+    private fun readFavorites(): List<FavoriteRoute> {
+        FavoriteAlarms.stored(getApplication())?.let { return it }
+        if (!prefs.contains("commutes") && !prefs.contains("favoriteStations")) return emptyList()
+        val moved = FavoriteRoute.migrated(prefs.getString("commutes", null), readList("favoriteStations"),
+            prefs.getString("departure", null)?.takeIf(StationDirectory::contains), StationDirectory::contains)
+        prefs.edit(commit = true) {
+            putString(FavoriteAlarms.ROUTES_KEY, Json.encodeToString(ListSerializer(FavoriteRoute.serializer()), moved))
+            remove("commutes")
+            remove("favoriteStations")
+        }
+        FavoriteAlarms.sync(getApplication(), moved)
+        return moved
+    }
+
+    // 즐겨찾기 경로에 나오는 역들. 역을 찾는 화면에서 먼저 보여 준다.
+    val favoriteStations: List<String> get() = favorites.flatMap { listOf(it.to, it.from) }.distinct()
+
+    fun favorite(from: String, to: String, via: String?): FavoriteRoute? = favorites.firstOrNull { it.matches(from, to, via) }
+
+    // 새 경로를 넣거나, 같은 `id`의 경로를 고친다.
+    fun saveFavorite(route: FavoriteRoute) {
+        favorites = if (favorites.any { it.id == route.id }) favorites.map { if (it.id == route.id) route else it } else favorites + route
+        favoritesChanged()
+    }
+
+    fun deleteFavorite(route: FavoriteRoute) {
+        favorites = favorites.filter { it.id != route.id }
+        favoritesChanged()
+    }
+
+    override fun isFavorite(from: String, to: String, via: String?): Boolean = favorite(from, to, via) != null
+
+    // 그 길이 즐겨찾기에 있으면 빼고, 없으면 넣는다.
+    override fun toggleFavorite(from: String, to: String, via: String?) {
+        val saved = favorite(from, to, via)
+        if (saved != null) {
+            deleteFavorite(saved)
+        } else if (SubwayLine.transferKey(from) != SubwayLine.transferKey(to)) {
+            saveFavorite(FavoriteRoute(from = from, to = to, via = via))
         }
     }
 
-    fun commute(kind: Commute.Kind): Commute? = commutes.firstOrNull { it.kind == kind }
-
-    fun saveCommute(commute: Commute) {
-        commutes = commutes.filter { it.kind != commute.kind } + commute
-        commutesChanged()
+    fun startFavorite(route: FavoriteRoute) {
+        chooseDeparture(route.from)
+        via = route.via
+        startTrip(route.to)
     }
 
-    fun deleteCommute(kind: Commute.Kind) {
-        commutes = commutes.filter { it.kind != kind }
-        commutesChanged()
+    // 즐겨찾기 경로의 알림을 눌러 앱을 열었을 때. 이미 안내 중이면 건드리지 않는다.
+    fun openFavorite(id: String) {
+        val route = favorites.firstOrNull { it.id == id } ?: return
+        if (trip == null) startFavorite(route)
     }
 
-    fun startCommute(kind: Commute.Kind) {
-        val commute = commute(kind) ?: return
-        chooseDeparture(commute.from)
-        via = commute.via
-        startTrip(commute.to)
-    }
-
-    // 출퇴근 알림을 눌러 앱을 열었을 때. 이미 안내 중이면 건드리지 않는다.
-    fun openCommute(id: String) {
-        val kind = Commute.Kind.entries.firstOrNull { (if (it == Commute.Kind.WORK) "work" else "home") == id } ?: return
-        if (trip == null) startCommute(kind)
-    }
-
-    private fun commutesChanged() {
+    private fun favoritesChanged() {
         // 알람이 읽기 전에 저장이 끝나 있도록 바로 쓴다.
-        prefs.edit(commit = true) { putString("commutes", Json.encodeToString(ListSerializer(Commute.serializer()), commutes)) }
-        CommuteAlarms.sync(getApplication(), commutes)
+        prefs.edit(commit = true) { putString(FavoriteAlarms.ROUTES_KEY, Json.encodeToString(ListSerializer(FavoriteRoute.serializer()), favorites)) }
+        FavoriteAlarms.sync(getApplication(), favorites)
     }
 
     // MARK: - 알림과 조회 한도
@@ -257,8 +277,8 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
         notificationsDenied = !enabled && (askedNotifications || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU)
         val inexact = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             getApplication<Application>().getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == false
-        // 방금 허용했으면 걸어 둔 출퇴근 알림을 정확한 것으로 다시 건다.
-        if (alarmsInexact && !inexact) CommuteAlarms.sync(getApplication(), commutes)
+        // 방금 허용했으면 걸어 둔 즐겨찾기 알림을 정확한 것으로 다시 건다.
+        if (alarmsInexact && !inexact) FavoriteAlarms.sync(getApplication(), favorites)
         alarmsInexact = inexact
     }
 
@@ -304,13 +324,6 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
         const val QUOTA_KEY = "quotaHitAt"
         const val SAVED_TRIP_KEY = "activeTrip"
         const val RESTORE_LIMIT = 3 * 3600 * 1000L
-    }
-
-    override fun isFavorite(station: String): Boolean = station in favorites
-
-    override fun toggleFavorite(station: String) {
-        favorites = if (station in favorites) favorites - station else favorites + station
-        writeList("favoriteStations", favorites)
     }
 
     fun removeRecent(station: String) {

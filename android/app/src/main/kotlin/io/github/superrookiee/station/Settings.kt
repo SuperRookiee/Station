@@ -37,6 +37,17 @@ private class Stored<T>(initial: T, private val save: (T) -> Unit) : ReadWritePr
 class AppSettings(private val prefs: SharedPreferences) : TripSettings {
     private fun flag(key: String, default: Boolean) = Stored(prefs.getBoolean(key, default)) { prefs.edit { putBoolean(key, it) } }
 
+    init {
+        // 알림 설정의 뜻이 바뀌었다(몇 정거장 전에 한 번 → 그때부터 역마다). 예전에 골라 둔 값은 한 번만 지워서 새 기본값에서 시작한다.
+        if (!prefs.getBoolean("alertDefaultsReset", false)) {
+            prefs.edit(commit = true) {
+                remove("stationAlerts")
+                remove("alightStopsBefore")
+                putBoolean("alertDefaultsReset", true)
+            }
+        }
+    }
+
     // 설정에서 직접 넣은 개인 인증키. 설정 파일에 그대로 두지 않고 기기의 키 저장소로 암호화해 둔다. 비어 있으면 빌드에 넣은 키를 쓴다.
     var apiKey: String by Stored(KeyVault.read(prefs) ?: "") { KeyVault.write(prefs, it.trim()) }
     // 지나는 역마다 알릴지. 끄면 내릴 역이 가까워졌을 때부터만 알린다.

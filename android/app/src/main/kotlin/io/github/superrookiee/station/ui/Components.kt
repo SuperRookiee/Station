@@ -4,6 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -20,11 +22,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -36,6 +41,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -273,7 +280,7 @@ fun HeaderPill(text: String, modifier: Modifier = Modifier, icon: ImageVector? =
             Icon(icon, contentDescription = null, tint = p.ink, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(6.dp))
         }
-        Label(text, TextSize.footnote, FontWeight.Medium, maxLines = 1)
+        Label(text, TextSize.footnote, FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -376,7 +383,7 @@ fun CircleIconButton(
             .size(size)
             .clip(CircleShape)
             .background(if (onBlock) p.blockControl else p.surfaceSoft)
-            .clickable(enabled = enabled, role = Role.Button, onClickLabel = description, onClick = onClick)
+            .pressClickable(wash = if (onBlock) p.onBlock else p.ink, enabled = enabled, onClickLabel = description, onClick = onClick)
             .alpha(if (enabled) 1f else 0.4f)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -394,13 +401,29 @@ fun PillButton(text: String, modifier: Modifier = Modifier, primary: Boolean = f
             .heightIn(min = 44.dp)
             .clip(CircleShape)
             .background(if (primary) p.ink else p.surfaceSoft)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .pressClickable(wash = if (primary) p.onInk else p.ink, enabled = enabled, onClick = onClick)
             .alpha(if (enabled) 1f else 0.4f)
             .padding(horizontal = 20.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Label(text, TextSize.subheadline, FontWeight.SemiBold, if (primary) p.onInk else p.ink, maxLines = 1)
     }
+}
+
+// 누를 수 있게 하고, 누르는 동안 바탕에 글씨 색(`wash`)을 덧씌운다. 가볍게 진동도 한다.
+// 바탕만 어둡게 하면 바탕이 원래 어두운 테마에서는 티가 나지 않으므로, 어느 테마에서나 바탕과 가장 다른 색인 글씨 색을 섞는다.
+// 모양대로 잘린 뒤(`clip`)에 붙인다.
+@Composable
+fun Modifier.pressClickable(wash: Color, enabled: Boolean = true, onClickLabel: String? = null, onClick: () -> Unit): Modifier {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(pressed) { if (pressed) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+    return clickable(interactionSource = source, indication = null, enabled = enabled, onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)
+        .drawWithContent {
+            drawContent()
+            if (pressed) drawRect(wash.copy(alpha = 0.24f))
+        }
 }
 
 // 켜고 끄는 스위치. 켜짐 색은 테마의 것을 쓴다.

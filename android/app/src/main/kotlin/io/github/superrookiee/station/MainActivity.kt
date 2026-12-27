@@ -15,7 +15,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import io.github.superrookiee.station.ui.ApiKeyScreen
-import io.github.superrookiee.station.ui.CommuteEditScreen
+import io.github.superrookiee.station.ui.FavoriteEditScreen
 import io.github.superrookiee.station.ui.HomeScreen
 import io.github.superrookiee.station.ui.Label
 import io.github.superrookiee.station.ui.LocalPalette
@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) openCommute(intent)
+        if (savedInstanceState == null) openFavorite(intent)
         setContent {
             StationTheme(model.settings.theme, model.settings.appearance) {
                 // 상태 막대의 글씨 색을 화면 바탕에 맞춘다.
@@ -56,14 +56,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        openCommute(intent)
+        openFavorite(intent)
     }
 
-    // 출퇴근 알림을 눌러 들어왔으면 그 경로로 안내를 시작한다.
-    private fun openCommute(intent: Intent?) {
-        val id = intent?.getStringExtra(CommuteAlarms.EXTRA_COMMUTE) ?: return
-        intent.removeExtra(CommuteAlarms.EXTRA_COMMUTE)
-        model.openCommute(id)
+    // 즐겨찾기 경로의 알림을 눌러 들어왔으면 그 경로로 안내를 시작한다.
+    private fun openFavorite(intent: Intent?) {
+        val id = intent?.getStringExtra(FavoriteAlarms.EXTRA_FAVORITE) ?: return
+        intent.removeExtra(FavoriteAlarms.EXTRA_FAVORITE)
+        model.openFavorite(id)
     }
 }
 
@@ -91,15 +91,11 @@ private fun App(model: AppModel) {
                         model.via = it
                         back()
                     }
-                    Screen.SearchPurpose.FAVORITE -> StationSearchScreen("즐겨찾기에 추가", "역 이름 또는 초성", model, onBack = back) {
-                        if (!model.isFavorite(it)) model.toggleFavorite(it)
-                        back()
-                    }
                 }
                 Screen.Settings -> SettingsScreen(model, onBack = back)
                 Screen.Themes -> ThemePickerScreen(model, onBack = back)
                 Screen.ApiKey -> ApiKeyScreen(model, onBack = back)
-                is Screen.CommuteEdit -> CommuteEditScreen(model, screen.kind, onClose = back)
+                is Screen.FavoriteEdit -> FavoriteEditScreen(model, screen.id, onClose = back)
                 Screen.Map -> NetworkMapScreen(
                     departure = model.departure,
                     onSetDeparture = { model.chooseDeparture(it) },

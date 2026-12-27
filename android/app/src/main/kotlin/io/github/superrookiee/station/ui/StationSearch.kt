@@ -129,7 +129,7 @@ fun StationResults(
             // 아무것도 넣지 않았을 때는 고를 만한 역부터 보여 준다.
             val nearby = model.nearby.filter { it != exclude }
             val recents = model.recents.filter { it != exclude && it !in nearby }
-            val favorites = model.favorites.filter { it != exclude && it !in nearby && it !in recents }
+            val favorites = model.favoriteStations.filter { it != exclude && it !in nearby && it !in recents }
             group("가까운 역", Icons.NearMe, nearby, onSelect)
             group("최근", Icons.Clock, recents, onSelect)
             group("즐겨찾기", Icons.Star, favorites, onSelect)
@@ -202,11 +202,12 @@ fun BarButton(text: String, enabled: Boolean = true, strong: Boolean = false, on
             .heightIn(min = 42.dp)
             .clip(CircleShape)
             .background(p.surfaceSoft)
-            .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .pressClickable(wash = p.ink, enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Label(text, TextSize.callout, if (strong) FontWeight.SemiBold else FontWeight.Medium, if (enabled) p.tint else p.hairline, maxLines = 1)
+        // 테마의 강조색은 옅은 바탕 위에서 흐려 보이므로, 본문과 같은 글씨 색으로 굵게 적는다.
+        Label(text, TextSize.callout, FontWeight.SemiBold, if (enabled) p.ink else p.hairline, maxLines = 1)
     }
 }
 

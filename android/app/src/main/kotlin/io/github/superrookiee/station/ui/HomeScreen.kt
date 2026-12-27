@@ -56,7 +56,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.superrookiee.station.AppModel
 import io.github.superrookiee.station.LocationFinder
 import io.github.superrookiee.station.Screen
-import io.github.superrookiee.station.model.Commute
 import io.github.superrookiee.station.model.StationDirectory
 import io.github.superrookiee.station.service.SeoulTrainService
 
@@ -127,7 +126,7 @@ private fun BarIcon(icon: ImageVector, description: String, onClick: () -> Unit)
         Modifier.size(46.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = description, tint = LocalPalette.current.tint, modifier = Modifier.size(24.dp))
+        Icon(icon, contentDescription = description, tint = LocalPalette.current.ink, modifier = Modifier.size(24.dp))
     }
 }
 
@@ -222,23 +221,23 @@ private fun HomeList(model: AppModel, onSearchDestination: () -> Unit) {
         item(key = "favorites") {
             Row(Modifier.fillMaxWidth().padding(start = CardMetrics.padding, top = 26.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle("즐겨찾기", Modifier.weight(1f).semantics { heading() })
-                // 길게 누르는 방법을 몰라도 출근·퇴근 경로를 고칠 수 있게 눈에 보이는 단추를 둔다.
-                // 아직 없는 경로는 여기서 등록하게 되므로, 메뉴에 지금 상태를 함께 적는다.
-                var menu by remember { mutableStateOf(false) }
-                Box {
-                    HeaderPill("출퇴근 경로 편집", Modifier.clip(CircleShape).clickable(role = Role.Button) { menu = true }, icon = Icons.Edit)
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        for (kind in Commute.Kind.entries) {
-                            DropdownMenuItem(
-                                leadingIcon = { Icon(kind.icon, contentDescription = null, tint = p.ink, modifier = Modifier.size(20.dp)) },
-                                text = {
-                                    Column {
-                                        Label("${kind.title} 경로")
-                                        Label(model.commute(kind)?.let { "${it.from} → ${it.to}" } ?: "아직 없음 · 눌러서 등록", TextSize.caption)
-                                    }
-                                },
-                                onClick = { menu = false; model.stack.add(Screen.CommuteEdit(kind)) },
-                            )
+                // 길게 누르는 방법을 몰라도 경로를 고칠 수 있게 눈에 보이는 단추를 둔다.
+                if (model.favorites.isNotEmpty()) {
+                    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        HeaderPill("편집", Modifier.clip(CircleShape).clickable(role = Role.Button) { menu = true }, icon = Icons.Edit)
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            for (route in model.favorites) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Label(route.title)
+                                            route.detail?.let { Label(it, TextSize.caption) }
+                                        }
+                                    },
+                                    onClick = { menu = false; model.stack.add(Screen.FavoriteEdit(route.id)) },
+                                )
+                            }
                         }
                     }
                 }
@@ -253,19 +252,21 @@ private fun HomeList(model: AppModel, onSearchDestination: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.Top,
             ) {
-                for (kind in Commute.Kind.entries) CommuteShortcut(model, kind)
-                for (station in model.favorites) {
-                    val line = StationDirectory.lines(station).firstOrNull()
+                for (route in model.favorites) {
+                    // 도착역의 노선 색으로 칠하고, 어디서 떠나는지는 아래에 작게 적는다.
+                    val line = StationDirectory.lines(route.to).firstOrNull()
                     Shortcut(
-                        title = station,
-                        subtitle = line?.name,
+                        title = route.to,
+                        subtitle = "${route.from} 출발",
                         background = line?.let { rgb(it.hex) } ?: Color.Gray,
-                        description = "$station, 이 역까지 안내를 시작합니다",
-                        onClick = { model.startTrip(station) },
-                        menu = listOf("즐겨찾기에서 빼기" to { model.toggleFavorite(station) }),
+                        description = "${route.from}에서 ${route.to}${route.detail?.let { ", $it" } ?: ""}, 이 경로로 안내를 시작합니다",
+                        onClick = { model.startFavorite(route) },
+                        menu = listOf("편집" to { model.stack.add(Screen.FavoriteEdit(route.id)); Unit }, "즐겨찾기에서 빼기" to { model.deleteFavorite(route) }),
                     ) {
                         val tint = if (line?.darkTextOnBadge == true) Color.Black else Color.White
-                        if (line != null && line.badge.length <= 2) {
+                        if (route.alarmSummary != null) {
+                            Icon(Icons.Clock, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+                        } else if (line != null && line.badge.length <= 2) {
                             Label(line.badge, TextSize.title3, FontWeight.SemiBold, tint)
                         } else {
                             Icon(Icons.Train, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
@@ -276,14 +277,14 @@ private fun HomeList(model: AppModel, onSearchDestination: () -> Unit) {
                     title = "추가",
                     subtitle = null,
                     background = p.canvas,
-                    description = "즐겨찾기에 역 추가",
-                    onClick = { model.stack.add(Screen.Search(Screen.SearchPurpose.FAVORITE)) },
+                    description = "즐겨찾기에 경로 추가",
+                    onClick = { model.stack.add(Screen.FavoriteEdit(null)) },
                 ) {
                     Icon(Icons.Add, contentDescription = null, tint = p.ink, modifier = Modifier.size(24.dp))
                 }
             }
             FinePrint(
-                "누르면 바로 안내를 시작합니다. 길게 눌러도 고치거나 뺄 수 있습니다.",
+                "누르면 그 경로로 바로 안내를 시작합니다. 길게 눌러도 고치거나 뺄 수 있습니다.",
                 Modifier.padding(start = CardMetrics.padding, end = CardMetrics.padding, top = 8.dp),
             )
         }
@@ -331,28 +332,6 @@ private fun HomeList(model: AppModel, onSearchDestination: () -> Unit) {
                 }
             }
         }
-    }
-}
-
-// 출근·퇴근. 등록돼 있으면 누를 때 바로 안내를 시작하고, 아니면 등록 화면을 연다.
-@Composable
-private fun CommuteShortcut(model: AppModel, kind: Commute.Kind) {
-    val p = LocalPalette.current
-    val commute = model.commute(kind)
-    val edit = { model.stack.add(Screen.CommuteEdit(kind)); Unit }
-    // 등록한 경로는 검은 동그라미로 채워, 아직 비어 있는 것과 구분한다.
-    Shortcut(
-        title = kind.title,
-        subtitle = commute?.to ?: "등록",
-        background = if (commute == null) p.canvas else p.ink,
-        description = commute?.let { "${kind.title}, ${it.from}에서 ${it.to}, 이 경로로 안내를 시작합니다" } ?: "${kind.title} 경로 등록",
-        onClick = { if (commute != null) model.startCommute(kind) else edit() },
-        menu = buildList {
-            add((if (commute == null) "${kind.title} 경로 등록" else "${kind.title} 경로 편집") to edit)
-            if (commute != null) add("${kind.title} 경로 지우기" to { model.deleteCommute(kind) })
-        },
-    ) {
-        Icon(kind.icon, contentDescription = null, tint = if (commute == null) p.ink else p.onInk, modifier = Modifier.size(26.dp))
     }
 }
 
@@ -418,10 +397,13 @@ private fun RecentRow(model: AppModel, station: String) {
             icon = Icons.Clock,
         )
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(
-                text = { Label(if (model.isFavorite(station)) "즐겨찾기 해제" else "즐겨찾기") },
-                onClick = { menu = false; model.toggleFavorite(station) },
-            )
+            // 즐겨찾기는 경로이므로, 지금 출발역에서 이 역까지 가는 길을 넣는다.
+            model.departure?.let { departure ->
+                DropdownMenuItem(
+                    text = { Label(if (model.isFavorite(departure, station, null)) "즐겨찾기 해제" else "즐겨찾기") },
+                    onClick = { menu = false; model.toggleFavorite(departure, station, null) },
+                )
+            }
             DropdownMenuItem(text = { Label("지우기") }, onClick = { menu = false; model.removeRecent(station) })
         }
     }

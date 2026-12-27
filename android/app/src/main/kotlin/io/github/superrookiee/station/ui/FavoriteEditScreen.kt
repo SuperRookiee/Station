@@ -39,25 +39,23 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.superrookiee.station.AppModel
-import io.github.superrookiee.station.model.Commute
+import io.github.superrookiee.station.model.FavoriteRoute
 import io.github.superrookiee.station.model.StationDirectory
 import io.github.superrookiee.station.model.SubwayLine
 
 private enum class CommuteField(val title: String) { FROM("출발역"), VIA("경유역"), TO("도착역") }
 
-// 출근·퇴근 경로와 알림 시각을 정하는 화면.
+// 즐겨찾기 경로와 알림 시각을 정하는 화면. 새로 만들 때는 `id`가 null이다.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CommuteEditScreen(model: AppModel, kind: Commute.Kind, onClose: () -> Unit) {
+fun FavoriteEditScreen(model: AppModel, id: String?, onClose: () -> Unit) {
     val p = LocalPalette.current
-    val saved = model.commute(kind)
-    // 퇴근은 출근 경로를 뒤집은 것에서 시작하면 편하다.
-    val work = if (saved == null && kind == Commute.Kind.HOME) model.commute(Commute.Kind.WORK) else null
-    var from by rememberSaveable { mutableStateOf(saved?.from ?: work?.to ?: model.departure) }
-    var to by rememberSaveable { mutableStateOf(saved?.to ?: work?.from) }
+    val saved = model.favorites.firstOrNull { it.id == id }
+    var from by rememberSaveable { mutableStateOf(saved?.from ?: model.departure) }
+    var to by rememberSaveable { mutableStateOf(saved?.to) }
     var via by rememberSaveable { mutableStateOf(saved?.via) }
     var alarm by rememberSaveable { mutableStateOf(saved?.alarm ?: false) }
-    var hour by rememberSaveable { mutableStateOf(saved?.hour ?: if (kind == Commute.Kind.WORK) 8 else 18) }
+    var hour by rememberSaveable { mutableStateOf(saved?.hour ?: 8) }
     var minute by rememberSaveable { mutableStateOf(saved?.minute ?: 0) }
     var weekdays by rememberSaveable { mutableStateOf(saved?.weekdays?.toList() ?: listOf(2, 3, 4, 5, 6)) }
     var picking by rememberSaveable { mutableStateOf<CommuteField?>(null) }
@@ -89,9 +87,10 @@ fun CommuteEditScreen(model: AppModel, kind: Commute.Kind, onClose: () -> Unit) 
 
     CardScreen(
         bar = {
-            TopBar("${kind.title} 경로", onBack = onClose, backLabel = "취소") {
+            TopBar(if (saved == null) "즐겨찾기 추가" else "즐겨찾기 편집", onBack = onClose, backLabel = "취소") {
                 BarButton("저장", enabled = canSave, strong = true) {
-                    model.saveCommute(Commute(kind, from!!, to!!, via, alarm, hour, minute, weekdays.toSet()))
+                    val route = FavoriteRoute(from = from!!, to = to!!, via = via, alarm = alarm, hour = hour, minute = minute, weekdays = weekdays.toSet())
+                    model.saveFavorite(if (saved != null) route.copy(id = saved.id) else route)
                     if (alarm && model.shouldAskNotifications) {
                         askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                     } else {
@@ -109,9 +108,9 @@ fun CommuteEditScreen(model: AppModel, kind: Commute.Kind, onClose: () -> Unit) 
             if (from != null || to != null) {
                 row {
                     CardRow(Modifier.clickable(role = Role.Button) { val old = from; from = to; to = old }) {
-                        Icon(Icons.Swap, contentDescription = null, tint = p.tint, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Swap, contentDescription = null, tint = p.ink, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Label("출발역과 도착역 바꾸기", weight = FontWeight.Medium, color = p.tint)
+                        Label("출발역과 도착역 바꾸기", weight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -144,9 +143,9 @@ fun CommuteEditScreen(model: AppModel, kind: Commute.Kind, onClose: () -> Unit) 
                         Modifier.fillMaxWidth().padding(horizontal = CardMetrics.padding, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        for (day in Commute.weekdayOrder) {
+                        for (day in FavoriteRoute.weekdayOrder) {
                             val on = day in weekdays
-                            val name = Commute.weekdayNames[day] ?: ""
+                            val name = FavoriteRoute.weekdayNames[day] ?: ""
                             Box(
                                 Modifier
                                     .weight(1f)
@@ -175,10 +174,10 @@ fun CommuteEditScreen(model: AppModel, kind: Commute.Kind, onClose: () -> Unit) 
                 row {
                     CardRow(
                         Modifier.clickable(role = Role.Button) {
-                            model.deleteCommute(kind)
+                            model.deleteFavorite(saved)
                             onClose()
                         },
-                    ) { Label("${kind.title} 경로 지우기", color = red) }
+                    ) { Label("즐겨찾기에서 빼기", color = red) }
                 }
             }
         }

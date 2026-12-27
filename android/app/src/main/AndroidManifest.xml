@@ -59,9 +59,9 @@
             android:name=".trip.TripAlarmReceiver"
             android:exported="false" />
 
-        <!-- 출퇴근 알림. 걸어 둔 알람이 지워지거나 어긋나는 때(기기를 켬, 시각·시간대를 바꿈, 앱을 새로 깖)에도 불려서 다시 건다. -->
+        <!-- 즐겨찾기 경로의 정해진 시각 알림. 걸어 둔 알람이 지워지거나 어긋나는 때(기기를 켬, 시각·시간대를 바꿈, 앱을 새로 깖)에도 불려서 다시 건다. -->
         <receiver
-            android:name=".CommuteAlarmReceiver"
+            android:name=".FavoriteAlarmReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

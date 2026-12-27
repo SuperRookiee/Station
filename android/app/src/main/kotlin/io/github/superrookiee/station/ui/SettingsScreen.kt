@@ -40,18 +40,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.superrookiee.station.AppModel
 import io.github.superrookiee.station.BuildConfig
 import io.github.superrookiee.station.Screen
-import io.github.superrookiee.station.model.Commute
-
-// 출근·퇴근에 붙는 아이콘
-val Commute.Kind.icon: ImageVector get() = if (this == Commute.Kind.WORK) Icons.Work else Icons.Home
-
-// 등록한 경로를 한 줄로: 어디서 어디로, 거치는 역, 알림 시각.
-fun commuteSummary(commute: Commute): String {
-    var text = "${commute.from} → ${commute.to}"
-    commute.via?.let { text += " · $it 경유" }
-    if (commute.alarm) text += " · %02d:%02d 알림".format(commute.hour, commute.minute)
-    return text
-}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -66,36 +54,39 @@ fun SettingsScreen(model: AppModel, onBack: () -> Unit) {
     }
 
     CardScreen(bar = { TopBar("설정", onBack) }) {
-        GroupTitle("출퇴근")
+        GroupTitle("즐겨찾기 경로")
         CardRows(ruleInset = CardMetrics.padding + 42.dp) {
-            for (kind in Commute.Kind.entries) {
+            for (route in model.favorites) {
                 row {
-                    val commute = model.commute(kind)
                     var menu by remember { mutableStateOf(false) }
                     Box {
                         CardRow(
                             Modifier.combinedClickable(
                                 role = Role.Button,
-                                onLongClick = if (commute != null) ({ menu = true }) else null,
-                                onClick = { model.stack.add(Screen.CommuteEdit(kind)) },
+                                onLongClick = { menu = true },
+                                onClick = { model.stack.add(Screen.FavoriteEdit(route.id)) },
                             ),
                         ) {
                             SettingLabel(
-                                kind.icon, "${kind.title} 경로", Modifier.weight(1f),
-                                color = if (kind == Commute.Kind.WORK) p.blockArrival else p.blockDone,
-                                subtitle = commute?.let(::commuteSummary) ?: "아직 등록하지 않았습니다",
+                                if (route.alarmSummary == null) Icons.Star else Icons.Clock, route.title, Modifier.weight(1f),
+                                color = p.blockArrival, subtitle = route.detail,
                             )
                             Spacer(Modifier.width(8.dp))
-                            Label(if (commute == null) "등록" else "편집", weight = FontWeight.Medium, color = p.tint)
+                            Label("편집", weight = FontWeight.SemiBold)
                         }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(text = { Label("${kind.title} 경로 지우기") }, onClick = { menu = false; model.deleteCommute(kind) })
+                            DropdownMenuItem(text = { Label("즐겨찾기에서 빼기") }, onClick = { menu = false; model.deleteFavorite(route) })
                         }
                     }
                 }
             }
+            row {
+                CardRow(Modifier.clickable(role = Role.Button) { model.stack.add(Screen.FavoriteEdit(null)) }) {
+                    SettingLabel(Icons.Add, "경로 추가", Modifier.weight(1f), color = p.blockDone, subtitle = "정해진 시각에 알림도 걸 수 있습니다")
+                }
+            }
         }
-        GroupNote("홈의 출근·퇴근 단추가 이 경로로 안내를 시작합니다. 길게 누르면 지울 수 있습니다.")
+        GroupNote("홈의 즐겨찾기가 이 경로로 안내를 시작합니다. 길게 누르면 뺄 수 있습니다.")
 
         GroupTitle("알림")
         CardRows(ruleInset = CardMetrics.padding + 42.dp) {
