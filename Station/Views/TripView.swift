@@ -131,9 +131,10 @@ struct TripView: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            // 앱을 내려 둔 동안에는 위치 확인이 멈추므로, 돌아오면 바로 다시 확인한다.
+            // 앱을 내려 둔 동안에는 위치 확인이 멈췄을 수 있으므로, 돌아오면 바로 다시 확인한다.
             guard phase == .active else { return }
             if tracker.phase != .arrived { tracker.start() }
+            model.syncAwake()
             Task { await model.refreshNotificationStatus() }
         }
         .onChange(of: tracker.legIndex) { showsAllTrains = false }

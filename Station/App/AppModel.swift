@@ -399,6 +399,7 @@ final class AppModel {
             self.liveActivity.sync(tracker, enabled: self.settings.liveActivity)
             self.saveTrip(tracker)
             self.noteQuota(of: tracker)
+            self.syncAwake()
         }
         tracker.onImportant = { [weak self] text in
             guard let self, self.settings.voiceGuide else { return }
@@ -406,6 +407,17 @@ final class AppModel {
         }
         if let state { tracker.restore(state) }
         tracker.start()
+        syncAwake()
+    }
+
+    /// 화면을 잠가도 열차를 따라가며 읽을 수 있게, 안내 상태와 설정에 맞춰 앱을 깨워 두거나 놓아준다.
+    /// 앱이 다시 화면에 떴을 때도 불러서, 전화 등으로 끊긴 재생을 잇는다.
+    func syncAwake() {
+        let awake = trip.map {
+            Speaker.staysAwake(voiceGuide: settings.voiceGuide, voiceInSilent: settings.voiceInSilent, simple: $0.simple, phase: $0.phase, idle: $0.idleSeconds)
+        } ?? false
+        speaker.keepAwake(awake)
+        speaker.resumeKeeping()
     }
 
     func endTrip() {
@@ -416,6 +428,7 @@ final class AppModel {
         routeOptions = []
         banner = nil
         speaker.stop()
+        speaker.keepAwake(false)
         liveActivity.end()
     }
 }

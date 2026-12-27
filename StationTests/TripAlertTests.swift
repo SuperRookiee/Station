@@ -348,3 +348,30 @@ final class TripAlertTests: XCTestCase {
         XCTAssertTrue(notifier.sent.allSatisfy { $0.hasPrefix("이번 정거장: ") })
     }
 }
+
+/// 화면을 잠가도 열차를 따라가며 읽을지: 무음 모드에서도 읽는 음성 안내를 켰고, 따라갈 열차가 있을 때만.
+@MainActor
+final class StaysAwakeTests: XCTestCase {
+    private func awake(voiceGuide: Bool = true, voiceInSilent: Bool = true, simple: Bool = false,
+                       phase: TripTracker.Phase = .riding(3), idle: TimeInterval = 0) -> Bool {
+        Speaker.staysAwake(voiceGuide: voiceGuide, voiceInSilent: voiceInSilent, simple: simple, phase: phase, idle: idle)
+    }
+
+    func testAwakeWhileFollowingATrain() {
+        XCTAssertTrue(awake())
+        XCTAssertTrue(awake(phase: .waiting(2)))
+        XCTAssertTrue(awake(phase: .choosing), "갈아탈 열차를 찾는 동안에도 깨어 있어야 한다")
+    }
+
+    func testAsleepWhenThereIsNothingToRead() {
+        XCTAssertFalse(awake(voiceGuide: false))
+        XCTAssertFalse(awake(voiceInSilent: false), "무음 모드를 따르는 세션으로는 잠금 화면에서 읽을 수 없다")
+        XCTAssertFalse(awake(simple: true), "간편 알림은 위치를 확인하지 않는다")
+        XCTAssertFalse(awake(phase: .arrived))
+    }
+
+    func testLetsGoWhenLeftIdle() {
+        XCTAssertTrue(awake(phase: .choosing, idle: Speaker.idleLimit - 1))
+        XCTAssertFalse(awake(phase: .lost, idle: Speaker.idleLimit), "열차 없이 오래 두면 호출만 쌓인다")
+    }
+}

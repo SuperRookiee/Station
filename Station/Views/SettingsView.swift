@@ -63,7 +63,7 @@ struct SettingsView: View {
                     if settings.voiceGuide {
                         Toggle(isOn: $settings.voiceInSilent) {
                             SettingLabel(icon: "bell.slash.fill", color: Theme.blockNotice, title: "무음 모드에서도 읽기",
-                                         subtitle: settings.voiceInSilent ? "무음 모드여도 소리가 납니다" : "무음 모드일 때는 읽지 않습니다")
+                                         subtitle: settings.voiceInSilent ? "무음 모드여도, 화면을 잠가도 읽습니다" : "무음 모드에서는 읽지 않고, 앱이 떠 있을 때만 읽습니다")
                         }
                     }
                     Toggle(isOn: $settings.keepAwake) {
@@ -76,7 +76,7 @@ struct SettingsView: View {
             } header: {
                 Text("알림").eyebrow()
             } footer: {
-                Text("앱이 화면에 떠 있는 동안에만 실제 열차 위치를 확인합니다. 앱을 내려 두거나 화면이 꺼지면 예상 시각 기준의 알림만 울리고, 잠금 화면 표시도 예상 시각 기준으로 남은 시간만 줄어듭니다. ‘무음 모드에서도 읽기’를 켜 두면 무음 모드여도 소리가 나므로 이어폰을 쓸 때 켜는 것을 권합니다.").note()
+                Text("앱이 화면에 떠 있는 동안에만 실제 열차 위치를 확인합니다. 앱을 내려 두거나 화면이 꺼지면 예상 시각 기준의 알림만 울리고, 잠금 화면 표시도 예상 시각 기준으로 남은 시간만 줄어듭니다. ‘무음 모드에서도 읽기’를 켜 두면 안내 중에는 앱을 내려 두거나 화면을 잠가도 열차 위치를 계속 확인하고 소리 내어 읽습니다. 무음 모드여도 소리가 나므로 이어폰을 쓸 때 켜는 것을 권합니다. 배터리를 조금 더 쓰고, 간편 알림에서는 예상 시각 알림만 울립니다.").note()
             }
 
             Section {

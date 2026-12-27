@@ -6,6 +6,11 @@
 	<key>SeoulAPIKey</key>
 	<string>$(SEOUL_API_KEY)</string>
 	<!-- 서울시 실시간 지하철 API는 HTTP만 제공하므로 그 서버 하나에 한해 예외를 둔다. -->
+	<!-- 음성 안내를 화면을 잠가도 읽고, 그동안 열차 위치를 계속 확인한다. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSExceptionDomains</key>

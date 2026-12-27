@@ -31,7 +31,7 @@ iOS와 안드로이드는 같은 이름의 타입을 같은 역할로 쓴다. �
 
 플랫폼에 따라 다른 점:
 
-- iOS는 앱이 화면에 떠 있을 때만 열차 위치를 확인한다. 앱을 내려 두면 미리 걸어 둔 예상 시각 알림(`fallbackID`, `arrivalID`)과 Live Activity의 남은 시간 표시에 기댄다.
+- iOS는 앱이 화면에 떠 있을 때만 열차 위치를 확인한다. 앱을 내려 두면 미리 걸어 둔 예상 시각 알림(`fallbackID`, `arrivalID`)과 Live Activity의 남은 시간 표시에 기댄다. 예외로, 음성 안내와 ‘무음 모드에서도 읽기’를 켜 두면 안내 중에는 `Speaker`가 소리 없는 오디오를 틀어 앱을 깨워 두므로(`Speaker.staysAwake`) 화면을 잠가도 계속 확인하고 읽는다.
 - 안드로이드는 `TripService`(포그라운드 서비스)가 앱을 내려 둬도 계속 추적하고, `TripTracker`는 바뀌지 않는 `TripState`를 내보내 화면이 그것만 보고 그린다.
 - 안드로이드에는 위젯과 단축어가 아직 없다. iOS에는 Siri 단축어(`App/Shortcuts.swift`)가 있다.
 

@@ -424,8 +424,11 @@ final class TripTracker: Identifiable {
         }
     }
 
+    /// 열차를 고르지 않았거나 놓친 채로 지난 시간(초). 열차를 따라가는 중이면 0이다.
+    var idleSeconds: TimeInterval { idleSince.map { Date().timeIntervalSince($0) } ?? 0 }
+
     private var nextPollSeconds: Double {
-        Self.pollSeconds(phase: recovering ? .lost : phase, idle: idleSince.map { Date().timeIntervalSince($0) } ?? 0, errors: errorStreak, blocked: blocked,
+        Self.pollSeconds(phase: recovering ? .lost : phase, idle: idleSeconds, errors: errorStreak, blocked: blocked,
                          alightStopsBefore: settings.alightStopsBefore)
     }
 
