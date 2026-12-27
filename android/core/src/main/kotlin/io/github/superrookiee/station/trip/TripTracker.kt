@@ -533,17 +533,19 @@ class TripTracker(
 
     private val endTitle: String get() = if (isLastLeg) "이번 역에서 내리세요" else "이번 역에서 환승하세요"
 
+    private val destination: String get() = leg.destName.removeSuffix("역") + "역"
+
     private val endBody: String
         get() {
-            if (isLastLeg) return "${leg.destName}역입니다."
+            if (isLastLeg) return "${destination}입니다."
             val next = legs[legIndex + 1]
-            return "${leg.destName}역입니다. ${next.line.name} ${next.line.label(next.increasing, next.board)} 열차로 갈아타세요."
+            return "${destination}입니다. ${next.line.name} ${next.line.label(next.increasing, next.board)} 열차로 갈아타세요."
         }
 
     private fun announce(current: Train, remaining: Int) {
         val leg = leg
         val stationName = leg.line.stations[current.stationIndex]
-        val target = if (isLastLeg) "${leg.destName}역" else "환승역 ${leg.destName}"
+        val target = if (isLastLeg) destination else "환승역 ${leg.destName}"
 
         if (remaining == 0) {
             cancelSleep()

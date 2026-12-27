@@ -8,11 +8,17 @@ final class TripAlertTests: XCTestCase {
     final class RecordingNotifier: TripNotifying {
         /// 바로 보낸 알림의 제목
         var sent: [String] = []
+        var bodies: [String] = []
         /// 예약해 둔 알림: 식별자 → 몇 초 뒤
         var pending: [String: TimeInterval] = [:]
 
         func send(id: String, title: String, body: String, after: TimeInterval?) {
-            if let after { pending[id] = after } else { sent.append(title) }
+            if let after {
+                pending[id] = after
+            } else {
+                sent.append(title)
+                bodies.append(body)
+            }
         }
 
         func cancel(id: String) { pending[id] = nil }
@@ -163,6 +169,8 @@ final class TripAlertTests: XCTestCase {
         await move(tracker, remaining: 0, status: .arrived)
 
         XCTAssertEqual(notifier.sent, ["곧 환승역입니다", "이번 역에서 환승하세요"])
+        XCTAssertTrue(notifier.bodies.allSatisfy { $0.contains(tracker.legs[0].destName) })
+        XCTAssertTrue(try XCTUnwrap(notifier.bodies.last).contains(tracker.legs[1].line.name))
         XCTAssertEqual(tracker.legIndex, 1)
         XCTAssertEqual(tracker.phase, .choosing)
         XCTAssertTrue(notifier.pending.isEmpty, "앞 구간의 예약이 다음 구간에서 울리면 안 된다")

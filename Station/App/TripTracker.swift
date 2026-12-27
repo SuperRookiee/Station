@@ -633,10 +633,14 @@ final class TripTracker: Identifiable {
 
     private var endTitle: String { isLastLeg ? "이번 역에서 내리세요" : "이번 역에서 환승하세요" }
 
+    private var destination: String {
+        leg.destName.hasSuffix("역") ? leg.destName : "\(leg.destName)역"
+    }
+
     private var endBody: String {
-        guard !isLastLeg else { return "\(leg.destName)역입니다." }
+        guard !isLastLeg else { return "\(destination)입니다." }
         let next = legs[legIndex + 1]
-        return "\(leg.destName)역입니다. \(next.line.name) \(next.line.label(increasing: next.increasing, from: next.board)) 열차로 갈아타세요."
+        return "\(destination)입니다. \(next.line.name) \(next.line.label(increasing: next.increasing, from: next.board)) 열차로 갈아타세요."
     }
 
     /// 예약 알림을 지금부터 몇 초 뒤에 울릴지.
@@ -651,7 +655,7 @@ final class TripTracker: Identifiable {
 
     private func announce(_ current: Train, remaining: Int) {
         let stationName = leg.line.stations[current.stationIndex]
-        let target = isLastLeg ? "\(leg.destName)역" : "환승역 \(leg.destName)"
+        let target = isLastLeg ? destination : "환승역 \(leg.destName)"
 
         if remaining == 0 {
             cancelSleep()

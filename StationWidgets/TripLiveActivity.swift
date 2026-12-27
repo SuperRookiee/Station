@@ -86,6 +86,7 @@ private struct LockScreenView: View {
         VStack(alignment: .leading, spacing: 12) {
             // 맨 위 줄: 어느 노선으로 어디서 어디까지, 그리고 지금 값이 실제 위치인지.
             HStack(spacing: 6) {
+                AppMark(size: 22, border: spec.hairline.color)
                 LineChip(state: state)
                 Text("\(context.attributes.origin) → \(context.attributes.destination)")
                     .font(state.spec.font(.caption2).weight(.medium))

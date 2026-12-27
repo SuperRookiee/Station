@@ -268,6 +268,8 @@ class TripAlertTest {
         move(tracker, remaining = 0, status = Train.Status.ARRIVED)
 
         assertEquals(listOf("곧 환승역입니다", "이번 역에서 환승하세요"), notifier.sent)
+        assertTrue(notifier.bodies.all { tracker.legs[0].destName in it })
+        assertTrue(tracker.legs[1].line.name in notifier.bodies.last())
         assertEquals(1, tracker.legIndex)
         assertEquals(Phase.Choosing, tracker.phase)
         assertTrue("앞 구간의 예약이 다음 구간에서 울리면 안 된다", notifier.pending.isEmpty())

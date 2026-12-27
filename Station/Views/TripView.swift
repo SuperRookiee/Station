@@ -734,11 +734,7 @@ private struct BannerView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "bell.fill")
-                .font(Theme.font(.subheadline))
-                .foregroundStyle(Theme.onInk)
-                .frame(width: 36, height: 36)
-                .background(Theme.ink, in: Circle())
+            AppMark(size: 36)
             VStack(alignment: .leading, spacing: 2) {
                 Text(banner.title)
                     .font(Theme.font(.subheadline).weight(.semibold))

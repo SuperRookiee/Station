@@ -81,12 +81,18 @@ class FixedSettings(override var alightStopsBefore: Int = 1, override var statio
 class RecordingNotifier : TripNotifying {
     // 바로 보낸 알림의 제목
     val sent = ArrayList<String>()
+    val bodies = ArrayList<String>()
 
     // 예약해 둔 알림: 식별자 → 몇 초 뒤
     val pending = HashMap<String, Double>()
 
     override fun send(id: String, title: String, body: String, after: Double?) {
-        if (after != null) pending[id] = after else sent.add(title)
+        if (after != null) {
+            pending[id] = after
+        } else {
+            sent.add(title)
+            bodies.add(body)
+        }
     }
 
     override fun cancel(id: String) {
