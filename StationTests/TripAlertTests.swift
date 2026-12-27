@@ -337,6 +337,38 @@ final class TripAlertTests: XCTestCase {
         XCTAssertEqual(notifier.sent.count, 1)
     }
 
+    func testCountsDownEveryStationOnceAlertsBegin() async throws {
+        settings.alightStopsBefore = 3
+        var spoken: [String] = []
+        let tracker = try riding(from: "서현", to: "선릉")
+        tracker.onImportant = { spoken.append($0) }
+        defer { tracker.stop() }
+        await move(tracker, remaining: 5, status: .arrived)
+        await move(tracker, remaining: 4, status: .arrived)
+        XCTAssertTrue(notifier.sent.isEmpty, "알리기로 한 역보다 앞에서는 조용하다")
+        await move(tracker, remaining: 3, status: .arrived)
+        await move(tracker, remaining: 3, status: .departed)
+        await move(tracker, remaining: 2, status: .approaching)
+        await move(tracker, remaining: 2, status: .arrived)
+        await move(tracker, remaining: 1, status: .departed)
+        XCTAssertEqual(notifier.sent, ["곧 내리실 역입니다", "곧 내리실 역입니다", "다음 역에서 내리세요"], "역마다 한 번씩만 센다")
+        XCTAssertEqual(notifier.bodies.map { $0.contains("3정거장") || $0.contains("2정거장") || $0.contains("1정거장") }, [true, true, true])
+        XCTAssertEqual(spoken.count, 2, "처음과 바로 앞 역에서만 읽는다")
+        await move(tracker, remaining: 0, status: .arrived)
+        XCTAssertEqual(notifier.sent.last, "이번 역에서 내리세요")
+    }
+
+    func testCountdownContinuesWhileSleeping() async throws {
+        settings.alightStopsBefore = 3
+        let tracker = try riding(from: "서현", to: "선릉")
+        defer { tracker.stop() }
+        await move(tracker, remaining: 6)
+        tracker.setSleeping(true, now: Date())
+        await move(tracker, remaining: 3, status: .arrived)
+        await move(tracker, remaining: 2, status: .arrived)
+        XCTAssertEqual(notifier.sent.count, 2)
+    }
+
     func testStationAlertsFollowTheSetting() async throws {
         settings.stationAlerts = true
         let tracker = try riding(from: "서현", to: "선릉")
@@ -349,12 +381,12 @@ final class TripAlertTests: XCTestCase {
     }
 }
 
-/// 화면을 잠가도 열차를 따라가며 읽을지: 무음 모드에서도 읽는 음성 안내를 켰고, 따라갈 열차가 있을 때만.
+/// 화면을 잠가도 열차를 따라갈지: 설정을 켰고, 따라갈 열차가 있을 때만.
 @MainActor
 final class StaysAwakeTests: XCTestCase {
-    private func awake(voiceGuide: Bool = true, voiceInSilent: Bool = true, simple: Bool = false,
+    private func awake(enabled: Bool = true, simple: Bool = false,
                        phase: TripTracker.Phase = .riding(3), idle: TimeInterval = 0) -> Bool {
-        Speaker.staysAwake(voiceGuide: voiceGuide, voiceInSilent: voiceInSilent, simple: simple, phase: phase, idle: idle)
+        Speaker.staysAwake(enabled: enabled, simple: simple, phase: phase, idle: idle)
     }
 
     func testAwakeWhileFollowingATrain() {
@@ -363,9 +395,8 @@ final class StaysAwakeTests: XCTestCase {
         XCTAssertTrue(awake(phase: .choosing), "갈아탈 열차를 찾는 동안에도 깨어 있어야 한다")
     }
 
-    func testAsleepWhenThereIsNothingToRead() {
-        XCTAssertFalse(awake(voiceGuide: false))
-        XCTAssertFalse(awake(voiceInSilent: false), "무음 모드를 따르는 세션으로는 잠금 화면에서 읽을 수 없다")
+    func testAsleepWhenThereIsNothingToFollow() {
+        XCTAssertFalse(awake(enabled: false))
         XCTAssertFalse(awake(simple: true), "간편 알림은 위치를 확인하지 않는다")
         XCTAssertFalse(awake(phase: .arrived))
     }

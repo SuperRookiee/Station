@@ -27,11 +27,11 @@ iOS와 안드로이드는 같은 이름의 타입을 같은 역할로 쓴다. �
 - `TrainService` / `SeoulTrainService`: `http://swopenapi.seoul.go.kr/api/subway/{키}/json/...`의 `realtimePosition`(열차 위치)과 `realtimeStationArrival`(도착 예정)을 부른다.
 - `Express`: 급행 열차가 어느 역에 서는지 판별한다. 코레일 노선은 시각표의 열차 번호로, 번호를 모르면 행선지로 좁힌다. 확신할 수 없으면 사용자가 확인하도록 표시한다.
 - `FastTransfer`: 환승 통로와 가까운 칸·문. `Holidays`: 평일·휴일 시각표 판별. `NetworkMap`: 실제 좌표에 놓은 노선도.
-- `AppModel`: 앱 전체 상태(출발역, 최근·즐겨찾기, 출퇴근 경로, 진행 중인 안내의 저장과 복원). `AppSettings`: 사용자 설정.
+- `AppModel`: 앱 전체 상태(출발역, 최근에 간 역, 즐겨찾기 경로(`FavoriteRoute`, 정해진 시각 알림 포함), 진행 중인 안내의 저장과 복원). `AppSettings`: 사용자 설정.
 
 플랫폼에 따라 다른 점:
 
-- iOS는 앱이 화면에 떠 있을 때만 열차 위치를 확인한다. 앱을 내려 두면 미리 걸어 둔 예상 시각 알림(`fallbackID`, `arrivalID`)과 Live Activity의 남은 시간 표시에 기댄다. 예외로, 음성 안내와 ‘무음 모드에서도 읽기’를 켜 두면 안내 중에는 `Speaker`가 소리 없는 오디오를 틀어 앱을 깨워 두므로(`Speaker.staysAwake`) 화면을 잠가도 계속 확인하고 읽는다.
+- iOS는 안내 중에 `Speaker`가 소리 없는 오디오를 틀어 앱을 깨워 두므로(`Speaker.staysAwake`, 설정 ‘화면을 잠가도 실시간 추적’) 앱을 내려 두거나 화면을 잠가도 열차 위치를 확인하고 Live Activity를 갱신한다. 이 설정을 껐거나 앱이 꺼졌을 때는 미리 걸어 둔 예상 시각 알림(`fallbackID`, `arrivalID`)과 Live Activity의 남은 시간 표시에 기댄다.
 - 안드로이드는 `TripService`(포그라운드 서비스)가 앱을 내려 둬도 계속 추적하고, `TripTracker`는 바뀌지 않는 `TripState`를 내보내 화면이 그것만 보고 그린다.
 - 안드로이드에는 위젯과 단축어가 아직 없다. iOS에는 Siri 단축어(`App/Shortcuts.swift`)가 있다.
 

@@ -13,7 +13,7 @@ struct ThemePickerView: View {
                     } label: {
                         ThemeCard(style: style, selected: model.settings.theme == style)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressableButtonStyle())
                     .accessibilityLabel("\(style.spec.name), \(style.spec.summary)")
                     .accessibilityAddTraits(model.settings.theme == style ? .isSelected : [])
                 }

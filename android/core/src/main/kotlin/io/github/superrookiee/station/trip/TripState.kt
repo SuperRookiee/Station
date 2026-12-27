@@ -173,13 +173,19 @@ data class TripState(
         val line = legs[index].line
         val i = strip.indexOf(train.stationIndex)
         if (i < 0) return null
-        val elapsed = sightings[sightingKey(train, line)]?.let { TripTracker.seconds(it.since, at) } ?: 0.0
-        val segment = when (train.status) {
+        var elapsed = sightings[sightingKey(train, line)]?.let { TripTracker.seconds(it.since, at) } ?: 0.0
+        var status = train.status
+        // "출발"을 알려 주지 않는 노선의 열차는 역에 선 지 오래면 떠난 것으로 그린다.
+        if (status == Train.Status.ARRIVED && elapsed > Train.PLATFORM_SECONDS) {
+            status = Train.Status.DEPARTED
+            elapsed -= Train.PLATFORM_SECONDS
+        }
+        val segment = when (status) {
             Train.Status.ARRIVED -> 0.0
             Train.Status.APPROACHING -> if (i > 0) line.secondsBetween(strip[i - 1], strip[i]) else 120.0
             Train.Status.DEPARTED -> if (i < strip.size - 1) line.secondsBetween(strip[i], strip[i + 1]) else 120.0
         }
-        return i + TripTracker.offset(train.status, elapsed, segment)
+        return i + TripTracker.offset(status, elapsed, segment)
     }
 
     // 고른 열차의 위치.

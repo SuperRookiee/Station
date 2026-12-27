@@ -1,12 +1,9 @@
 import SwiftUI
 
-extension Commute.Kind: Identifiable {
-    var id: String { rawValue }
-}
-
-/// 출근·퇴근 경로와 알림 시각을 정하는 화면.
-struct CommuteEditView: View {
-    let kind: Commute.Kind
+/// 즐겨찾기 경로와 알림 시각을 정하는 화면. 새로 만들 때는 `route`를 비워 둔다.
+struct FavoriteEditView: View {
+    /// 고칠 경로. 화면을 띄우는 쪽에서 `sheet(item:)`에 쓰도록 새 경로도 빈 값으로 넘긴다.
+    let route: FavoriteRoute
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var from: String?
@@ -28,6 +25,8 @@ struct CommuteEditView: View {
             }
         }
     }
+
+    private var isSaved: Bool { model.favorites.contains { $0.id == route.id } }
 
     private var canSave: Bool {
         guard let from, let to else { return false }
@@ -52,7 +51,8 @@ struct CommuteEditView: View {
                             Button("출발역과 도착역 바꾸기", systemImage: "arrow.up.arrow.down") {
                                 withAnimation { swap(&from, &to) }
                             }
-                            .fontWeight(.medium)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Theme.ink)
                         }
                     }
                 } header: {
@@ -74,19 +74,19 @@ struct CommuteEditView: View {
                         if alarm {
                             DatePicker("시각", selection: $time, displayedComponents: .hourAndMinute)
                             HStack(spacing: 6) {
-                                ForEach(Commute.weekdayOrder, id: \.self) { day in
+                                ForEach(FavoriteRoute.weekdayOrder, id: \.self) { day in
                                     let on = weekdays.contains(day)
                                     Button {
                                         if on { weekdays.remove(day) } else { weekdays.insert(day) }
                                     } label: {
-                                        Text(Commute.weekdayNames[day] ?? "")
+                                        Text(FavoriteRoute.weekdayNames[day] ?? "")
                                             .font(Theme.font(.subheadline).weight(.medium))
                                             .frame(maxWidth: .infinity, minHeight: 36)
                                             .background(on ? Theme.ink : Theme.canvas, in: Circle())
                                             .foregroundStyle(on ? Theme.onInk : Theme.ink)
                                     }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel("\(Commute.weekdayNames[day] ?? "")요일")
+                                    .buttonStyle(PressableButtonStyle())
+                                    .accessibilityLabel("\(FavoriteRoute.weekdayNames[day] ?? "")요일")
                                     .accessibilityAddTraits(on ? .isSelected : [])
                                 }
                             }
@@ -99,11 +99,11 @@ struct CommuteEditView: View {
                     Text(alarm ? "알림을 누르면 이 경로로 바로 안내를 시작합니다." : "켜 두면 고른 요일의 그 시각에 알림이 울립니다.").note()
                 }
 
-                if model.commute(kind) != nil {
+                if isSaved {
                     Section {
                         CardRows {
-                            Button("\(kind.title) 경로 지우기", role: .destructive) {
-                                model.deleteCommute(kind)
+                            Button("즐겨찾기에서 빼기", role: .destructive) {
+                                model.deleteFavorite(route)
                                 dismiss()
                             }
                         }
@@ -114,14 +114,14 @@ struct CommuteEditView: View {
             .toggleStyle(SwitchToggleStyle(tint: Theme.success))
             .cardList()
             .tint(Theme.tint)
-            .navigationTitle("\(kind.title) 경로")
+            .navigationTitle(isSaved ? "즐겨찾기 편집" : "즐겨찾기 추가")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("취소") { dismiss() }
+                    Button { dismiss() } label: { Text("취소").barButtonText() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("저장") { save() }
+                    Button { save() } label: { Text("저장").barButtonText() }
                         .disabled(!canSave)
                 }
             }
@@ -177,30 +177,26 @@ struct CommuteEditView: View {
     }
 
     private func load() {
-        if let saved = model.commute(kind) {
-            from = saved.from
-            to = saved.to
-            via = saved.via
-            alarm = saved.alarm
-            time = saved.time
-            weekdays = saved.weekdays
-        } else {
-            // 퇴근은 출근 경로를 뒤집은 것에서 시작하면 편하다.
-            if kind == .home, let work = model.commute(.work) {
-                from = work.to
-                to = work.from
-            } else {
-                from = model.departure
-            }
-            time = Calendar.current.date(from: DateComponents(hour: kind == .work ? 8 : 18, minute: 0)) ?? Date()
-        }
+        from = route.from.isEmpty ? model.departure : route.from
+        to = route.to.isEmpty ? nil : route.to
+        via = route.via
+        alarm = route.alarm
+        time = route.time
+        weekdays = route.weekdays
     }
 
     private func save() {
         guard let from, let to else { return }
         let parts = Calendar.current.dateComponents([.hour, .minute], from: time)
-        model.saveCommute(Commute(kind: kind, from: from, to: to, via: via, alarm: alarm,
-                                  hour: parts.hour ?? 8, minute: parts.minute ?? 0, weekdays: weekdays))
+        var saved = route
+        saved.from = from
+        saved.to = to
+        saved.via = via
+        saved.alarm = alarm
+        saved.hour = parts.hour ?? 8
+        saved.minute = parts.minute ?? 0
+        saved.weekdays = weekdays
+        model.saveFavorite(saved)
         dismiss()
     }
 }

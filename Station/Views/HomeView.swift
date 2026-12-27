@@ -2,7 +2,7 @@ import SwiftUI
 
 enum Screen: Hashable {
     enum SearchPurpose: Hashable {
-        case departure, via, favorite
+        case departure, via
     }
 
     case search(SearchPurpose)
@@ -16,7 +16,7 @@ struct HomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
     @State private var stack: [Screen] = []
-    @State private var editingCommute: Commute.Kind?
+    @State private var editingFavorite: FavoriteRoute?
     @State private var query = ""
     @State private var searching = false
 
@@ -52,13 +52,13 @@ struct HomeView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink(value: Screen.map) {
-                        Image(systemName: "map")
+                        Image(systemName: "map").barButtonText()
                     }
                     .accessibilityLabel("노선도")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink(value: Screen.settings) {
-                        Image(systemName: "gearshape")
+                        Image(systemName: "gearshape").barButtonText()
                     }
                     .accessibilityLabel("설정")
                 }
@@ -74,11 +74,6 @@ struct HomeView: View {
                 case .search(.via):
                     StationSearchView(title: "경유역", prompt: "거쳐 갈 역 이름 또는 초성", exclude: model.departure) { station in
                         model.via = station
-                        stack = []
-                    }
-                case .search(.favorite):
-                    StationSearchView(title: "즐겨찾기에 추가", prompt: "역 이름 또는 초성") { station in
-                        if !model.isFavorite(station) { model.toggleFavorite(station) }
                         stack = []
                     }
                 case .settings:
@@ -102,8 +97,8 @@ struct HomeView: View {
                 Text(model.alertMessage ?? "")
             }
         }
-        .sheet(item: $editingCommute) { kind in
-            CommuteEditView(kind: kind)
+        .sheet(item: $editingFavorite) { route in
+            FavoriteEditView(route: route)
                 .preferredColorScheme(model.settings.colorScheme)
         }
         .task { await model.detectDeparture(userInitiated: false) }
@@ -188,27 +183,28 @@ struct HomeView: View {
                 HStack {
                     Text("즐겨찾기").sectionTitle()
                     Spacer()
-                    // 길게 누르는 방법을 몰라도 출근·퇴근 경로를 고칠 수 있게 눈에 보이는 단추를 둔다.
-                    // 아직 없는 경로는 여기서 등록하게 되므로, 메뉴에 지금 상태를 함께 적는다.
-                    Menu {
-                        ForEach(Commute.Kind.allCases, id: \.self) { kind in
-                            Button {
-                                editingCommute = kind
-                            } label: {
-                                Label("\(kind.title) 경로", systemImage: kind.icon)
-                                Text(model.commute(kind).map { "\($0.from) → \($0.to)" } ?? "아직 없음 · 눌러서 등록")
+                    // 길게 누르는 방법을 몰라도 경로를 고칠 수 있게 눈에 보이는 단추를 둔다.
+                    if !model.favorites.isEmpty {
+                        Menu {
+                            ForEach(model.favorites) { route in
+                                Button {
+                                    editingFavorite = route
+                                } label: {
+                                    Text(route.title)
+                                    if let detail = route.detail { Text(detail) }
+                                }
                             }
+                        } label: {
+                            Label("편집", systemImage: "pencil")
+                                .labelStyle(.titleAndIcon)
+                                .headerPill()
                         }
-                    } label: {
-                        Label("출퇴근 경로 편집", systemImage: "pencil")
-                            .labelStyle(.titleAndIcon)
-                            .headerPill()
                     }
                 }
                 .pillAtCardEdge()
                 .padding(.bottom, 4)
             } footer: {
-                Text("누르면 바로 안내를 시작합니다. 길게 눌러도 고치거나 뺄 수 있습니다.").finePrint()
+                Text("누르면 그 경로로 바로 안내를 시작합니다. 길게 눌러도 고치거나 뺄 수 있습니다.").finePrint()
             }
 
             if !model.recents.isEmpty {
@@ -224,11 +220,14 @@ struct HomeView: View {
                                 Button("지우기", systemImage: "trash", role: .destructive) { model.removeRecent(station) }
                             }
                             .swipeActions(edge: .leading) {
-                                Button(model.isFavorite(station) ? "즐겨찾기 해제" : "즐겨찾기",
-                                       systemImage: model.isFavorite(station) ? "star.slash.fill" : "star.fill") {
-                                    model.toggleFavorite(station)
+                                // 즐겨찾기는 경로이므로, 지금 출발역에서 이 역까지 가는 길을 넣는다.
+                                if let departure = model.departure {
+                                    let saved = model.favorite(from: departure, to: station, via: nil) != nil
+                                    Button(saved ? "즐겨찾기 해제" : "즐겨찾기", systemImage: saved ? "star.slash.fill" : "star.fill") {
+                                        model.toggleFavorite(from: departure, to: station, via: nil)
+                                    }
+                                    .tint(Theme.accent)
                                 }
-                                .tint(Theme.accent)
                             }
                             .accessibilityHint("이 역까지 안내를 시작합니다")
                         }
@@ -240,7 +239,7 @@ struct HomeView: View {
                         Button { model.clearRecents() } label: {
                             Text("모두 지우기").headerPill()
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressableButtonStyle())
                     }
                     .pillAtCardEdge()
                     .padding(.bottom, 4)
@@ -279,7 +278,7 @@ struct HomeView: View {
                          title: model.departure != nil && model.departureIsAuto ? "출발 · 가까운 역" : "출발",
                          value: model.departure, placeholder: "출발역 선택")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableButtonStyle())
 
             Button {
                 Task { await model.detectDeparture(userInitiated: true) }
@@ -361,22 +360,22 @@ struct HomeView: View {
         .accessibilityLabel("\(title), \(value ?? placeholder)")
     }
 
-    // MARK: - 즐겨찾기: 출근·퇴근과 자주 가는 역
+    // MARK: - 즐겨찾기 경로
 
     private var shortcuts: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 14) {
-                ForEach(Commute.Kind.allCases) { kind in
-                    commuteShortcut(kind)
-                }
-                ForEach(model.favorites, id: \.self) { station in
-                    let line = StationDirectory.lines(of: station).first
+                ForEach(model.favorites) { route in
+                    // 도착역의 노선 색으로 칠하고, 어디서 떠나는지는 아래에 작게 적는다.
+                    let line = StationDirectory.lines(of: route.to).first
                     Button {
-                        model.startTrip(to: station)
+                        model.startFavorite(route)
                     } label: {
-                        Shortcut(title: station, subtitle: line?.name) {
+                        Shortcut(title: route.to, subtitle: "\(route.from) 출발") {
                             Group {
-                                if let line, line.badge.count <= 2 {
+                                if route.alarmSummary != nil {
+                                    Image(systemName: "alarm.fill").font(Theme.font(.title3))
+                                } else if let line, line.badge.count <= 2 {
                                     Text(line.badge).font(Theme.font(.title3).weight(.semibold))
                                 } else {
                                     Image(systemName: "tram.fill").font(Theme.font(.title3))
@@ -387,15 +386,16 @@ struct HomeView: View {
                             line?.badgeColor ?? Color.gray
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressableButtonStyle())
                     .contextMenu {
-                        Button("즐겨찾기에서 빼기", systemImage: "star.slash", role: .destructive) { model.toggleFavorite(station) }
+                        Button("편집", systemImage: "pencil") { editingFavorite = route }
+                        Button("즐겨찾기에서 빼기", systemImage: "star.slash", role: .destructive) { model.deleteFavorite(route) }
                     }
-                    .accessibilityLabel(station)
-                    .accessibilityHint("이 역까지 안내를 시작합니다")
+                    .accessibilityLabel("\(route.from)에서 \(route.to)\(route.detail.map { ", \($0)" } ?? "")")
+                    .accessibilityHint("이 경로로 안내를 시작합니다")
                 }
                 Button {
-                    stack.append(.search(.favorite))
+                    editingFavorite = FavoriteRoute(from: "", to: "")
                 } label: {
                     Shortcut(title: "추가", subtitle: nil) {
                         Image(systemName: "plus").font(Theme.font(.title3).weight(.medium)).foregroundStyle(Theme.ink)
@@ -403,36 +403,12 @@ struct HomeView: View {
                         Theme.canvas
                     }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("즐겨찾기에 역 추가")
+                .buttonStyle(PressableButtonStyle())
+                .accessibilityLabel("즐겨찾기에 경로 추가")
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 16)
         }
-    }
-
-    /// 출근·퇴근. 등록돼 있으면 누를 때 바로 안내를 시작하고, 아니면 등록 화면을 연다.
-    private func commuteShortcut(_ kind: Commute.Kind) -> some View {
-        let commute = model.commute(kind)
-        return Button {
-            if commute != nil { model.startCommute(kind) } else { editingCommute = kind }
-        } label: {
-            // 등록한 경로는 검은 동그라미로 채워, 아직 비어 있는 것과 구분한다.
-            Shortcut(title: kind.title, subtitle: commute?.to ?? "등록") {
-                Image(systemName: kind.icon).font(Theme.font(.title3)).foregroundStyle(commute == nil ? Theme.ink : Theme.onInk)
-            } background: {
-                commute == nil ? Theme.canvas : Theme.ink
-            }
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
-            Button(commute == nil ? "\(kind.title) 경로 등록" : "\(kind.title) 경로 편집", systemImage: "pencil") { editingCommute = kind }
-            if commute != nil {
-                Button("\(kind.title) 경로 지우기", systemImage: "trash", role: .destructive) { model.deleteCommute(kind) }
-            }
-        }
-        .accessibilityLabel(commute.map { "\(kind.title), \($0.from)에서 \($0.to)" } ?? "\(kind.title) 경로 등록")
-        .accessibilityHint(commute == nil ? "" : "이 경로로 안내를 시작합니다")
     }
 
     private var dataNotice: String? {

@@ -7,11 +7,15 @@ final class AppSettings {
 
     /// 설정에서 직접 넣은 개인 인증키. 설정 파일이 아니라 키체인에 둔다. 비어 있으면 빌드에 넣은 키를 쓴다.
     var apiKey: String { didSet { Keychain.write(trimmedKey, account: "apiKey") } }
+    /// 지나는 역마다 알릴지. 끄면 내릴 역이 가까워졌을 때부터만 알린다.
     var stationAlerts: Bool { didSet { defaults.set(stationAlerts, forKey: "stationAlerts") } }
-    /// 하차·환승역 몇 정거장 전에 알릴지
+    /// 하차·환승역 몇 정거장 전부터 알릴지. 그 뒤로는 역마다 남은 정거장을 센다.
     var alightStopsBefore: Int { didSet { defaults.set(alightStopsBefore, forKey: "alightStopsBefore") } }
 
-    /// 안내 화면이 떠 있는 동안 화면이 꺼지지 않게 한다. (화면이 꺼지면 실제 위치 확인이 멈춘다)
+    /// 안내 중에는 앱을 내려 두거나 화면을 잠가도 열차 위치를 계속 확인한다.
+    var backgroundTracking: Bool { didSet { defaults.set(backgroundTracking, forKey: "backgroundTracking") } }
+
+    /// 안내 화면이 떠 있는 동안 화면이 꺼지지 않게 한다.
     var keepAwake: Bool { didSet { defaults.set(keepAwake, forKey: "keepAwake") } }
 
     /// 안내 상황을 잠금 화면과 다이내믹 아일랜드에 띄운다.
@@ -53,7 +57,7 @@ final class AppSettings {
     }
 
     init() {
-        defaults.register(defaults: ["stationAlerts": true, "alightStopsBefore": 1, "keepAwake": true, "liveActivity": true, "autoDeparture": true,
+        defaults.register(defaults: ["stationAlerts": false, "alightStopsBefore": 3, "backgroundTracking": true, "keepAwake": true, "liveActivity": true, "autoDeparture": true,
                                      "voiceInSilent": true])   // 이 설정이 없던 때에도 무음 모드에서 읽었으므로 켠 채로 시작한다
         voiceGuide = defaults.bool(forKey: "voiceGuide")
         voiceInSilent = defaults.bool(forKey: "voiceInSilent")
@@ -61,11 +65,18 @@ final class AppSettings {
         autoDeparture = defaults.bool(forKey: "autoDeparture")
         liveActivity = defaults.bool(forKey: "liveActivity")
         keepAwake = defaults.bool(forKey: "keepAwake")
+        backgroundTracking = defaults.bool(forKey: "backgroundTracking")
         appearance = defaults.string(forKey: "appearance") ?? "dark"   // 따로 고르지 않았다면 다크 모드
         theme = defaults.string(forKey: "theme").flatMap(ThemeStyle.stored) ?? .standard
         defaults.removeObject(forKey: "demoMode")   // 예전 버전의 시연 모드 설정
         defaults.removeObject(forKey: "apiKey")   // 아주 예전 버전이 설정 파일에 평문으로 둔 키
         apiKey = Keychain.read("apiKey") ?? ""
+        // 알림 설정의 뜻이 바뀌었다(몇 정거장 전에 한 번 → 그때부터 역마다). 예전에 골라 둔 값은 한 번만 지워서 새 기본값에서 시작한다.
+        if !defaults.bool(forKey: "alertDefaultsReset") {
+            defaults.removeObject(forKey: "stationAlerts")
+            defaults.removeObject(forKey: "alightStopsBefore")
+            defaults.set(true, forKey: "alertDefaultsReset")
+        }
         stationAlerts = defaults.bool(forKey: "stationAlerts")
         alightStopsBefore = min(max(defaults.integer(forKey: "alightStopsBefore"), 1), 3)
         ThemeStore.shared.appearance = appearance
@@ -111,8 +122,8 @@ final class AppModel {
     var departureIsAuto = false
     private(set) var isLocating = false
     private var lastAutoDetect: Date?
-    private(set) var commutes: [Commute] = []
-    private(set) var favorites: [String]
+    /// 즐겨찾기에 둔 경로들. 누르면 그 길로 바로 안내를 시작한다.
+    private(set) var favorites: [FavoriteRoute] = []
     private(set) var recents: [String]
     /// 지금 있는 곳에서 가까운 역들. 위치 접근을 허용한 경우에만 채워진다.
     private(set) var nearby: [String] = []
@@ -165,17 +176,24 @@ final class AppModel {
         let defaults = UserDefaults.standard
         // 저장된 이름 가운데 지금 역 목록에 없는 것은 버린다.
         let known = Set(StationDirectory.all.map(\.name))
-        favorites = (defaults.stringArray(forKey: "favoriteStations") ?? []).filter(known.contains)
         recents = (defaults.stringArray(forKey: "recentStations") ?? []).filter(known.contains)
         departure = defaults.string(forKey: "departure").flatMap { known.contains($0) ? $0 : nil }
         liveActivity.endLeftovers()
-        if let data = defaults.data(forKey: "commutes"), let saved = try? JSONDecoder().decode([Commute].self, from: data) {
-            commutes = saved.filter { known.contains($0.from) && known.contains($0.to) }
+        if let data = defaults.data(forKey: Self.favoritesKey) {
+            favorites = ((try? JSONDecoder().decode([FavoriteRoute].self, from: data)) ?? [])
+                .filter { known.contains($0.from) && known.contains($0.to) }
+        } else if defaults.object(forKey: "commutes") != nil || defaults.object(forKey: "favoriteStations") != nil {
+            // 예전에는 출근·퇴근 경로와 자주 가는 역을 따로 두었다. 한 번만 경로로 옮기고, 걸려 있던 알림도 새 이름으로 다시 건다.
+            favorites = FavoriteRoute.migrated(commutes: defaults.data(forKey: "commutes"), stations: defaults.stringArray(forKey: "favoriteStations") ?? [],
+                                               departure: departure, known: known)
+            defaults.removeObject(forKey: "commutes")
+            defaults.removeObject(forKey: "favoriteStations")
+            favoritesChanged(askPermission: false)
         }
         notifier.onOpen = { [weak self] info in
-            guard let self, let raw = info["commute"], let kind = Commute.Kind(rawValue: raw) else { return }
+            guard let self, let id = info["favorite"], let route = self.favorites.first(where: { $0.id == id }) else { return }
             // 이미 안내 중이면 건드리지 않는다.
-            if self.trip == nil { self.startCommute(kind) }
+            if self.trip == nil { self.startFavorite(route) }
         }
         notifier.onForeground = { [weak self] title, body in self?.showBanner(title: title, body: body) }
         restoreTrip()
@@ -265,46 +283,67 @@ final class AppModel {
         }
     }
 
-    // MARK: - 출퇴근 경로
+    // MARK: - 즐겨찾기 경로
 
-    func commute(_ kind: Commute.Kind) -> Commute? { commutes.first { $0.kind == kind } }
+    private static let favoritesKey = "favoriteRoutes"
 
-    func saveCommute(_ commute: Commute) {
-        commutes.removeAll { $0.kind == commute.kind }
-        commutes.append(commute)
-        commutesChanged(askPermission: commute.alarm)
+    /// 즐겨찾기 경로에 나오는 역들. 역을 찾는 화면에서 먼저 보여 준다.
+    var favoriteStations: [String] {
+        var seen = Set<String>()
+        return favorites.flatMap { [$0.to, $0.from] }.filter { seen.insert($0).inserted }
     }
 
-    func deleteCommute(_ kind: Commute.Kind) {
-        commutes.removeAll { $0.kind == kind }
-        commutesChanged(askPermission: false)
+    func favorite(from: String, to: String, via: String?) -> FavoriteRoute? {
+        favorites.first { $0.matches(from: from, to: to, via: via) }
     }
 
-    func startCommute(_ kind: Commute.Kind) {
-        guard let commute = commute(kind) else { return }
-        departure = commute.from
+    /// 새 경로를 넣거나, 같은 `id`의 경로를 고친다.
+    func saveFavorite(_ route: FavoriteRoute) {
+        if let i = favorites.firstIndex(where: { $0.id == route.id }) { favorites[i] = route } else { favorites.append(route) }
+        favoritesChanged(askPermission: route.alarm)
+    }
+
+    func deleteFavorite(_ route: FavoriteRoute) {
+        favorites.removeAll { $0.id == route.id }
+        favoritesChanged(askPermission: false)
+    }
+
+    /// 그 길이 즐겨찾기에 있으면 빼고, 없으면 넣는다.
+    func toggleFavorite(from: String, to: String, via: String?) {
+        if let saved = favorite(from: from, to: to, via: via) {
+            deleteFavorite(saved)
+        } else if SubwayLine.transferKey(from) != SubwayLine.transferKey(to) {
+            saveFavorite(FavoriteRoute(from: from, to: to, via: via))
+        }
+    }
+
+    func startFavorite(_ route: FavoriteRoute) {
+        departure = route.from
         departureIsAuto = false
-        via = commute.via
-        startTrip(to: commute.to)
+        via = route.via
+        startTrip(to: route.to)
     }
 
-    private func commutesChanged(askPermission: Bool) {
-        UserDefaults.standard.set(try? JSONEncoder().encode(commutes), forKey: "commutes")
-        let current = commutes
+    private func favoritesChanged(askPermission: Bool) {
+        UserDefaults.standard.set(try? JSONEncoder().encode(favorites), forKey: Self.favoritesKey)
+        // Siri가 이름으로 알아듣는 경로와 역 목록을 맞춘다.
+        StationShortcuts.updateAppShortcutParameters()
+        let current = favorites
         Task {
             if askPermission {
                 await notifier.requestAuthorization()
                 await refreshNotificationStatus()
             }
-            await notifier.cancelAll(prefix: "commute-")
-            for commute in current where commute.alarm {
-                for weekday in commute.weekdays {
+            await notifier.cancelAll(prefix: "commute-")   // 예전 이름으로 걸려 있던 알림
+            await notifier.cancelAll(prefix: "favorite-")
+            for route in current where route.alarm {
+                for weekday in route.weekdays {
                     notifier.scheduleWeekly(
-                        id: "commute-\(commute.id)-\(weekday)",
-                        title: "\(commute.kind.title) 시간입니다",
-                        body: "\(commute.from) → \(commute.to) · 눌러서 안내를 시작하세요.",
-                        weekday: weekday, hour: commute.hour, minute: commute.minute,
-                        info: ["commute": commute.id])
+                        id: "favorite-\(route.id)-\(weekday)",
+                        title: "출발할 시간입니다",
+                        body: "\(route.title) · 눌러서 안내를 시작하세요.",
+                        weekday: weekday, hour: route.hour, minute: route.minute,
+                        info: ["favorite": route.id])
                 }
             }
         }
@@ -323,8 +362,6 @@ final class AppModel {
         SeoulTrainService(key: settings.effectiveKey)
     }
 
-    func isFavorite(_ station: String) -> Bool { favorites.contains(station) }
-
     /// 검색 화면에 먼저 보여 줄 가까운 역을 다시 찾는다. 권한을 묻지는 않는다.
     func refreshNearby() async {
         // 검색 칸을 여닫을 때마다 위치를 다시 잡지는 않는다.
@@ -333,12 +370,6 @@ final class AppModel {
         let known = Set(StationDirectory.all.map(\.name))
         let found = await location.nearbyStations(count: 3).filter(known.contains)
         if !found.isEmpty || nearby.isEmpty { nearby = found }
-    }
-
-    func toggleFavorite(_ station: String) {
-        if let i = favorites.firstIndex(of: station) { favorites.remove(at: i) } else { favorites.append(station) }
-        UserDefaults.standard.set(favorites, forKey: "favoriteStations")
-        StationShortcuts.updateAppShortcutParameters()
     }
 
     func clearRecents() {
@@ -369,7 +400,7 @@ final class AppModel {
         recents.insert(destination, at: 0)
         recents = Array(recents.prefix(8))
         UserDefaults.standard.set(recents, forKey: "recentStations")
-        // Siri가 이름으로 알아듣는 역 목록(즐겨찾기·최근)을 맞춘다.
+        // Siri가 이름으로 알아듣는 역 목록(최근에 간 역)을 맞춘다.
         StationShortcuts.updateAppShortcutParameters()
 
         Task {
@@ -410,11 +441,11 @@ final class AppModel {
         syncAwake()
     }
 
-    /// 화면을 잠가도 열차를 따라가며 읽을 수 있게, 안내 상태와 설정에 맞춰 앱을 깨워 두거나 놓아준다.
+    /// 화면을 잠가도 열차를 따라가며 알릴 수 있게, 안내 상태와 설정에 맞춰 앱을 깨워 두거나 놓아준다.
     /// 앱이 다시 화면에 떴을 때도 불러서, 전화 등으로 끊긴 재생을 잇는다.
     func syncAwake() {
         let awake = trip.map {
-            Speaker.staysAwake(voiceGuide: settings.voiceGuide, voiceInSilent: settings.voiceInSilent, simple: $0.simple, phase: $0.phase, idle: $0.idleSeconds)
+            Speaker.staysAwake(enabled: settings.backgroundTracking, simple: $0.simple, phase: $0.phase, idle: $0.idleSeconds)
         } ?? false
         speaker.keepAwake(awake)
         speaker.resumeKeeping()

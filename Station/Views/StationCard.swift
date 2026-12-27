@@ -81,7 +81,7 @@ struct StationResults: View {
                 // 아무것도 넣지 않았을 때는 고를 만한 역부터 보여 준다.
                 let nearby = model.nearby.filter { $0 != exclude }
                 let recents = model.recents.filter { $0 != exclude && !nearby.contains($0) }
-                let favorites = model.favorites.filter { $0 != exclude && !nearby.contains($0) && !recents.contains($0) }
+                let favorites = model.favoriteStations.filter { $0 != exclude && !nearby.contains($0) && !recents.contains($0) }
                 group("가까운 역", symbol: "location.fill", nearby)
                 group("최근", symbol: "clock", recents)
                 group("즐겨찾기", symbol: "star.fill", favorites)

@@ -1,7 +1,8 @@
 import AVFoundation
+import UIKit
 
 /// 하차·환승 알림을 소리 내어 읽는다. 듣고 있던 음악은 읽는 동안만 작게 줄였다가 되돌린다.
-/// 화면을 잠가도 읽을 수 있도록, 안내 중에는 앱이 잠들지 않게 붙잡아 두는 일도 맡는다.
+/// 화면을 잠가도 열차를 따라갈 수 있도록, 안내 중에는 앱이 잠들지 않게 붙잡아 두는 일도 맡는다.
 @MainActor
 final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     private let synthesizer = AVSpeechSynthesizer()
@@ -21,12 +22,11 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         }
     }
 
-    /// 화면을 잠그거나 앱을 내려 둬도 열차를 계속 따라가고 음성으로 읽을지.
-    /// 무음 모드를 따르는 오디오 세션으로는 잠금 화면에서 소리를 낼 수 없어서, 무음 모드에서도 읽을 때만 켠다.
+    /// 화면을 잠그거나 앱을 내려 둬도 열차를 계속 따라갈지. 서버가 없어 밖에서 깨워 줄 수 없으므로 앱이 스스로 깨어 있어야 한다.
     /// 간편 알림은 위치를 확인하지 않으므로 깨워 둘 이유가 없다.
     /// 열차를 고르지 않은 채 오래 두면 호출만 쌓이므로(하루 한도) `idleLimit`을 넘기면 놓아준다.
-    static func staysAwake(voiceGuide: Bool, voiceInSilent: Bool, simple: Bool, phase: TripTracker.Phase, idle: TimeInterval) -> Bool {
-        voiceGuide && voiceInSilent && !simple && phase != .arrived && idle < idleLimit
+    static func staysAwake(enabled: Bool, simple: Bool, phase: TripTracker.Phase, idle: TimeInterval) -> Bool {
+        enabled && !simple && phase != .arrived && idle < idleLimit
     }
 
     static let idleLimit: TimeInterval = 10 * 60
@@ -64,9 +64,11 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     /// 거짓이면 무음 스위치를 따르는 세션을 써서, 무음 모드일 때는 소리가 나지 않는다.
     func speak(_ text: String, evenWhenSilent: Bool) {
         let session = AVAudioSession.sharedInstance()
-        if evenWhenSilent || isAwake {
+        if evenWhenSilent {
             try? session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers])
         } else {
+            // 무음 스위치를 따르는 세션은 화면이 잠기면 소리를 낼 수 없고, 깨워 두던 재생까지 끊는다. 그때는 알림에 맡긴다.
+            guard UIApplication.shared.applicationState == .active else { return }
             try? session.setCategory(.ambient, mode: .default, options: [.duckOthers])
         }
         try? session.setActive(true)

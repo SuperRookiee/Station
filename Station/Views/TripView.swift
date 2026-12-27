@@ -69,7 +69,7 @@ struct TripView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if tracker.phase != .arrived {
-                        Menu("경로변경") {
+                        Menu {
                             Button("출발역 변경", systemImage: "arrow.up.forward.circle") { changing = .departure }
                             Button(tracker.via == nil ? "경유역 추가" : "경유역 변경", systemImage: "arrow.triangle.turn.up.right.circle") { changing = .via }
                             if tracker.via != nil {
@@ -78,17 +78,21 @@ struct TripView: View {
                                     model.startTrip(to: tracker.destName)
                                 }
                             }
+                        } label: {
+                            Text("경로변경").barButtonText()
                         }
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     if tracker.phase == .arrived {
-                        Button("닫기") { model.endTrip() }
+                        Button { model.endTrip() } label: { Text("닫기").barButtonText() }
                     } else {
-                        Button("안내종료") { confirmingEnd = true }
+                        Button { confirmingEnd = true } label: { Text("안내종료").barButtonText() }
                     }
                 }
             }
+            // 막대의 버튼은 시스템이 그려서 눌림 표시를 바꿀 수 없다. 눌린 것을 손끝으로 알 수 있게 한다.
+            .sensoryFeedback(.impact(weight: .medium), trigger: confirmingEnd) { _, now in now }
             .alert("안내를 끝낼까요?", isPresented: $confirmingEnd) {
                 Button("안내 종료", role: .destructive) { model.endTrip() }
                 Button("계속 안내받기", role: .cancel) {}
@@ -273,7 +277,7 @@ struct TripView: View {
     private func trackHint(_ shown: Int) -> String {
         if shown > tracker.legIndex { return "갈아탈 구간을 미리 보고 있습니다. 환승역에 도착하면 이동 시간을 고려해 열차를 자동으로 고릅니다." }
         if shown < tracker.legIndex { return "이미 지나온 구간입니다." }
-        return tracker.train == nil ? "노선 위의 열차를 누르면 그 열차로 안내합니다." : "다른 열차를 누르면 그 열차로 바꿉니다."
+        return tracker.train == nil ? "노선 위의 열차를 누르면 그 열차로 안내합니다. 이미 탔다면 타고 있는 열차를 누르세요." : "다른 열차를 누르면 그 열차로 바꿉니다."
     }
 
     /// 실제 위치를 받고 있는지. 갱신이 한동안 없으면 점이 꺼진다.
@@ -423,7 +427,7 @@ struct TripView: View {
                         .background(selected ? Theme.ink : Theme.surfaceSoft, in: RoundedRectangle(cornerRadius: min(Theme.radiusLarge, 20), style: .continuous))
                         .contentShape(RoundedRectangle(cornerRadius: min(Theme.radiusLarge, 20), style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressableButtonStyle())
                     .accessibilityLabel("\(option.kind.title), 약 \(minutes(option.seconds))분, \(option.transfers == 0 ? "환승 없음" : "환승 \(option.transfers)회")")
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
@@ -466,7 +470,7 @@ struct TripView: View {
                             .opacity(index < tracker.legIndex && !selected ? 0.5 : 1)
                             .contentShape(Capsule())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressableButtonStyle())
                         .id(index)
                         .accessibilityLabel("\(leg.line.name) \(leg.boardName)에서 \(leg.destName)까지\(index == tracker.legIndex ? ", 지금 구간" : "")")
                         .accessibilityAddTraits(selected ? [.isSelected] : [])
@@ -536,7 +540,7 @@ struct TripView: View {
                             } label: {
                                 candidateRow(candidate)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressableButtonStyle())
                         }
                         if all.count > visible.count || (showsAllTrains && all.count > Self.shownTrains) {
                             rowRule
@@ -555,7 +559,7 @@ struct TripView: View {
                                 .padding(.vertical, 13)
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressableButtonStyle())
                         }
                     }
                     .hairlineCard()
@@ -705,10 +709,10 @@ struct TripView: View {
 
     private var favoriteButton: some View {
         Button {
-            model.toggleFavorite(tracker.destName)
+            model.toggleFavorite(from: tracker.originName, to: tracker.destName, via: tracker.via)
         } label: {
-            let saved = model.isFavorite(tracker.destName)
-            Label(saved ? "자주 가는 도착역에서 빼기" : "자주 가는 도착역에 추가", systemImage: saved ? "star.fill" : "star")
+            let saved = model.favorite(from: tracker.originName, to: tracker.destName, via: tracker.via) != nil
+            Label(saved ? "즐겨찾기에서 이 경로 빼기" : "이 경로를 즐겨찾기에 추가", systemImage: saved ? "star.fill" : "star")
         }
         .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
     }

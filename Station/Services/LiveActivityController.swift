@@ -2,7 +2,7 @@ import ActivityKit
 import Foundation
 
 /// 안내 상황을 잠금 화면과 다이내믹 아일랜드에 띄운다.
-/// 앱이 화면에 떠 있는 동안에만 실제 위치로 갱신할 수 있다. 앱을 내려 두면 마지막 예상 시각을 기준으로
+/// 앱이 깨어 있는 동안(`Speaker.staysAwake`)에는 화면을 잠가도 실제 위치로 갱신한다. 앱이 잠들면 마지막 예상 시각을 기준으로
 /// 남은 시간만 줄어들고, 그 사실이 화면에 표시되도록 내용마다 유효 시한을 붙인다.
 @MainActor
 final class LiveActivityController {
@@ -26,7 +26,7 @@ final class LiveActivityController {
         if let last = lastState, activity != nil, last.sameDisplay(as: state) { return }
         lastState = state
 
-        // 다음 갱신이 오지 않으면(앱이 내려감) 이 시각부터 "예상 시각 기준"으로 표시된다.
+        // 다음 갱신이 오지 않으면(앱이 잠듦) 이 시각부터 "예상 시각 기준"으로 표시된다.
         let staleDate = tracker.phase == .arrived || tracker.simple ? nil : Date().addingTimeInterval(75)
         let content = ActivityContent(state: state, staleDate: staleDate)
 

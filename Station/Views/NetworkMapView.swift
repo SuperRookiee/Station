@@ -280,7 +280,7 @@ struct NetworkMapView: View {
                             .overlay(Capsule().strokeBorder(Theme.ink, lineWidth: isOn ? 2.5 : 0))
                             .opacity(highlighted == nil || isOn ? 1 : 0.35)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressableButtonStyle())
                     .accessibilityLabel(line.name)
                     .accessibilityHint(isOn ? "다시 누르면 모든 노선을 보여 줍니다" : "이 노선만 또렷하게 보여 줍니다")
                     .accessibilityAddTraits(isOn ? .isSelected : [])

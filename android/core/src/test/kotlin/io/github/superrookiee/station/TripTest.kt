@@ -1,5 +1,6 @@
 package io.github.superrookiee.station
 
+import io.github.superrookiee.station.model.Boarding
 import io.github.superrookiee.station.model.RoutePlanner
 import io.github.superrookiee.station.model.Train
 import io.github.superrookiee.station.service.TrainServiceError
@@ -409,6 +410,42 @@ class TripAlertTest {
         tracker.setSleeping(false, Instant.now())
         move(tracker, 4, Train.Status.ARRIVED)
         assertEquals(1, notifier.sent.size)
+    }
+
+    @Test
+    fun trainLongAtThePlatformIsNotOffered() {
+        val leg = RoutePlanner.options("수원시청", "선릉", null).first().legs.first()
+        val now = Instant.now()
+        fun train(id: String, status: Train.Status, age: Long?) = Train(
+            id = id, stationIndex = leg.board, status = status, increasing = leg.increasing,
+            terminus = leg.line.stations[if (leg.increasing) leg.line.stations.size - 1 else 0],
+            isExpress = false, isLast = false, receivedAt = age?.let { now.minusSeconds(it) },
+        )
+        val trains = listOf(train("갔음", Train.Status.ARRIVED, 150), train("서있음", Train.Status.ARRIVED, 40),
+            train("들어옴", Train.Status.APPROACHING, 150), train("모름", Train.Status.ARRIVED, null))
+        assertEquals("도착한 지 오래된 열차는 떠난 것으로 본다", setOf("서있음", "들어옴", "모름"), Boarding.candidates(trains, leg, now).map { it.id }.toSet())
+        assertEquals(now, train("C", Train.Status.ARRIVED, 3600).since(now))
+    }
+
+    @Test
+    fun countsDownEveryStationOnceAlertsBegin() = runTest {
+        settings.alightStopsBefore = 3
+        val spoken = mutableListOf<String>()
+        val tracker = riding("서현", "선릉")
+        tracker.onImportant = { spoken.add(it) }
+        move(tracker, remaining = 5, status = Train.Status.ARRIVED)
+        move(tracker, remaining = 4, status = Train.Status.ARRIVED)
+        assertTrue("알리기로 한 역보다 앞에서는 조용하다", notifier.sent.isEmpty())
+        move(tracker, remaining = 3, status = Train.Status.ARRIVED)
+        move(tracker, remaining = 3, status = Train.Status.DEPARTED)
+        move(tracker, remaining = 2, status = Train.Status.APPROACHING)
+        move(tracker, remaining = 2, status = Train.Status.ARRIVED)
+        move(tracker, remaining = 1, status = Train.Status.DEPARTED)
+        assertEquals("역마다 한 번씩만 센다", listOf("곧 내리실 역입니다", "곧 내리실 역입니다", "다음 역에서 내리세요"), notifier.sent)
+        assertEquals("처음과 바로 앞 역에서만 읽는다", 2, spoken.size)
+        move(tracker, remaining = 0, status = Train.Status.ARRIVED)
+        assertEquals("이번 역에서 내리세요", notifier.sent.last())
+        tracker.stop()
     }
 
     @Test

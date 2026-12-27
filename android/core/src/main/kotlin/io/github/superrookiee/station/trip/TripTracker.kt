@@ -37,10 +37,10 @@ fun TripNotifying.send(title: String, body: String) = send(UUID.randomUUID().toS
 
 // 안내가 읽는 설정. 안내 중에 바꾼 값도 바로 따르도록 필요할 때마다 읽는다.
 interface TripSettings {
-    // 내릴 역의 몇 정거장 전에 알릴지 (1…3)
+    // 내릴 역의 몇 정거장 전부터 알릴지 (1…3). 그 뒤로는 역마다 남은 정거장을 센다.
     val alightStopsBefore: Int
 
-    // 지나는 역마다 알릴지
+    // 그보다 앞의 역에서도 지나는 역마다 알릴지
     val stationAlerts: Boolean
 }
 
@@ -251,7 +251,8 @@ class TripTracker(
             val last = (seen ?: s.sightings)[key]
             if (last != null && last.station == train.stationIndex && last.status == train.status) continue
             val map = seen ?: HashMap(s.sightings).also { seen = it }
-            map[key] = TripState.Sighting(train.stationIndex, train.status, now)
+            // 앱이 처음 본 때가 아니라 서버가 그 소식을 받은 때를 적는다. 소식은 30초에서 몇 분까지 늦게 온다.
+            map[key] = TripState.Sighting(train.stationIndex, train.status, train.since(now))
         }
         seen?.let { s = s.copy(sightings = it) }
     }
@@ -569,6 +570,14 @@ class TripTracker(
             notifier.send(title, "${target}까지 ${remaining}정거장 남았습니다. (현재 $stationName)")
             val hint = fastTransferDoor?.let { " 빠른 환승은 ${FastTransfer.describe(it)}입니다." } ?: ""
             onImportant?.invoke("$title. ${target}까지 ${remaining}정거장 남았습니다.$hint")
+        } else if (remaining <= settings.alightStopsBefore && lastAnnouncedStation != current.stationIndex) {
+            // 알리기 시작한 뒤로는 역을 지날 때마다 남은 정거장을 센다. 수면 모드에서도 멈추지 않는다.
+            lastAnnouncedStation = current.stationIndex
+            val next = remaining == 1
+            val title = if (next) (if (isLastLeg) "다음 역에서 내리세요" else "다음 역에서 환승하세요") else (if (isLastLeg) "곧 내리실 역입니다" else "곧 환승역입니다")
+            notifier.send(title, "${target}까지 ${remaining}정거장 남았습니다. (현재 $stationName)")
+            // 소리 내어 읽는 것은 처음과 바로 앞 역, 내릴 역뿐이다. 역마다 읽으면 듣던 것을 자꾸 끊는다.
+            if (next) onImportant?.invoke("$title. 다음 역은 ${target}입니다.")
         } else if (!s.sleeping && settings.stationAlerts && current.status != Train.Status.DEPARTED && lastAnnouncedStation != current.stationIndex) {
             lastAnnouncedStation = current.stationIndex
             notifier.send("이번 정거장: $stationName", "${target}까지 ${remaining}정거장 남았습니다.")

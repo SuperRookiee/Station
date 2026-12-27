@@ -2,9 +2,7 @@ import SwiftUI
 
 struct TripTools: View {
     let tracker: TripTracker
-    @State private var finding = false
     @State private var position = 0
-    @State private var status = Train.Status.departed
 
     private var leg: Leg { tracker.leg }
     private var station: Int { leg.path[min(position, leg.stops)] }
@@ -15,13 +13,6 @@ struct TripTools: View {
             if tracker.boarded && (tracker.simple || tracker.sleeping) { countdown }
             if tracker.simple {
                 simpleControls
-            } else if !tracker.boarded {
-                Button(finding ? "열차 찾기 닫기" : "이미 탑승한 열차 찾기") { finding.toggle() }
-                    .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
-                if finding {
-                    stationPicker
-                    onBoardSearch
-                }
             }
             if tracker.sleeping || tracker.canStartSleep(now: Date()) {
                 Button(tracker.sleeping ? "깨어 있어요 · 수면 모드 끄기" : "수면 모드 켜기") {
@@ -71,27 +62,9 @@ struct TripTools: View {
         }
     }
 
-    @ViewBuilder
-    private var onBoardSearch: some View {
-        Picker("열차 상태", selection: $status) {
-            ForEach([Train.Status.approaching, .arrived, .departed], id: \.self) { Text($0.text) }
-        }.pickerStyle(.segmented)
-        let matches = tracker.matches(station: station, status: status, now: Date())
-        if matches.isEmpty {
-            Text("조건에 맞는 열차가 없어요. 역과 상태를 확인하거나 다음 갱신을 기다려 주세요.").note()
-        }
-        ForEach(matches) { train in
-            Button("\(train.terminus)행 · \(train.id)\(train.isExpress ? " 급행" : "")") {
-                if tracker.matches(station: station, status: status, now: Date()).contains(train) {
-                    tracker.selectTrain(train.id, alreadyOnBoard: true)
-                }
-            }.buttonStyle(PillButtonStyle(kind: .primary))
-        }
-    }
-
     private var stationPicker: some View {
         Menu {
-            ForEach(0..<(tracker.simple ? leg.stops : leg.stops + 1), id: \.self) { i in
+            ForEach(0..<leg.stops, id: \.self) { i in
                 Button(leg.line.stations[leg.path[i]]) { position = i }
             }
         } label: {

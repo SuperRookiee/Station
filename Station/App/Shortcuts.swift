@@ -2,48 +2,65 @@ import AppIntents
 import Foundation
 
 /// Siri와 단축어 앱에서 쓰는 동작들. 모두 앱을 열고 안내를 시작한다.
-/// 열차 위치는 앱이 화면에 떠 있을 때만 확인하므로, 앱을 열지 않고 뒤에서 도는 동작은 두지 않는다.
-
-enum CommuteChoice: String, AppEnum {
-    case work, home
-
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "출퇴근 경로"
-    static let caseDisplayRepresentations: [CommuteChoice: DisplayRepresentation] = [.work: "출근", .home: "퇴근"]
-}
+/// 안내는 앱이 만든 화면과 Live Activity로 이어지므로, 앱을 열지 않고 뒤에서 도는 동작은 두지 않는다.
 
 enum ShortcutError: Error, CustomLocalizedStringResourceConvertible {
     case notReady
-    case noCommute(String)
+    case noFavorite
     case noDeparture
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .notReady: "스테이션을 열지 못했습니다. 앱을 직접 열어 주세요."
-        case .noCommute(let name): "\(name) 경로가 아직 없습니다. 스테이션 앱에서 먼저 등록해 주세요."
+        case .noFavorite: "그 경로가 즐겨찾기에 없습니다. 스테이션 앱에서 먼저 넣어 주세요."
         case .noDeparture: "출발역이 정해져 있지 않습니다. 스테이션 앱에서 출발역을 먼저 골라 주세요."
         }
     }
 }
 
-struct StartCommuteIntent: AppIntent {
-    static let title: LocalizedStringResource = "출퇴근 안내 시작"
-    static let description = IntentDescription("등록해 둔 출근·퇴근 경로로 안내를 시작합니다.")
+/// 즐겨찾기에 둔 경로
+struct FavoriteEntity: AppEntity {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "즐겨찾기 경로"
+    static let defaultQuery = FavoriteQuery()
+
+    let id: String
+    let title: String
+
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(title)") }
+}
+
+struct FavoriteQuery: EntityQuery {
+    /// 앱이 떠 있지 않아도 고를 수 있게 저장된 것을 바로 읽는다.
+    private func saved() -> [FavoriteEntity] {
+        let routes = UserDefaults.standard.data(forKey: "favoriteRoutes").flatMap { try? JSONDecoder().decode([FavoriteRoute].self, from: $0) } ?? []
+        return routes.map { FavoriteEntity(id: $0.id, title: $0.title) }
+    }
+
+    func entities(for identifiers: [String]) async throws -> [FavoriteEntity] {
+        saved().filter { identifiers.contains($0.id) }
+    }
+
+    func suggestedEntities() async throws -> [FavoriteEntity] { saved() }
+}
+
+struct StartFavoriteIntent: AppIntent {
+    static let title: LocalizedStringResource = "즐겨찾기 경로로 안내 시작"
+    static let description = IntentDescription("즐겨찾기에 둔 경로로 안내를 시작합니다.")
     static let openAppWhenRun = true
 
     @Parameter(title: "경로")
-    var kind: CommuteChoice
+    var route: FavoriteEntity
 
     static var parameterSummary: some ParameterSummary {
-        Summary("\(\.$kind) 안내 시작")
+        Summary("\(\.$route) 안내 시작")
     }
 
     @MainActor
     func perform() async throws -> some IntentResult {
         guard let model = AppModel.current else { throw ShortcutError.notReady }
-        let target: Commute.Kind = kind == .work ? .work : .home
-        guard model.commute(target) != nil else { throw ShortcutError.noCommute(target.title) }
+        guard let saved = model.favorites.first(where: { $0.id == route.id }) else { throw ShortcutError.noFavorite }
         // 경로를 찾지 못하면 앱이 열리면서 그 까닭을 알린다.
-        model.startCommute(target)
+        model.startFavorite(saved)
         return .result()
     }
 }
@@ -70,12 +87,13 @@ struct StationQuery: EntityStringQuery {
         StationDirectory.search(string).prefix(20).map { StationEntity(id: $0.name) }
     }
 
-    /// Siri가 이름으로 알아듣는 역: 즐겨찾기와 최근에 간 역.
+    /// Siri가 이름으로 알아듣는 역: 즐겨찾기 경로의 도착역과 최근에 간 역.
     func suggestedEntities() async throws -> [StationEntity] {
         let defaults = UserDefaults.standard
         let known = Set(StationDirectory.all.map(\.name))
         var seen = Set<String>()
-        return ((defaults.stringArray(forKey: "favoriteStations") ?? []) + (defaults.stringArray(forKey: "recentStations") ?? []))
+        let favorites = defaults.data(forKey: "favoriteRoutes").flatMap { try? JSONDecoder().decode([FavoriteRoute].self, from: $0) } ?? []
+        return (favorites.map(\.to) + (defaults.stringArray(forKey: "recentStations") ?? []))
             .filter { known.contains($0) && seen.insert($0).inserted }
             .map(StationEntity.init)
     }
@@ -106,14 +124,13 @@ struct StartTripIntent: AppIntent {
 struct StationShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
-            intent: StartCommuteIntent(),
+            intent: StartFavoriteIntent(),
             phrases: [
-                "\(.applicationName) \(\.$kind) 안내 시작",
-                "\(.applicationName)에서 \(\.$kind) 안내 시작",
-                "\(.applicationName) \(\.$kind) 안내",
+                "\(.applicationName) 즐겨찾기 안내 시작",
+                "\(.applicationName)에서 즐겨찾기 안내 시작",
             ],
-            shortTitle: "출퇴근 안내",
-            systemImageName: "tram.fill")
+            shortTitle: "즐겨찾기 경로 안내",
+            systemImageName: "star.fill")
         AppShortcut(
             intent: StartTripIntent(),
             phrases: [

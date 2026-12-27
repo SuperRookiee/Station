@@ -138,12 +138,12 @@ fun SettingsScreen(model: AppModel, onBack: () -> Unit) {
                     }
                 }
             }
-            row { ToggleRow(Icons.Bell, p.blockExtra, "1정거장마다 알림 받기", null, settings.stationAlerts) { settings.stationAlerts = it } }
+            row { ToggleRow(Icons.Bell, p.blockExtra, "매 정거장 알림", "끄면 내릴 역이 가까워졌을 때부터만 알립니다", settings.stationAlerts) { settings.stationAlerts = it } }
             row {
                 CardRow {
                     SettingLabel(
                         Icons.Walk, "하차·환승 알림", Modifier.weight(1f), color = p.blockAlert,
-                        subtitle = "${settings.alightStopsBefore}정거장 전에 알립니다",
+                        subtitle = "${settings.alightStopsBefore}정거장 전부터 역마다 알립니다",
                     )
                     Spacer(Modifier.width(8.dp))
                     Stepper(settings.alightStopsBefore, 1..3, "하차·환승 알림을 울릴 정거장 수") { settings.alightStopsBefore = it }

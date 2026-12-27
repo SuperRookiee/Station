@@ -373,9 +373,14 @@ extension View {
             .foregroundStyle(Theme.ink)
     }
 
+    /// 위쪽 막대에 놓는 버튼의 글씨. 테마의 강조색은 막대의 유리 바탕 위에서 흐려 보이므로, 본문과 같은 글씨 색으로 굵게 적는다.
+    func barButtonText() -> some View {
+        modifier(BarButtonText())
+    }
+
     /// 구역 제목 옆에 두는 작은 알약 단추의 모양. 메뉴처럼 단추 모양을 따로 줄 수 없는 곳의 글자에 쓴다.
     func headerPill() -> some View {
-        font(Theme.font(.footnote).weight(.medium))
+        font(Theme.font(.footnote).weight(.semibold))
             .textCase(nil)
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 12)
@@ -415,6 +420,43 @@ extension View {
     }
 }
 
+private struct BarButtonText: ViewModifier {
+    /// 색을 직접 정하면 시스템이 못 누르는 버튼을 흐리게 해 주지 않으므로 여기서 흐리게 한다.
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content
+            .font(Theme.font(.body).weight(.semibold))
+            .foregroundStyle(Theme.ink)
+            .opacity(isEnabled ? 1 : 0.4)
+    }
+}
+
+extension View {
+    /// 누르는 동안의 모습. 바탕에 글씨 색을 덧씌우고 조금 줄인다.
+    /// 바탕만 어둡게 하면 바탕이 원래 어두운 테마에서는 티가 나지 않으므로, 어느 테마에서나 바탕과 가장 다른 색인 글씨 색을 섞는다.
+    /// 누를 때는 곧바로 바뀌고 뗄 때만 천천히 돌아와서, 짧게 톡 눌러도 눌린 것이 보인다. 손끝으로도 알 수 있게 가볍게 진동한다.
+    func pressFeedback(_ pressed: Bool, wash: Color, in shape: some Shape, scale: CGFloat = 0.95) -> some View {
+        overlay { shape.fill(wash).opacity(pressed ? 0.24 : 0).allowsHitTesting(false) }
+            .scaleEffect(pressed ? scale : 1)
+            .animation(pressed ? nil : .easeOut(duration: 0.3), value: pressed)
+            .sensoryFeedback(.impact(weight: .light), trigger: pressed) { _, now in now }
+    }
+}
+
+/// 카드·줄·그림처럼 제 모양을 가진 것을 버튼으로 쓸 때의 눌림 표시. 모양을 알 수 없으니 통째로 흐리게 하고 조금 줄인다.
+struct PressableButtonStyle: ButtonStyle {
+    var scale: CGFloat = 0.97
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.5 : 1)
+            .scaleEffect(configuration.isPressed ? scale : 1)
+            .animation(configuration.isPressed ? nil : .easeOut(duration: 0.3), value: configuration.isPressed)
+            .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, now in now }
+    }
+}
+
 /// 알약 모양 버튼. 글씨로 된 버튼은 모두 이 모양이다.
 struct PillButtonStyle: ButtonStyle {
     enum Kind {
@@ -434,14 +476,14 @@ struct PillButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(Theme.font(compact ? .footnote : .body).weight(.medium))
+            // 버튼의 글씨는 둘레의 글보다 한 단계 굵게 해서, 옅은 바탕 위에서도 또렷하게 읽히게 한다.
+            .font(Theme.font(compact ? .footnote : .body).weight(.semibold))
             .foregroundStyle(foreground)
             .padding(.horizontal, compact ? 14 : 20)
             .padding(.vertical, compact ? 7 : 11)
             .background(background, in: Capsule())
+            .pressFeedback(configuration.isPressed, wash: foreground, in: Capsule())
             .opacity(isEnabled ? 1 : 0.4)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
             .contentShape(Capsule())
     }
 
@@ -473,13 +515,12 @@ struct CircleIconButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(Theme.font(.subheadline).weight(.medium))
+            .font(Theme.font(.subheadline).weight(.semibold))
             .foregroundStyle(onBlock ? Theme.onBlock : Theme.ink)
             .frame(width: size, height: size)
             .background(onBlock ? Theme.blockControl : Theme.surfaceSoft, in: Circle())
+            .pressFeedback(configuration.isPressed, wash: onBlock ? Theme.onBlock : Theme.ink, in: Circle(), scale: 0.9)
             .opacity(isEnabled ? 1 : 0.4)
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
-            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
             .contentShape(Circle())
     }
 }

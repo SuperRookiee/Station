@@ -268,14 +268,20 @@ final class TripTracker: Identifiable {
     func position(of train: Train, onLeg index: Int, at now: Date = Date()) -> Double? {
         let strip = strip(forLeg: index), line = legs[index].line
         guard let i = strip.firstIndex(of: train.stationIndex) else { return nil }
-        let elapsed = sightings[Self.key(train, on: line)].map { now.timeIntervalSince($0.since) } ?? 0
+        var elapsed = sightings[Self.key(train, on: line)].map { now.timeIntervalSince($0.since) } ?? 0
+        var status = train.status
+        // "출발"을 알려 주지 않는 노선의 열차는 역에 선 지 오래면 떠난 것으로 그린다.
+        if status == .arrived, elapsed > Train.platformSeconds {
+            status = .departed
+            elapsed -= Train.platformSeconds
+        }
         let segment: Double
-        switch train.status {
+        switch status {
         case .arrived: segment = 0
         case .approaching: segment = i > 0 ? line.seconds(between: strip[i - 1], and: strip[i]) : 120
         case .departed: segment = i < strip.count - 1 ? line.seconds(between: strip[i], and: strip[i + 1]) : 120
         }
-        return Double(i) + Self.offset(status: train.status, elapsed: elapsed, segment: segment)
+        return Double(i) + Self.offset(status: status, elapsed: elapsed, segment: segment)
     }
 
     /// 고른 열차의 위치.
@@ -295,13 +301,14 @@ final class TripTracker: Identifiable {
 
     private static func key(_ train: Train, on line: SubwayLine) -> String { "\(line.id)|\(train.id)" }
 
-    /// 열차의 상태가 바뀌었으면 그때를 적어 둔다.
+    /// 열차의 상태가 바뀌었으면 그때를 적어 둔다. 앱이 처음 본 때가 아니라 서버가 그 소식을 받은 때를 적는다.
+    /// (소식은 30초에서 몇 분까지 늦게 오므로, 본 때부터 세면 열차가 실제보다 뒤에 있는 것으로 어림하게 된다.)
     private func note(_ trains: [Train], on line: SubwayLine) {
         let now = Date()
         for train in trains {
             let key = Self.key(train, on: line)
             if let seen = sightings[key], seen.station == train.stationIndex, seen.status == train.status { continue }
-            sightings[key] = Sighting(station: train.stationIndex, status: train.status, since: now)
+            sightings[key] = Sighting(station: train.stationIndex, status: train.status, since: train.since(now))
         }
     }
 
@@ -522,7 +529,7 @@ final class TripTracker: Identifiable {
             lastTrains = trains
             lineTrains = trains.filter { $0.increasing == leg.increasing }
             note(trains, on: leg.line)
-            candidates = Self.candidates(in: trains, for: leg)
+            candidates = Self.candidates(in: trains, for: leg, now: Date())
             guard let trainNo else {
                 phase = .choosing
                 return
@@ -565,12 +572,19 @@ final class TripTracker: Identifiable {
 
     static let quotaTitle = "실시간 조회 횟수를 모두 썼습니다"
 
-    private static func candidates(in trains: [Train], for leg: Leg) -> [Candidate] {
+    /// 승차역으로 오고 있어 지금 가도 탈 수 있는 열차들. 가까운 열차가 앞에 온다.
+    static func candidates(in trains: [Train], for leg: Leg, now: Date) -> [Candidate] {
+        // 시발역에서는 열차가 떠날 때까지 오래 서 있으므로, 선 지 오래됐다고 떠난 것으로 보지 않는다.
+        let waitsAtBoard = !leg.line.isLoop && (leg.board == 0 || leg.board == leg.line.stations.count - 1)
+        return candidates(in: trains, for: leg, left: { !waitsAtBoard && $0.hasLeftPlatform(at: now) })
+    }
+
+    private static func candidates(in trains: [Train], for leg: Leg, left: (Train) -> Bool) -> [Candidate] {
         trains.compactMap { train -> Candidate? in
             guard train.increasing == leg.increasing,
                   let d = leg.line.distance(from: train.stationIndex, to: leg.board, increasing: leg.increasing) else { return nil }
             if leg.line.isLoop && d > leg.line.stations.count / 2 { return nil }
-            if d == 0 && train.status == .departed { return nil }   // 이미 승차역을 떠난 열차
+            if d == 0 && (train.status == .departed || left(train)) { return nil }   // 이미 승차역을 떠난 열차
             if !leg.line.trainReaches(train, dest: leg.dest) { return nil }   // 다른 지선행이거나 중간 종착
             let express = Express.stop(of: train, for: leg)
             if express == .passes { return nil }   // 타는 역이나 내릴 역에 서지 않는 급행
@@ -682,12 +696,20 @@ final class TripTracker: Identifiable {
             notifier.send(title: title, body: "\(target)까지 \(remaining)정거장 남았습니다. (현재 \(stationName))")
             let hint = fastTransferDoor.map { " 빠른 환승은 \(FastTransfer.describe($0))입니다." } ?? ""
             onImportant?("\(title). \(target)까지 \(remaining)정거장 남았습니다.\(hint)")
+        } else if remaining <= settings.alightStopsBefore, lastAnnouncedStation != current.stationIndex {
+            // 알리기 시작한 뒤로는 역을 지날 때마다 남은 정거장을 센다. 수면 모드에서도 멈추지 않는다.
+            lastAnnouncedStation = current.stationIndex
+            let next = remaining == 1
+            let title = next ? (isLastLeg ? "다음 역에서 내리세요" : "다음 역에서 환승하세요") : (isLastLeg ? "곧 내리실 역입니다" : "곧 환승역입니다")
+            notifier.send(title: title, body: "\(target)까지 \(remaining)정거장 남았습니다. (현재 \(stationName))")
+            // 소리 내어 읽는 것은 처음과 바로 앞 역, 내릴 역뿐이다. 역마다 읽으면 듣던 것을 자꾸 끊는다.
+            if next { onImportant?("\(title). 다음 역은 \(target)입니다.") }
         } else if !sleeping, settings.stationAlerts, current.status != .departed, lastAnnouncedStation != current.stationIndex {
             lastAnnouncedStation = current.stationIndex
             notifier.send(title: "이번 정거장: \(stationName)", body: "\(target)까지 \(remaining)정거장 남았습니다.")
         }
 
-        // 앱이 백그라운드로 가면 위치 확인이 멈추므로, 예상 시각 기준 알림을 미리 걸어 두고 갱신할 때마다 다시 맞춘다.
+        // 앱이 잠들거나 꺼지면 위치 확인이 멈추므로, 예상 시각 기준 알림을 미리 걸어 두고 갱신할 때마다 다시 맞춘다.
         let line = leg.line
         let now = Date()
         let elapsed = sightings[Self.key(current, on: line)].map { now.timeIntervalSince($0.since) } ?? 0

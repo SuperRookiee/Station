@@ -39,10 +39,11 @@ class AppSettings(private val prefs: SharedPreferences) : TripSettings {
 
     // 설정에서 직접 넣은 개인 인증키. 설정 파일에 그대로 두지 않고 기기의 키 저장소로 암호화해 둔다. 비어 있으면 빌드에 넣은 키를 쓴다.
     var apiKey: String by Stored(KeyVault.read(prefs) ?: "") { KeyVault.write(prefs, it.trim()) }
-    override var stationAlerts: Boolean by flag("stationAlerts", true)
+    // 지나는 역마다 알릴지. 끄면 내릴 역이 가까워졌을 때부터만 알린다.
+    override var stationAlerts: Boolean by flag("stationAlerts", false)
 
-    // 하차·환승역 몇 정거장 전에 알릴지
-    override var alightStopsBefore: Int by Stored(prefs.getInt("alightStopsBefore", 1).coerceIn(1, 3)) { prefs.edit { putInt("alightStopsBefore", it) } }
+    // 하차·환승역 몇 정거장 전부터 알릴지
+    override var alightStopsBefore: Int by Stored(prefs.getInt("alightStopsBefore", 3).coerceIn(1, 3)) { prefs.edit { putInt("alightStopsBefore", it) } }
 
     // 안내 화면이 떠 있는 동안 화면이 꺼지지 않게 한다. (화면이 꺼지면 실제 위치 확인이 멈춘다)
     // 안내 현황을 잠금 화면과 알림창에 띄우고, 앱을 내려 둬도 열차 위치를 계속 확인한다.
