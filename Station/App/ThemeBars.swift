@@ -1,20 +1,20 @@
 import SwiftUI
 import UIKit
 
-/// 내비게이션 막대의 제목을 고른 테마의 굵기와 글꼴 모양에 맞춘다.
-/// 앱을 시작할 때와 테마를 바꿀 때 부른다.
+/// 내비게이션 막대의 제목을 고른 테마의 굵기와 고른 글꼴에 맞춘다.
+/// 앱을 시작할 때와 테마나 글꼴을 바꿀 때 부른다.
 @MainActor
 enum ThemeBars {
-    static func apply(_ style: ThemeStyle) {
+    static func apply(_ style: ThemeStyle, font typeface: ThemeFont) {
         let spec = style.spec
         let thin = spec.displayWeight == .light
         let large: [NSAttributedString.Key: Any] = [
-            .font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: font(size: thin ? 40 : 34, weight: weight(spec.displayWeight), spec: spec)),
+            .font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: font(size: thin ? 40 : 34, weight: weight(spec.displayWeight), typeface: typeface)),
             .kern: thin ? -1.2 : -0.4,
             .foregroundColor: spec.ink.uiColor,
         ]
         let small: [NSAttributedString.Key: Any] = [
-            .font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: font(size: 17, weight: thin ? .medium : .semibold, spec: spec)),
+            .font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: font(size: 17, weight: thin ? .medium : .semibold, typeface: typeface)),
             .foregroundColor: spec.ink.uiColor,
         ]
 
@@ -43,22 +43,11 @@ enum ThemeBars {
         return found
     }
 
-    private static func font(size: CGFloat, weight: UIFont.Weight, spec: ThemeSpec) -> UIFont {
-        let design = spec.fontDesign
-        if let family = spec.fontFamily {
-            ThemeFonts.register()
-            let descriptor = UIFontDescriptor(fontAttributes: [.family: family,
-                                                               .traits: [UIFontDescriptor.TraitKey.weight: weight]])
-            return UIFont(descriptor: descriptor, size: size)
-        }
-        let base = UIFont.systemFont(ofSize: size, weight: weight)
-        let wanted: UIFontDescriptor.SystemDesign = switch design {
-        case .serif: .serif
-        case .rounded: .rounded
-        case .monospaced: .monospaced
-        default: .default
-        }
-        guard let descriptor = base.fontDescriptor.withDesign(wanted) else { return base }
+    private static func font(size: CGFloat, weight: UIFont.Weight, typeface: ThemeFont) -> UIFont {
+        guard let family = typeface.family else { return .systemFont(ofSize: size, weight: weight) }
+        ThemeFonts.register()
+        let descriptor = UIFontDescriptor(fontAttributes: [.family: family,
+                                                           .traits: [UIFontDescriptor.TraitKey.weight: weight]])
         return UIFont(descriptor: descriptor, size: size)
     }
 

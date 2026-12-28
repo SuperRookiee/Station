@@ -1,10 +1,28 @@
 import SwiftUI
 import UIKit
 
-// 묶음 높이와 각 장의 이동, 흐림, 투명도가 같은 시점에 멈추도록 한 곡선을 쓴다.
+// 묶음 높이와 각 장의 이동과 투명도가 같은 시점에 멈추도록 한 곡선을 쓴다.
 enum TicketMotion {
-    static let stack = Animation.timingCurve(0.36, 0, 0.24, 1, duration: 0.60)
-    static let page = Animation.timingCurve(0.18, 0.75, 0.24, 1, duration: 0.36)
+    static let open = Animation.timingCurve(0.22, 0.32, 0.24, 1, duration: 0.48)
+    static let close = Animation.timingCurve(0.28, 0.06, 0.32, 1, duration: 0.64)
+
+    // 끝에서 당길 때는 표시를 고정하고, 두 장 사이에서는 강조할 길이를 나누어 전체 폭을 유지한다.
+    static func pageWeight(index: Int, selected: Int, count: Int, offset: CGFloat) -> CGFloat {
+        let position = min(CGFloat(count - 1), max(0, CGFloat(selected) + offset))
+        return max(0, 1 - abs(CGFloat(index) - position))
+    }
+
+    // 베지어 곡선의 첫 기울기를 놓는 속도에 맞춘다. 반대로 끌거나 끝에 가까울 때도 목적지를 지나치지 않게 한다.
+    static func controlY(distance: CGFloat, velocity: CGFloat, duration: Double) -> Double {
+        guard distance != 0 else { return 0 }
+        return min(0.95, max(0, 0.24 * duration * Double(velocity / distance)))
+    }
+
+    static func page(distance: CGFloat, velocity: CGFloat, moves: Bool) -> Animation {
+        let duration = moves ? 0.40 : 0.28
+        let y = controlY(distance: distance, velocity: velocity, duration: duration)
+        return .timingCurve(0.24, y, 0.32, 1, duration: duration)
+    }
 }
 
 /// 지갑 속 카드처럼 겹쳐 둔 승차권 묶음.
@@ -110,8 +128,7 @@ struct TicketStack<Card: View>: View {
                     // 겹친 순서를 유지해야 앞장이 내려가면서 가려졌던 승차권이 자연스럽게 드러난다.
                     .scaleEffect(reduceMotion || lifted || beside ? 1 : shown || below ? restingScale : 0.94, anchor: .top)
                     .offset(x: lifted ? dragX : beside ? side * stride + dragX : 0,
-                            y: lifted || beside ? 0 : rest + (below && !reduceMotion ? 260 : 0))
-                    .blur(radius: shown || beside || reduceMotion ? 0 : 3)
+                            y: lifted || beside ? 0 : rest + (below && !reduceMotion ? 180 : 0))
                     .opacity(shown || beside ? 1 : 0)
                     .allowsHitTesting(shown)
                     .accessibilityHidden(!shown)
@@ -140,7 +157,7 @@ struct TicketStack<Card: View>: View {
                     .transition(.opacity)
             }
         }
-        .animation(reduceMotion ? nil : TicketMotion.stack, value: active != nil)
+        .animation(reduceMotion ? nil : (active == nil ? TicketMotion.close : TicketMotion.open), value: active != nil)
         .onChange(of: dragging) { _, down in
             // 목록이 끌기를 가져가면 끝 동작이 오지 않을 수 있어 옆 장을 원래 자리로 돌린다.
             if !down && dragsSideways != nil {
@@ -164,13 +181,14 @@ struct TicketStack<Card: View>: View {
     private func pager(at selected: Int) -> some View {
         HStack(spacing: 6) {
             ForEach(routes.indices, id: \.self) { index in
+                let weight = TicketMotion.pageWeight(index: index, selected: selected, count: routes.count,
+                                                     offset: reduceMotion ? 0 : -dragX / stride)
                 Capsule()
                     .fill(Theme.ink)
-                    .opacity(index == selected ? 1 : 0.28)
-                    .frame(width: index == selected ? 18 : 6, height: 6)
+                    .opacity(0.28 + 0.72 * Double(weight))
+                    .frame(width: 6 + 12 * weight, height: 6)
             }
         }
-        .animation(reduceMotion ? nil : .snappy(duration: 0.24), value: selected)
         .frame(maxWidth: .infinity, minHeight: 20)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("승차권 \(routes.count)장 가운데 \(selected + 1)번째")
@@ -183,7 +201,7 @@ struct TicketStack<Card: View>: View {
     /// 꺼낸 장을 옆으로 끌어 이웃한 장으로 넘긴다. 목록을 위아래로 미는 것을 막지 않도록 함께 받는다.
     private func pageDrag(from selected: Int?) -> some Gesture {
         // 끄는 장이 손가락을 따라 움직이므로, 장이 아니라 화면을 기준으로 거리를 잰다. 장을 기준으로 재면 움직인 만큼이 도로 빠져 절반만 따라온다.
-        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+        DragGesture(minimumDistance: 8, coordinateSpace: .global)
             .updating($dragging) { _, state, _ in state = true }
             .onChanged { value in
                 guard !settling, held == nil else { return }
@@ -204,12 +222,13 @@ struct TicketStack<Card: View>: View {
                 let pull = value.translation.width, thrown = value.predictedEndTranslation.width
                 let reach = max(width, 1)
                 let step = pull < -reach * 0.3 || thrown < -reach * 0.6 ? 1 : pull > reach * 0.3 || thrown > reach * 0.6 ? -1 : 0
-                page(from: selected, by: step)
+                let resisted = pull < 0 ? selected == routes.count - 1 : selected == 0
+                page(from: selected, by: step, velocity: value.velocity.width * (resisted ? 0.16 : 1))
             }
     }
 
     /// 꺼낸 장에서 `step`만큼 옆 장으로 넘긴다. 0이거나 그쪽에 장이 없으면 제자리로 돌아온다.
-    private func page(from selected: Int, by step: Int) {
+    private func page(from selected: Int, by step: Int, velocity: CGFloat = 0) {
         guard !settling, width > 0 else { return }
         let target = selected + step
         let moves = step != 0 && routes.indices.contains(target)
@@ -226,8 +245,10 @@ struct TicketStack<Card: View>: View {
         // 두 장의 간격을 유지한 채 한 번만 이동한다. 선택을 먼저 바꾸면 놓는 순간 두 장의 기준점이 바뀐다.
         let settle = {
             guard settling else { return }
-            withAnimation(reduceMotion ? nil : TicketMotion.page, completionCriteria: .removed) {
-                dragX = moves && !reduceMotion ? -CGFloat(step) * stride : 0
+            let end = moves && !reduceMotion ? -CGFloat(step) * stride : 0
+            let motion = TicketMotion.page(distance: end - dragX, velocity: velocity, moves: moves)
+            withAnimation(reduceMotion ? nil : motion, completionCriteria: .removed) {
+                dragX = end
             } completion: {
                 guard settling else { return }
                 dragX = 0

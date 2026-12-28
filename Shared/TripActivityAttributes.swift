@@ -29,6 +29,8 @@ struct TripActivityAttributes: ActivityAttributes {
         var theme: String
         /// 앱에서 고른 화면 모드: "system", "light", "dark"
         var appearance: String
+        /// 앱에서 고른 글꼴 (`ThemeFont`의 값). 이 값이 생기기 전에 띄운 안내에는 없다.
+        var font: String?
     }
 
     var origin: String
@@ -38,6 +40,9 @@ struct TripActivityAttributes: ActivityAttributes {
 extension TripActivityAttributes.ContentState {
     /// 앱에서 고른 테마의 값. 모르는 이름이면 기본 테마로 그린다.
     var spec: ThemeSpec { (ThemeStyle.stored(theme) ?? .standard).spec }
+
+    /// 앱에서 고른 글꼴. 없거나 모르는 이름이면 시스템 글꼴로 그린다.
+    var typeface: ThemeFont { font.flatMap(ThemeFont.init(rawValue:)) ?? .system }
 }
 
 extension Color {

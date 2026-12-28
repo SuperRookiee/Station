@@ -86,6 +86,7 @@ extension TripTracker {
             arrival: Date().addingTimeInterval(simple || recovering ? secondsToLegEnd : secondsToFinal),
             progress: progress,
             theme: Theme.style.rawValue,
-            appearance: ThemeStore.shared.appearance)
+            appearance: ThemeStore.shared.appearance,
+            font: Theme.typeface.rawValue)
     }
 }

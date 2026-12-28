@@ -2,7 +2,6 @@ package io.github.superrookiee.station.ui
 
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.background
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animate
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.SideEffect
@@ -20,8 +19,6 @@ import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -74,14 +71,21 @@ import androidx.compose.ui.zIndex
 import io.github.superrookiee.station.model.FavoriteRoute
 import kotlin.math.roundToInt
 
-// 묶음 높이와 각 장의 이동, 흐림, 투명도가 같은 시점에 멈추도록 한 곡선을 쓴다.
-private val stackMotion = tween<Float>(600, easing = CubicBezierEasing(0.36f, 0f, 0.24f, 1f))
+// 높이와 이동, 투명도가 함께 멈추도록 한 곡선을 쓴다.
+private val openEasing = CubicBezierEasing(0.22f, 0.32f, 0.24f, 1f)
+private val closeEasing = CubicBezierEasing(0.28f, 0.06f, 0.32f, 1f)
+private val openStack = tween<Float>(480, easing = openEasing)
+private val closeStack = tween<Float>(640, easing = closeEasing)
 
-// 꺼낸 장을 옆으로 넘길 때. 장을 꺼내고 넣는 것보다 짧게 끝난다.
-private val pageMotion = tween<Float>(360, easing = CubicBezierEasing(0.18f, 0.75f, 0.24f, 1f))
+// 끝에서 당길 때는 표시를 고정하고, 두 장 사이에서는 강조할 길이를 나누어 전체 폭을 유지한다.
+internal fun pageWeight(index: Int, selected: Int, count: Int, offset: Float): Float {
+    val position = (selected + offset).coerceIn(0f, (count - 1).toFloat())
+    return (1f - kotlin.math.abs(index - position)).coerceAtLeast(0f)
+}
 
-// 넘기기 표시가 나타나고 사라지며 차지하는 높이가 묶음과 같은 곡선으로 바뀌게 한다.
-private val stackMotionSize = tween<androidx.compose.ui.unit.IntSize>(600, easing = CubicBezierEasing(0.36f, 0f, 0.24f, 1f))
+// 놓는 속도를 이어받되 반대로 끌거나 끝에 가까울 때도 목적지를 지나치지 않게 한다.
+internal fun pageControlY(distance: Float, velocity: Float, durationMs: Int): Float =
+    if (distance == 0f) 0f else (0.24f * durationMs / 1000f * velocity / distance).coerceIn(0f, 0.95f)
 
 // 겹쳐 둔 장이 내미는 높이를 아직 재지 못했을 때 쓰는 어림값
 private val ROUGH_PEEK = 124.dp
@@ -132,6 +136,7 @@ fun TicketStack(
     var lastSelected by remember { mutableStateOf(selected) }
     SideEffect { if (selected >= 0) lastSelected = selected }
     val focus = if (selected >= 0) selected else lastSelected
+    val stackMotion = if (active != null) openStack else closeStack
     val expanded by animateFloatAsState(if (active != null) 1f else 0f, stackMotion, label = "stack-open")
     val animatedTotal by animateFloatAsState(total, if (measured) stackMotion else snap(), label = "stack-height")
     var stackWidth by remember { mutableStateOf(0) }
@@ -145,7 +150,7 @@ fun TicketStack(
     val latestActive by rememberUpdatedState(active)
 
     // 손가락을 따라가는 동안 두 장의 간격을 고정하고 놓을 때만 움직임을 이어 간다.
-    fun page(step: Int) {
+    fun page(step: Int, velocity: Float = 0f) {
         if (settling || active == null || stackWidth == 0) return
         val target = latestRoutes.getOrNull(selected + step)?.takeIf { step != 0 }
         if (step != 0) {
@@ -155,7 +160,10 @@ fun TicketStack(
         settling = true
         scope.launch {
             val end = if (target == null) 0f else -step * stride
-            animate(dragX, end, animationSpec = pageMotion) { value, _ -> dragX = value }
+            val duration = if (target == null) 280 else 400
+            val y = pageControlY(end - dragX, velocity, duration)
+            val motion = tween<Float>(duration, easing = CubicBezierEasing(0.24f, y, 0.32f, 1f))
+            animate(dragX, end, animationSpec = motion) { value, _ -> dragX = value }
             if (target != null && latestActive == active && latestRoutes.any { it.id == target.id }) {
                 // 새 장에 맞춘 상태는 다음 배치에서 함께 초기화해 이전 장이 한 프레임 되돌아오지 않게 한다.
                 onPull(target.id)
@@ -178,7 +186,7 @@ fun TicketStack(
                     val rest = index * peek
                     val destination = when {
                         index == focus -> 0f
-                        index > focus -> rest + with(density) { 260.dp.toPx() }
+                        index > focus -> rest + with(density) { 180.dp.toPx() }
                         else -> rest
                     }
                     val openScale = if (index == focus) 1f else if (index < focus) 0.94f else restingScale
@@ -236,7 +244,9 @@ fun TicketStack(
                                                     val speed = tracker.calculateVelocity().x
                                                     val far = size.width * 0.3f
                                                     val fast = 500.dp.toPx()
-                                                    page(if (dragX < -far || speed < -fast) 1 else if (dragX > far || speed > fast) -1 else 0)
+                                                    val step = if (dragX < -far || speed < -fast) 1 else if (dragX > far || speed > fast) -1 else 0
+                                                    val resisted = if (pulled < 0) selected == latestRoutes.lastIndex else selected == 0
+                                                    page(step, if (resisted) speed * 0.16f else speed)
                                                 },
                                             ) { change, amount ->
                                                 pulled += amount
@@ -269,8 +279,6 @@ fun TicketStack(
                                 transformOrigin = TransformOrigin(0.5f, 0f)
                                 scaleX = scale * (1f + 0.03f * lift)
                                 scaleY = scale * (1f + 0.03f * lift)
-                                val blur = (1f - visibility) * 3.dp.toPx()
-                                renderEffect = if (visibility > 0f && blur > 0f) BlurEffect(blur, blur, TileMode.Decal) else null
                             }
                             // 사라진 장은 화면 읽기에도 잡히지 않게 한다.
                             .then(if (shown) Modifier else Modifier.clearAndSetSemantics {})
@@ -322,17 +330,23 @@ fun TicketStack(
 
     // 꺼낸 장 아래에 두는 점. 옆으로 넘길 장이 있다는 것과 지금 어디쯤인지를 알린다.
     // 어느 승차권인지는 헤더의 이름이 알리므로 숫자는 적지 않는다.
-    AnimatedVisibility(active != null && routes.size > 1, enter = fadeIn(tween(300, 200)) + expandVertically(stackMotionSize), exit = fadeOut(tween(160)) + shrinkVertically(stackMotionSize)) {
+    AnimatedVisibility(
+        active != null && routes.size > 1,
+        enter = fadeIn(tween(240, 140)) + expandVertically(tween(480, easing = openEasing)),
+        exit = fadeOut(tween(160)) + shrinkVertically(tween(640, easing = closeEasing)),
+    ) {
         val ink = LocalPalette.current.ink
+        if (routes.isEmpty()) return@AnimatedVisibility
+        val current = focus.coerceIn(routes.indices)
+        val offset = if (active == null) 0f else -dragX / stride
         Row(
-            Modifier.padding(top = 12.dp).height(20.dp).clearAndSetSemantics { contentDescription = "승차권 ${routes.size}장 가운데 ${selected + 1}번째" },
+            Modifier.padding(top = 12.dp).height(20.dp).clearAndSetSemantics { contentDescription = "승차권 ${routes.size}장 가운데 ${current + 1}번째" },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             routes.indices.forEach { index ->
-                val on = index == selected
-                val width by animateDpAsState(if (on) 18.dp else 6.dp, tween(240), label = "승차권 점")
-                Box(Modifier.size(width, 6.dp).clip(CircleShape).background(ink.copy(alpha = if (on) 1f else 0.28f)))
+                val weight = pageWeight(index, current, routes.size, offset)
+                Box(Modifier.size((6 + 12 * weight).dp, 6.dp).clip(CircleShape).background(ink.copy(alpha = 0.28f + 0.72f * weight)))
             }
         }
     }

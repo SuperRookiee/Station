@@ -40,7 +40,7 @@ fun ThemePickerScreen(model: AppModel, onBack: () -> Unit) {
             Spacer(Modifier.height(14.dp))
         }
         Note(
-            "테마는 색과 모서리, 글씨 굵기를 바꿉니다. 밝고 어두운 정도는 설정의 화면 모드에서 정합니다. 노선 색은 어느 테마에서나 같습니다.",
+            "테마는 색과 모서리, 글씨 굵기를 바꿉니다. 글꼴과 밝고 어두운 정도는 설정의 글꼴과 화면 모드에서 따로 정합니다. 노선 색은 어느 테마에서나 같습니다.",
             Modifier.padding(horizontal = 4.dp),
         )
     }
@@ -82,7 +82,7 @@ private fun ThemeCard(style: ThemeStyle, selected: Boolean, onClick: () -> Unit)
 }
 
 // 안내 화면을 줄여 그린 것: 도착 예상 색 판과 버튼, 색 판 색들.
-// 실제 화면을 줄인 그림이라 글씨 크기를 고정하고, 앱 전체에 걸린 글꼴 대신 이 테마의 것으로 그린다.
+// 실제 화면을 줄인 그림이라 글씨 크기를 고정한다.
 @Composable
 private fun ThemePreview(style: ThemeStyle, dark: Boolean, label: String, modifier: Modifier = Modifier) {
     val spec = style.spec
@@ -91,7 +91,7 @@ private fun ThemePreview(style: ThemeStyle, dark: Boolean, label: String, modifi
 
     @Composable
     fun text(value: String, size: Int, weight: FontWeight, color: Color) {
-        BasicText(value, style = textStyle(size.sp, weight, color, style).copy(lineHeight = (size * 1.2f).sp), maxLines = 1)
+        BasicText(value, style = textStyle(size.sp, weight, color).copy(lineHeight = (size * 1.2f).sp), maxLines = 1)
     }
 
     Column(

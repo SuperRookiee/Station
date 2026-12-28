@@ -18,7 +18,7 @@ struct ThemePickerView: View {
                     .accessibilityLabel("\(style.spec.name), \(style.spec.summary)")
                     .accessibilityAddTraits(model.settings.theme == style ? .isSelected : [])
                 }
-                Text("테마는 색과 모서리, 글씨 굵기를 바꿉니다. 밝고 어두운 정도는 설정의 화면 모드에서 정합니다. 노선 색은 어느 테마에서나 같습니다.")
+                Text("테마는 색과 모서리, 글씨 굵기를 바꿉니다. 글꼴과 밝고 어두운 정도는 설정의 글꼴과 화면 모드에서 따로 정합니다. 노선 색은 어느 테마에서나 같습니다.")
                     .note()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 4)
@@ -85,9 +85,9 @@ private struct ThemePreview: View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 Text("도착 예상")
-                    .font(spec.font(size: 9, weight: .medium))
+                    .font(Theme.font(size: 9, weight: .medium))
                 Text("10:57")
-                    .font(spec.font(size: 24, weight: spec.displayWeight))
+                    .font(Theme.font(size: 24, weight: spec.displayWeight))
                     .monospacedDigit()
             }
             .foregroundStyle(spec.onBlock.color)
@@ -98,7 +98,7 @@ private struct ThemePreview: View {
 
             HStack(spacing: 5) {
                 Text("안내")
-                    .font(spec.font(size: 9, weight: .medium))
+                    .font(Theme.font(size: 9, weight: .medium))
                     .foregroundStyle(spec.onInk.color)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)
@@ -112,15 +112,13 @@ private struct ThemePreview: View {
                 }
             }
             Text(label)
-                .font(spec.font(size: 9, weight: .medium))
+                .font(Theme.font(size: 9, weight: .medium))
                 .foregroundStyle(spec.ink.color)
         }
         .padding(9)
         .frame(maxWidth: .infinity)
         .background(spec.canvas.color, in: RoundedRectangle(cornerRadius: corner + 4, style: .continuous))
         .overlay { RoundedRectangle(cornerRadius: corner + 4, style: .continuous).strokeBorder(spec.hairline.color, lineWidth: 1) }
-        // 앱 전체에 걸린 글꼴 모양 대신 이 테마의 것으로 그린다.
-        .fontDesign(spec.systemDesign)
         .accessibilityHidden(true)
     }
 }

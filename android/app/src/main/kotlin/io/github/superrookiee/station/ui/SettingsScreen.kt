@@ -179,6 +179,14 @@ fun SettingsScreen(model: AppModel, onBack: () -> Unit) {
                     Chevron()
                 }
             }
+            row {
+                CardRow(Modifier.clickable(role = Role.Button) { model.stack.add(Screen.Fonts) }) {
+                    SettingLabel(Icons.TextFormat, "글꼴", Modifier.weight(1f), color = p.blockNotice)
+                    Label(settings.font.title)
+                    Spacer(Modifier.width(6.dp))
+                    Chevron()
+                }
+            }
         }
 
         GroupTitle("정보")

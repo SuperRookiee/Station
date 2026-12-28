@@ -11,6 +11,7 @@ import androidx.core.content.edit
 import io.github.superrookiee.station.model.RouteOption
 import io.github.superrookiee.station.service.KeyChoice
 import io.github.superrookiee.station.trip.TripSettings
+import io.github.superrookiee.station.ui.ThemeFont
 import io.github.superrookiee.station.ui.ThemeStyle
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -80,6 +81,12 @@ class AppSettings(private val prefs: SharedPreferences) : TripSettings {
 
     // 고른 테마. 바꾸면 화면이 곧바로 그 테마로 바뀐다.
     var theme: ThemeStyle by Stored(ThemeStyle.stored(prefs.getString("theme", null)) ?: ThemeStyle.STANDARD) { prefs.edit { putString("theme", it.raw) } }
+
+    // 고른 글꼴. 테마와 따로 고르고, 바꾸면 화면이 곧바로 그 글꼴로 바뀐다.
+    // 글꼴이 테마에 묶여 있던 때에 고른 테마라면 그 글꼴에서 시작한다. 뒤에 테마를 바꿔도 글꼴이 따라 바뀌지 않게 곧바로 적어 둔다.
+    var font: ThemeFont by Stored(
+        ThemeFont.stored(prefs.getString("font", null)) ?: ThemeFont.formerly(theme).also { prefs.edit { putString("font", it.raw) } },
+    ) { prefs.edit { putString("font", it.raw) } }
 
     // 어느 인증키를 쓰는지: 개인 키, 빌드에 넣은 키, 공개 샘플 키 순이다.
     val keys: KeyChoice get() = KeyChoice(personal = apiKey, builtIn = builtInKey)

@@ -263,6 +263,12 @@ struct TripView: View {
                     let wait = leg.line.seconds(from: train.stationIndex, to: leg.board, increasing: leg.increasing, by: train)
                     focusTitle("약 \(minutes(wait))분 후 도착")
                 }
+            } else if urgent, tracker.isLastLeg, case .riding(let stops) = phase {
+                AlightNotice(station: leg.destName, timing: stops == 0 ? tracker.headline : "\(stops)정거장 후 하차")
+                    .transition(reduceMotion ? .identity : .asymmetric(
+                        insertion: .scale(scale: 0.9, anchor: .leading).combined(with: .opacity),
+                        removal: .opacity
+                    ))
             } else if urgent {
                 Text(approach ?? tracker.headline)
                 focusTitle("\(leg.destName) \(tracker.isLastLeg ? "하차" : "환승")")
@@ -907,5 +913,24 @@ struct Tag: View {
             .padding(.vertical, 2)
             .background(kind == .solid ? Theme.ink : kind == .alert ? Theme.accent : Color.clear, in: Capsule())
             .overlay { if kind == .outline { Capsule().strokeBorder(Theme.ink, lineWidth: 1) } }
+    }
+}
+
+struct AlightNotice: View {
+    let station: String
+    let timing: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(timing)
+                .font(Theme.font(.title2).weight(.bold))
+                .monospacedDigit()
+                .contentTransition(reduceMotion ? .identity : .numericText(countsDown: true))
+            Text(station)
+                .font(Theme.font(.largeTitle).weight(Theme.displayWeight))
+                .accessibilityAddTraits(.isHeader)
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }

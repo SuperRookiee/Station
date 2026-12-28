@@ -42,7 +42,16 @@ final class AppSettings {
         didSet {
             defaults.set(theme.rawValue, forKey: "theme")
             Theme.style = theme
-            ThemeBars.apply(theme)
+            ThemeBars.apply(theme, font: font)
+        }
+    }
+
+    /// 고른 글꼴. 테마와 따로 고르고, 바꾸면 화면이 곧바로 그 글꼴로 바뀐다.
+    var font: ThemeFont {
+        didSet {
+            defaults.set(font.rawValue, forKey: "font")
+            Theme.typeface = font
+            ThemeBars.apply(theme, font: font)
         }
     }
 
@@ -64,7 +73,12 @@ final class AppSettings {
         liveActivity = defaults.bool(forKey: "liveActivity")
         keepAwake = defaults.bool(forKey: "keepAwake")
         appearance = defaults.string(forKey: "appearance") ?? "dark"   // 따로 고르지 않았다면 다크 모드
-        theme = defaults.string(forKey: "theme").flatMap(ThemeStyle.stored) ?? .standard
+        let theme = defaults.string(forKey: "theme").flatMap(ThemeStyle.stored) ?? .standard
+        self.theme = theme
+        // 글꼴이 테마에 묶여 있던 때에 고른 테마라면 그 글꼴에서 시작한다. 뒤에 테마를 바꿔도 글꼴이 따라 바뀌지 않게 곧바로 적어 둔다.
+        let font = defaults.string(forKey: "font").flatMap(ThemeFont.init(rawValue:)) ?? .formerly(of: theme)
+        self.font = font
+        defaults.set(font.rawValue, forKey: "font")
         defaults.removeObject(forKey: "demoMode")   // 예전 버전의 시연 모드 설정
         defaults.removeObject(forKey: "apiKey")   // 아주 예전 버전이 설정 파일에 평문으로 둔 키
         apiKey = Keychain.read("apiKey") ?? ""
@@ -78,6 +92,7 @@ final class AppSettings {
         alightStopsBefore = min(max(defaults.integer(forKey: "alightStopsBefore"), 1), 3)
         ThemeStore.shared.appearance = appearance
         Theme.style = theme
+        Theme.typeface = font
     }
 
     /// 빌드할 때 `Config/Secrets.xcconfig`로 넣은 키. 넣지 않았거나 형식이 맞지 않으면 nil.

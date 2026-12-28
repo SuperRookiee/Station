@@ -8,7 +8,7 @@ struct StationApp: App {
         let model = AppModel()
         _model = State(initialValue: model)
         AppModel.current = model
-        ThemeBars.apply(model.settings.theme)
+        ThemeBars.apply(model.settings.theme, font: model.settings.font)
         StationShortcuts.updateAppShortcutParameters()
     }
 
@@ -26,9 +26,9 @@ struct StationApp: App {
             .preferredColorScheme(model.settings.colorScheme)
             .tint(Theme.tint)
             .font(Theme.font(.body))
-            .fontDesign(Theme.fontDesign)
-            .lineSpacing(Theme.spec.lineSpacing)
+            .lineSpacing(Theme.lineSpacing)
             .environment(\.themeStyle, Theme.style)
+            .environment(\.themeFont, Theme.typeface)
         }
     }
 }

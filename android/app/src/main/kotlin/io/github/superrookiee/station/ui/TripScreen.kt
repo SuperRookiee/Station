@@ -3,6 +3,7 @@ package io.github.superrookiee.station.ui
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.Animatable
 import android.Manifest
@@ -537,6 +538,27 @@ private fun TripTicket(state: TripState, approach: String?, source: Rect?) {
                     phase.stops == 0 -> "곧 도착"
                     else -> "약 ${minutes(leg.line.seconds(train.stationIndex, leg.board, leg.increasing, train))}분 후 도착"
                 })
+            }
+            urgent && state.isLastLeg && phase is Phase.Riding -> {
+                // 남은 정거장 수가 줄 때마다 역 이름이 다시 커지지 않도록 진입할 때만 강조한다.
+                val emphasis = remember { Animatable(0.9f) }
+                LaunchedEffect(Unit) { emphasis.animateTo(1f, tween(240)) }
+                Column(
+                    Modifier.graphicsLayer {
+                        transformOrigin = TransformOrigin(0f, 0.5f)
+                        scaleX = emphasis.value
+                        scaleY = scaleX
+                    },
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    val timing = if (phase.stops == 0) state.headline else "${phase.stops}정거장 후 하차"
+                    Label(timing, TextSize.title2, FontWeight.Bold, p.onBlock)
+                    // 긴 역 이름은 좁은 화면에서 음절 사이에서도 줄을 바꿀 수 있게 한다.
+                    BasicText(
+                        leg.destName, Modifier.semantics { heading() },
+                        style = textStyle(TextSize.largeTitle, p.displayWeight, p.onBlock),
+                    )
+                }
             }
             urgent -> {
                 detail(approach ?: state.headline)

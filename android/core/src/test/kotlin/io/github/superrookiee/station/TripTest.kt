@@ -93,7 +93,8 @@ class TripTrackerTest {
     fun trainMovesBetweenUpdatesButNeverPastTheNextStation() {
         assertEquals(0.0, TripTracker.offset(Train.Status.ARRIVED, elapsed = 40.0, segment = 120.0), 0.0)
         assertEquals(0.1, TripTracker.offset(Train.Status.DEPARTED, elapsed = 0.0, segment = 120.0), 0.001)
-        assertEquals(0.35, TripTracker.offset(Train.Status.DEPARTED, elapsed = 30.0, segment = 120.0), 0.001)
+        assertEquals("출발 직후에는 천천히 가속한다", 0.2, TripTracker.offset(Train.Status.DEPARTED, elapsed = 24.0, segment = 120.0), 0.001)
+        assertEquals("진입하면서 감속한다", -0.2025, TripTracker.offset(Train.Status.APPROACHING, elapsed = 19.8, segment = 120.0), 0.001)
         assertEquals("다음 갱신 없이는 절반을 넘지 않는다", 0.5, TripTracker.offset(Train.Status.DEPARTED, elapsed = 600.0, segment = 120.0), 0.0)
         assertEquals(-0.45, TripTracker.offset(Train.Status.APPROACHING, elapsed = 0.0, segment = 120.0), 0.001)
         assertEquals("역에 닿은 것으로 그리지는 않는다", -0.12, TripTracker.offset(Train.Status.APPROACHING, elapsed = 600.0, segment = 120.0), 0.0)

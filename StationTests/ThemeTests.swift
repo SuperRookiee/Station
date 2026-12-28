@@ -14,7 +14,7 @@ final class ThemeTests: XCTestCase {
     }
 
     func testThereAreEnoughThemesAndEachHasItsOwnName() {
-        XCTAssertGreaterThanOrEqual(ThemeStyle.allCases.count, 7)
+        XCTAssertGreaterThanOrEqual(ThemeStyle.allCases.count, 12)
         XCTAssertEqual(ThemeSpec.all.count, ThemeStyle.allCases.count)
         XCTAssertEqual(Set(ThemeStyle.allCases.map(\.spec.name)).count, ThemeStyle.allCases.count)
         XCTAssertEqual(ThemeStyle.standard.spec.name, "기본")
@@ -66,21 +66,42 @@ final class ThemeTests: XCTestCase {
     }
 }
 
-/// 앱에 넣어 둔 글꼴이 실제로 들어 있는지 본다.
+/// 글꼴은 테마와 따로 고른다. 앱에 넣어 둔 글꼴이 실제로 들어 있는지도 본다.
 final class ThemeFontTests: XCTestCase {
-    func testBundledFontsAreAvailableForEveryThemeThatNamesOne() {
+    func testBundledFontsAreAvailableForEveryFontThatNamesOne() {
         ThemeFonts.register()
-        let families = ThemeStyle.allCases.compactMap(\.spec.fontFamily)
+        let families = ThemeFont.allCases.compactMap(\.family)
         XCTAssertEqual(Set(families), ["NanumMyeongjo", "Sunflower", "Do Hyeon", "Orbit"])
         for family in families {
             XCTAssertFalse(UIFont.fontNames(forFamilyName: family).isEmpty, "\(family) 글꼴이 앱에 들어 있지 않습니다")
         }
     }
 
-    /// 기본·파스텔·모노는 시스템 글꼴을 쓴다.
-    func testSystemThemesNameNoFont() {
-        for style in [ThemeStyle.standard, .pastel, .mono] {
-            XCTAssertNil(style.spec.fontFamily, style.spec.name)
+    func testEachFontHasItsOwnNameAndSystemNamesNoFamily() {
+        XCTAssertEqual(Set(ThemeFont.allCases.map(\.name)).count, ThemeFont.allCases.count)
+        XCTAssertNil(ThemeFont.system.family)
+    }
+
+    /// 글꼴 설정이 없던 때에 고른 테마는 그때 묶여 있던 글꼴에서 시작한다. 새로 생긴 테마는 시스템 글꼴이다.
+    func testFontStartsFromTheOneThatUsedToComeWithTheTheme() {
+        XCTAssertEqual(ThemeFont.formerly(of: .paper), .myeongjo)
+        XCTAssertEqual(ThemeFont.formerly(of: .midnight), .orbit)
+        XCTAssertEqual(ThemeFont.formerly(of: .forest), .sunflower)
+        XCTAssertEqual(ThemeFont.formerly(of: .board), .dohyeon)
+        for style in [ThemeStyle.standard, .pastel, .mono, .blossom, .ocean, .sunset, .lavender, .terminal] {
+            XCTAssertEqual(ThemeFont.formerly(of: style), .system, style.spec.name)
         }
+    }
+
+    /// 잠금 화면은 글꼴 이름이 없거나 모르는 이름이면 시스템 글꼴로 그린다.
+    func testLockScreenFallsBackToSystemFont() {
+        var state = TripActivityAttributes.ContentState(
+            stage: .riding, title: "", detail: "", stopsLeft: 1, target: "", isTransfer: false, lineBadge: "2", lineColor: 0x00A84D,
+            arrival: Date(), progress: 0, theme: "standard", appearance: "system")
+        XCTAssertEqual(state.typeface, .system)
+        state.font = "없는 글꼴"
+        XCTAssertEqual(state.typeface, .system)
+        state.font = ThemeFont.dohyeon.rawValue
+        XCTAssertEqual(state.typeface, .dohyeon)
     }
 }

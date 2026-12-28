@@ -9,8 +9,9 @@ struct NetworkMapView: View {
     @Environment(AppModel.self) private var model
     /// 지도 아래의 안내 글을 닫았는지. 한 번 읽으면 되는 글이라 닫으면 다시 보이지 않는다.
     @AppStorage("mapNoteClosed") private var noteClosed = false
-    /// 테마나 화면 모드가 바뀌면 다시 그리도록 읽어 둔다.
+    /// 테마나 글꼴, 화면 모드가 바뀌면 다시 그리도록 읽어 둔다.
     @Environment(\.themeStyle) private var themeStyle
+    @Environment(\.themeFont) private var themeFont
     @Environment(\.colorScheme) private var colorScheme
     /// 노선도 좌표 1(이웃한 역 사이쯤)이 화면에서 몇 포인트인지. 0이면 아직 처음 위치를 잡지 않은 것이다.
     @State private var scale: CGFloat = 0
@@ -199,7 +200,7 @@ struct NetworkMapView: View {
             placed.append(rect)
             context.fill(Path(roundedRect: rect, cornerRadius: 4), with: .color(Theme.canvas.opacity(0.82)))
             context.draw(Text(stop.name)
-                            .font(Theme.spec.font(size: Self.labelFontSize, weight: item.isLead ? .bold : .medium))
+                            .font(Theme.font(size: Self.labelFontSize, weight: item.isLead ? .bold : .medium))
                             .foregroundStyle(Theme.ink),
                          at: CGPoint(x: rect.midX, y: rect.midY), anchor: .center)
         }

@@ -7,7 +7,7 @@
 | 경로 | 내용 |
 |---|---|
 | `Station/` | iOS 앱. `App/`(상태와 안내 로직), `Models/`(노선·경로·급행·환승), `Services/`(API, 알림, 위치, 음성, 키체인), `Views/` |
-| `Shared/` | 앱과 위젯 확장이 함께 쓰는 코드: `Theme.swift`(테마 7벌), `TripActivityAttributes.swift`, 글꼴 |
+| `Shared/` | 앱과 위젯 확장이 함께 쓰는 코드: `Theme.swift`(테마 12벌과 따로 고르는 글꼴), `TripActivityAttributes.swift`, 글꼴 |
 | `StationWidgets/` | 잠금 화면과 다이내믹 아일랜드의 Live Activity |
 | `StationTests/` | XCTest. 가짜 운행 데이터는 `Support.swift`의 `MockTrainService`와 `Fixture` |
 | `android/core/` | 안드로이드에 기대지 않는 순수 Kotlin 모듈(모델, `TrainService`, `TripTracker`). JVM에서 바로 테스트한다 |

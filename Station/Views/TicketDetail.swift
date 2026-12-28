@@ -101,16 +101,15 @@ struct TicketDetail: View {
         }
         // 앞장이 내려가는 동안 상세가 비치지 않도록 자리는 먼저 잡고 글은 뒤늦게 드러낸다.
         .opacity(revealed || reduceMotion ? 1 : 0)
-        .blur(radius: revealed || reduceMotion ? 0 : 4)
-        .offset(y: revealed || reduceMotion ? 0 : 18)
+        .offset(y: revealed || reduceMotion ? 0 : 10)
         .allowsHitTesting(revealed || reduceMotion)
         .onChange(of: route.id) { expanded = false }
         .task {
             guard !revealed else { return }
             if !reduceMotion {
-                do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+                do { try await Task.sleep(for: .milliseconds(160)) } catch { return }
             }
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.30)) { revealed = true }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) { revealed = true }
         }
     }
 
@@ -137,7 +136,7 @@ struct RouteChoices: View {
             ForEach(options) { option in
                 let active = option.kind == selected
                 Button {
-                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) { choose(option.kind) }
+                    withAnimation(reduceMotion ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: 0.24)) { choose(option.kind) }
                 } label: {
                     VStack(spacing: 1) {
                         // 비교하는 것은 시간과 환승 횟수다. 경로의 종류는 그 아래에 작게 적는다.

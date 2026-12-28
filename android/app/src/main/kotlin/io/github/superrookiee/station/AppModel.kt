@@ -48,6 +48,7 @@ sealed interface Screen {
     data object Settings : Screen
     data object Pass : Screen
     data object Themes : Screen
+    data object Fonts : Screen
     data object ApiKey : Screen
     data object Map : Screen
 

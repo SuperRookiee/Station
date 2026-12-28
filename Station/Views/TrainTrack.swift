@@ -170,6 +170,7 @@ struct TrainTrack: View {
                     .fill(line.color)
                     .frame(width: max(x(Double(destAt)) - x(from), 0), height: 4)
                     .offset(x: x(from), y: trackY - 2)
+                    .animation(reduceMotion ? nil : .linear(duration: 1), value: from)
 
                 // 역은 실제 자리를 차지하게 늘어놓는다. 그래야 그 역으로 화면을 넘길 수 있다.
                 HStack(alignment: .top, spacing: 0) {
@@ -252,7 +253,7 @@ struct TrainTrack: View {
         return VStack(spacing: 0) {
             VStack(spacing: 0) {
                 Text("\(train.terminus)행")
-                    .font(Theme.spec.font(size: 11, weight: .medium))
+                    .font(Theme.font(size: 11, weight: .medium))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text(train.isExpress ? (train.isLimited ? "특급" : "급행") : train.id)

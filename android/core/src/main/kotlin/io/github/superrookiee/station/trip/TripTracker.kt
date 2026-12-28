@@ -743,8 +743,15 @@ class TripTracker(
             val moved = if (segment > 0) maxOf(0.0, elapsed) / segment else 0.0
             return when (status) {
                 Train.Status.ARRIVED -> 0.0
-                Train.Status.APPROACHING -> -maxOf(0.12, 0.45 - moved)
-                Train.Status.DEPARTED -> minOf(0.5, 0.1 + moved)
+                // 갱신 사이에만 진입은 감속하고 출발은 가속한다. 정차 여부는 실시간 정보에 맡긴다.
+                Train.Status.APPROACHING -> {
+                    val remaining = maxOf(0.0, 1 - moved / 0.33)
+                    -0.12 - 0.33 * remaining * remaining
+                }
+                Train.Status.DEPARTED -> {
+                    val progress = minOf(1.0, moved / 0.4)
+                    0.1 + 0.4 * progress * progress
+                }
             }
         }
 

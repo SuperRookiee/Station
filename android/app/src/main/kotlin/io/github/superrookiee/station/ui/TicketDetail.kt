@@ -1,9 +1,15 @@
 package io.github.superrookiee.station.ui
 
-import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.LayoutDirection
+import kotlin.math.roundToInt
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -14,7 +20,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -114,30 +119,53 @@ private fun Rule() {
 // 따로 떨어진 단추 두 개가 아니라 한 띠 안의 칸으로 두어, 둘 중 하나를 고르는 것임이 보이고 자리도 덜 차지한다.
 @Composable
 fun RouteChoices(options: List<RouteOption>, selected: RouteOption.Kind?, choose: (RouteOption.Kind) -> Unit) {
-    val track = Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(LocalPalette.current.surfaceSoft).padding(3.dp)
-    if (LocalDensity.current.fontScale > 1.35f) {
-        Column(track) {
-            options.forEach { RouteChoice(it, it.kind == selected, Modifier.fillMaxWidth(), choose) }
+    if (options.isEmpty()) return
+    val p = LocalPalette.current
+    val vertical = LocalDensity.current.fontScale > 1.35f
+    val target = options.indexOfFirst { it.kind == selected }
+    val position by animateFloatAsState(target.coerceAtLeast(0).toFloat(), tween(240), label = "경로 선택")
+    // 큰 글씨로 세로 배치할 때도 가장 큰 칸을 기준으로 나눠 선택 배경과 누르는 영역을 맞춘다.
+    val track = Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(p.surfaceSoft)
+        .padding(3.dp).drawBehind {
+            if (target < 0) return@drawBehind
+            val cell = if (vertical) Size(size.width, size.height / options.size)
+                else Size(size.width / options.size, size.height)
+            val start = when {
+                vertical -> Offset(0f, cell.height * position)
+                layoutDirection == LayoutDirection.Rtl -> Offset(size.width - cell.width * (1 + position), 0f)
+                else -> Offset(cell.width * position, 0f)
+            }
+            drawRoundRect(p.ink, start, cell, CornerRadius(14.dp.toPx()))
+        }
+    val highlighted = if (target < 0) -1 else position.roundToInt()
+    if (vertical) {
+        Column(track.height(IntrinsicSize.Max)) {
+            options.forEachIndexed { index, option ->
+                RouteChoice(option, index == target, index == highlighted, Modifier.fillMaxWidth().weight(1f), choose)
+            }
         }
     } else {
-        Row(track) {
-            options.forEach { RouteChoice(it, it.kind == selected, Modifier.weight(1f), choose) }
+        Row(track.height(IntrinsicSize.Max)) {
+            options.forEachIndexed { index, option ->
+                RouteChoice(option, index == target, index == highlighted, Modifier.weight(1f).fillMaxHeight(), choose)
+            }
         }
     }
 }
 
 @Composable
-private fun RouteChoice(option: RouteOption, on: Boolean, modifier: Modifier, choose: (RouteOption.Kind) -> Unit) {
+private fun RouteChoice(
+    option: RouteOption, on: Boolean, highlighted: Boolean, modifier: Modifier, choose: (RouteOption.Kind) -> Unit,
+) {
     val p = LocalPalette.current
-    val ink = if (on) p.onInk else p.ink
-    val fill by animateColorAsState(if (on) p.ink else Color.Transparent, tween(200), label = "경로 탭")
+    val ink = if (highlighted) p.onInk else p.ink
     Column(
-        modifier.clip(RoundedCornerShape(14.dp)).background(fill)
+        modifier.clip(RoundedCornerShape(14.dp))
             .pressClickable(ink, onClickLabel = option.kind.title) { choose(option.kind) }
             .semantics(mergeDescendants = true) { selected = on }
             .padding(horizontal = 8.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(1.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
     ) {
         // 비교하는 것은 시간과 환승 횟수다. 경로의 종류는 그 아래에 작게 적는다.
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -77,6 +77,14 @@ struct SettingsView: View {
                                 .foregroundStyle(Theme.ink)
                         }
                     }
+                    NavigationLink(value: Screen.fonts) {
+                        HStack(spacing: 8) {
+                            SettingLabel(icon: "textformat", color: Theme.blockNotice, title: "글꼴")
+                            Spacer(minLength: 8)
+                            Text(settings.font.name)
+                                .foregroundStyle(Theme.ink)
+                        }
+                    }
                 }
             } header: {
                 Text("화면").eyebrow()

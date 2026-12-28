@@ -10,6 +10,7 @@ enum Screen: Hashable {
     case settings
     case pass
     case themes
+    case fonts
     case apiKey
     case map
 }
@@ -174,6 +175,8 @@ struct HomeView: View {
                     PassView()
                 case .themes:
                     ThemePickerView()
+                case .fonts:
+                    FontPickerView()
                 case .apiKey:
                     APIKeyView()
                 case .map:
@@ -341,7 +344,7 @@ struct HomeView: View {
                         if let route = pulledRoute {
                             // 꺼낸 승차권 아래에 떠나기 전에 정할 것을 모아 보인다.
                             TicketDetail(route: route)
-                                .animation(.easeInOut(duration: turningPage ? 0.32 : 0.30)) { content in
+                                .animation(reduceMotion ? nil : .easeInOut(duration: turningPage ? 0.20 : 0.30)) { content in
                                     content.opacity(turningPage ? 0 : 1)
                                 }
                                 .allowsHitTesting(!turningPage)
@@ -360,7 +363,7 @@ struct HomeView: View {
                             .padding(.leading, CardSlice.padding)
                         }
                     }
-                    .animation(reduceMotion ? nil : TicketMotion.stack, value: pulledTicket != nil)
+                    .animation(reduceMotion ? nil : (pulledTicket == nil ? TicketMotion.close : TicketMotion.open), value: pulledTicket != nil)
                     .padding(.horizontal, -CardSlice.overhang)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)

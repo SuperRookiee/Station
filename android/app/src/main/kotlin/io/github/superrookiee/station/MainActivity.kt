@@ -32,6 +32,7 @@ import io.github.superrookiee.station.ui.SettingsScreen
 import io.github.superrookiee.station.ui.dialogEdge
 import io.github.superrookiee.station.ui.StationSearchScreen
 import io.github.superrookiee.station.ui.StationTheme
+import io.github.superrookiee.station.ui.FontPickerScreen
 import io.github.superrookiee.station.ui.ThemePickerScreen
 import io.github.superrookiee.station.ui.TripScreen
 import io.github.superrookiee.station.ui.WelcomeScreen
@@ -44,7 +45,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) openFavorite(intent)
         setContent {
-            StationTheme(model.settings.theme, model.settings.appearance) {
+            StationTheme(model.settings.theme, model.settings.font, model.settings.appearance) {
                 // 상태 막대의 글씨 색을 화면 바탕에 맞춘다.
                 val dark = LocalPalette.current.dark
                 DisposableEffect(dark) {
@@ -120,6 +121,7 @@ private fun App(model: AppModel) {
                 Screen.Settings -> SettingsScreen(model, onBack = back)
                 Screen.Pass -> PassScreen(model, onBack = back)
                 Screen.Themes -> ThemePickerScreen(model, onBack = back)
+                Screen.Fonts -> FontPickerScreen(model, onBack = back)
                 Screen.ApiKey -> ApiKeyScreen(model, onBack = back)
                 is Screen.FavoriteEdit -> FavoriteEditScreen(model, screen.id, onClose = back)
                 Screen.Map -> NetworkMapScreen(

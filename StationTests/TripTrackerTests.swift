@@ -67,7 +67,8 @@ final class TripTrackerTests: XCTestCase {
     func testTrainMovesBetweenUpdatesButNeverPastTheNextStation() {
         XCTAssertEqual(TripTracker.offset(status: .arrived, elapsed: 40, segment: 120), 0)
         XCTAssertEqual(TripTracker.offset(status: .departed, elapsed: 0, segment: 120), 0.1, accuracy: 0.001)
-        XCTAssertEqual(TripTracker.offset(status: .departed, elapsed: 30, segment: 120), 0.35, accuracy: 0.001)
+        XCTAssertEqual(TripTracker.offset(status: .departed, elapsed: 24, segment: 120), 0.2, accuracy: 0.001, "출발 직후에는 천천히 가속한다")
+        XCTAssertEqual(TripTracker.offset(status: .approaching, elapsed: 19.8, segment: 120), -0.2025, accuracy: 0.001, "진입하면서 감속한다")
         XCTAssertEqual(TripTracker.offset(status: .departed, elapsed: 600, segment: 120), 0.5, "다음 갱신 없이는 절반을 넘지 않는다")
         XCTAssertEqual(TripTracker.offset(status: .approaching, elapsed: 0, segment: 120), -0.45, accuracy: 0.001)
         XCTAssertEqual(TripTracker.offset(status: .approaching, elapsed: 600, segment: 120), -0.12, "역에 닿은 것으로 그리지는 않는다")

@@ -23,7 +23,7 @@ import io.github.superrookiee.station.R
 import io.github.superrookiee.station.model.SubwayLine
 
 // 설정에서 고르는 테마. 테마마다 색·모서리·글씨 굵기가 다르고, 모두 라이트와 다크를 갖는다.
-// 노선 색은 이 앱의 내용이므로 어느 테마에서나 그대로 둔다. 값은 iOS 앱의 `Shared/Theme.swift`와 같다.
+// 노선 색은 이 앱의 내용이므로 어느 테마에서나 그대로 둔다. 글꼴은 테마와 따로 고른다 (`ThemeFont`). 값은 iOS 앱의 `Shared/Theme.swift`와 같다.
 // `raw`는 설정에 저장하는 이름이다.
 enum class ThemeStyle(val raw: String) {
     STANDARD("standard"),
@@ -32,34 +32,64 @@ enum class ThemeStyle(val raw: String) {
     PAPER("paper"),
     MIDNIGHT("midnight"),
     FOREST("forest"),
-    BOARD("board");
+    BOARD("board"),
+    BLOSSOM("blossom"),
+    OCEAN("ocean"),
+    SUNSET("sunset"),
+    LAVENDER("lavender"),
+    TERMINAL("terminal");
 
     val spec: ThemeSpec get() = ThemeSpec.all.getValue(this)
-
-    // 앱에 넣어 둔 글꼴(`res/font`). null이면 시스템 글꼴을 쓴다. 이 글꼴에 없는 글자는 시스템 글꼴로 나온다.
-    val fontFamily: FontFamily?
-        get() = when (this) {
-            PAPER -> ThemeFonts.nanumMyeongjo
-            MIDNIGHT -> ThemeFonts.orbit
-            FOREST -> ThemeFonts.sunflower
-            BOARD -> ThemeFonts.doHyeon
-            else -> null
-        }
-
-    // 여러 줄 글의 줄 높이 배수. 넣어 둔 글꼴 가운데 줄이 바짝 붙어 나오는 것만 더 띄운다.
-    val lineHeight: Float
-        get() = when (this) {
-            PAPER -> 1.45f
-            FOREST -> 1.55f
-            else -> 1.3f
-        }
 
     companion object {
         fun stored(name: String?): ThemeStyle? = entries.firstOrNull { it.raw == name }
     }
 }
 
-// 테마가 쓰는 글꼴들 (SIL Open Font License 1.1, `assets/licenses`)
+// 설정에서 고르는 글꼴. 테마와 따로 골라서 어느 테마에나 얹을 수 있다. 이름과 설명은 iOS 앱의 것과 같다.
+// 시스템 글꼴 말고는 앱에 넣어 둔 것이고(`res/font`), 그 글꼴에 없는 글자는 시스템 글꼴로 나온다.
+// `raw`는 설정에 저장하는 이름이다.
+enum class ThemeFont(val raw: String, val title: String, val summary: String) {
+    // 기기의 글꼴. 따로 고르지 않으면 이 글꼴이다.
+    SYSTEM("system", "시스템", "기기의 기본 글꼴"),
+    MYEONGJO("myeongjo", "나눔명조", "또박또박한 명조"),
+    ORBIT("orbit", "오르빗", "반듯하고 가벼운 글씨"),
+    SUNFLOWER("sunflower", "해바라기", "둥글고 부드러운 글씨"),
+    DOHYEON("dohyeon", "도현", "굵고 네모난 간판 글씨");
+
+    // null이면 시스템 글꼴을 쓴다.
+    val family: FontFamily?
+        get() = when (this) {
+            SYSTEM -> null
+            MYEONGJO -> ThemeFonts.nanumMyeongjo
+            ORBIT -> ThemeFonts.orbit
+            SUNFLOWER -> ThemeFonts.sunflower
+            DOHYEON -> ThemeFonts.doHyeon
+        }
+
+    // 여러 줄 글의 줄 높이 배수. 넣어 둔 글꼴 가운데 줄이 바짝 붙어 나오는 것만 더 띄운다.
+    val lineHeight: Float
+        get() = when (this) {
+            MYEONGJO -> 1.45f
+            SUNFLOWER -> 1.55f
+            else -> 1.3f
+        }
+
+    companion object {
+        fun stored(name: String?): ThemeFont? = entries.firstOrNull { it.raw == name }
+
+        // 글꼴 설정이 없던 때에 그 테마에 묶여 있던 글꼴. 그때 고른 테마의 모습이 업데이트 뒤에도 그대로이도록, 글꼴을 고른 적이 없으면 이것으로 시작한다.
+        fun formerly(theme: ThemeStyle): ThemeFont = when (theme) {
+            ThemeStyle.PAPER -> MYEONGJO
+            ThemeStyle.MIDNIGHT -> ORBIT
+            ThemeStyle.FOREST -> SUNFLOWER
+            ThemeStyle.BOARD -> DOHYEON
+            else -> SYSTEM
+        }
+    }
+}
+
+// 앱에 넣어 둔 글꼴들 (SIL Open Font License 1.1, `assets/licenses`)
 object ThemeFonts {
     val nanumMyeongjo = FontFamily(
         Font(R.font.nanummyeongjo_regular, FontWeight.Normal),
@@ -222,6 +252,66 @@ class ThemeSpec(
                 accent = Tone(0xD93025, 0xFF5A4F), onAccent = Tone(0xFFFFFF, 0x000000), success = Tone(0x2E9E3F, 0x7CFF6B),
                 radiusLarge = 6, radiusSmall = 3, displayWeight = FontWeight.Bold,
             ),
+            // 연분홍 바탕에 꽃잎 색 판, 둥근 모서리.
+            ThemeStyle.BLOSSOM to ThemeSpec(
+                name = "벚꽃", summary = "연분홍 바탕과 꽃잎 색",
+                canvas = Tone(0xFDF1F3, 0x2A141B), ink = Tone(0x3A1F28, 0xFBE6EB), onInk = Tone(0xFDF1F3, 0x2A141B),
+                card = Tone(0xFDF1F3, 0x2A141B), row = Tone(0xF8E1E6, 0x3B1F29), surfaceSoft = Tone(0xF8E1E6, 0x3B1F29),
+                hairline = Tone(0xEBC6CF, 0x5E3443), tint = Tone(0xC2456B, 0xFF9DB8),
+                blockRoute = Tone(0xFFC9D6), blockArrival = Tone(0xF7B5C8), blockNotice = Tone(0xFFE9C9),
+                blockDone = Tone(0xCDE8C9), blockAlert = Tone(0xFFC2A8), blockExtra = Tone(0xE5CFF2),
+                onBlock = Tone(0x3A1F28), blocksFollowScheme = false,
+                accent = Tone(0xD6336C, 0xFF7FA5), onAccent = Tone(0xFFFFFF, 0x2A141B), success = Tone(0x3E9B5F, 0x7BD49A),
+                radiusLarge = 26, radiusSmall = 10, displayWeight = FontWeight.Medium,
+            ),
+            // 옅은 물빛 바탕에 바다와 모래 색, 강조는 산호색.
+            ThemeStyle.OCEAN to ThemeSpec(
+                name = "바다", summary = "물빛 바탕과 산호색 강조",
+                canvas = Tone(0xE8F5F7, 0x06222B), ink = Tone(0x0C2A33, 0xDFF3F7), onInk = Tone(0xE8F5F7, 0x06222B),
+                card = Tone(0xE8F5F7, 0x06222B), row = Tone(0xD5EBEF, 0x0F3440), surfaceSoft = Tone(0xD5EBEF, 0x0F3440),
+                hairline = Tone(0xB5D5DC, 0x245563), tint = Tone(0x0B7A8F, 0x5FD3E6),
+                blockRoute = Tone(0xA5E4EC), blockArrival = Tone(0x9CCBF5), blockNotice = Tone(0xF6E7B8),
+                blockDone = Tone(0xA9E8CF), blockAlert = Tone(0xFFC4AE), blockExtra = Tone(0xC9D8F0),
+                onBlock = Tone(0x0C2A33), blocksFollowScheme = false,
+                accent = Tone(0xE4572E, 0xFF8A65), onAccent = Tone(0xFFFFFF, 0x06222B), success = Tone(0x0E9F7A, 0x3DDBB0),
+                radiusLarge = 18, radiusSmall = 8, displayWeight = FontWeight.SemiBold,
+            ),
+            // 해 질 녘: 라이트는 살구빛 하늘, 다크는 보랏빛 땅거미. 굵은 제목.
+            ThemeStyle.SUNSET to ThemeSpec(
+                name = "노을", summary = "살구빛 하늘과 보랏빛 땅거미",
+                canvas = Tone(0xFFF0E4, 0x241232), ink = Tone(0x34182A, 0xFFE7D6), onInk = Tone(0xFFF0E4, 0x241232),
+                card = Tone(0xFFF0E4, 0x241232), row = Tone(0xFBE0CC, 0x351C47), surfaceSoft = Tone(0xFBE0CC, 0x351C47),
+                hairline = Tone(0xEBC4A8, 0x56326E), tint = Tone(0xC2410C, 0xFFA366),
+                blockRoute = Tone(0xFFC48A), blockArrival = Tone(0xFFA98F), blockNotice = Tone(0xFFE3A3),
+                blockDone = Tone(0xD9E4A6), blockAlert = Tone(0xF7A8B8), blockExtra = Tone(0xD9B8F0),
+                onBlock = Tone(0x34182A), blocksFollowScheme = false,
+                accent = Tone(0x7C3AED, 0xC4A1FF), onAccent = Tone(0xFFFFFF, 0x241232), success = Tone(0x4F9A3F, 0x9BD67C),
+                radiusLarge = 22, radiusSmall = 8, displayWeight = FontWeight.Bold,
+            ),
+            // 연보라 바탕에 차분한 보라와 하늘색, 강조는 청록.
+            ThemeStyle.LAVENDER to ThemeSpec(
+                name = "라벤더", summary = "연보라 바탕과 청록 강조",
+                canvas = Tone(0xF3F0FB, 0x181230), ink = Tone(0x221A3D, 0xECE7FB), onInk = Tone(0xF3F0FB, 0x181230),
+                card = Tone(0xF3F0FB, 0x181230), row = Tone(0xE6E0F6, 0x251C47), surfaceSoft = Tone(0xE6E0F6, 0x251C47),
+                hairline = Tone(0xCDC3EA, 0x403470), tint = Tone(0x6A4BD1, 0xB6A2FF),
+                blockRoute = Tone(0xD3C5FA), blockArrival = Tone(0xBFC9FA), blockNotice = Tone(0xF5E8C8),
+                blockDone = Tone(0xC4E8D5), blockAlert = Tone(0xF7C6D6), blockExtra = Tone(0xE7C9F2),
+                onBlock = Tone(0x221A3D), blocksFollowScheme = false,
+                accent = Tone(0x0F9B8E, 0x4FE0D0), onAccent = Tone(0xFFFFFF, 0x181230), success = Tone(0x2E9E6B, 0x6FDDA6),
+                radiusLarge = 16, radiusSmall = 7, displayWeight = FontWeight.Normal,
+            ),
+            // 옛 단말기 화면: 다크에서는 검은 바탕에 초록 글씨, 모서리는 각지게. 전광판과 달리 강조만 호박색이다.
+            ThemeStyle.TERMINAL to ThemeSpec(
+                name = "터미널", summary = "검은 화면에 초록 글씨",
+                canvas = Tone(0xF1F5EE, 0x050A06), ink = Tone(0x0F2A14, 0x4AF26A), onInk = Tone(0xF1F5EE, 0x050A06),
+                card = Tone(0xF1F5EE, 0x050A06), row = Tone(0xE2EADC, 0x0D1A10), surfaceSoft = Tone(0xE2EADC, 0x0D1A10),
+                hairline = Tone(0xC4D2BC, 0x1D3D24), tint = Tone(0x1B7A2E, 0x4AF26A),
+                blockRoute = Tone(0xB9F2B0, 0x4AF26A), blockArrival = Tone(0x8FE8A0, 0x7CFF9A), blockNotice = Tone(0xE4F5B8, 0xD6F58A),
+                blockDone = Tone(0xA8EBD8, 0x6FE8C8), blockAlert = Tone(0xFFD08A, 0xFFC04D), blockExtra = Tone(0xCFE3C8, 0xB8E0B0),
+                onBlock = Tone(0x0F2A14), blocksFollowScheme = false,
+                accent = Tone(0xB85C00, 0xFFB000), onAccent = Tone(0xFFFFFF, 0x050A06), success = Tone(0x1B8A34, 0x4AF26A),
+                radiusLarge = 4, radiusSmall = 2, displayWeight = FontWeight.SemiBold,
+            ),
         )
     }
 }
@@ -289,6 +379,7 @@ class Palette(spec: ThemeSpec, val dark: Boolean) {
 
 // 글씨 크기 단계. 기기의 글씨 크기 설정을 따라 커진다.
 object TextSize {
+    val largeTitle: TextUnit = 34.sp
     val title: TextUnit = 28.sp
     val title2: TextUnit = 22.sp
     val title3: TextUnit = 20.sp
@@ -300,17 +391,17 @@ object TextSize {
     val caption2: TextUnit = 11.sp
 }
 
-// 지금 테마의 글꼴. `StationTheme`이 테마를 걸 때 맞춰 둔다.
+// 지금 고른 글꼴. `StationTheme`이 테마를 걸 때 맞춰 둔다.
 // 글씨 모양을 만드는 `textStyle`이 화면 밖에서도 불리므로 화면 트리 대신 여기에 둔다.
-private var activeStyle by mutableStateOf(ThemeStyle.STANDARD)
+private var activeFont by mutableStateOf(ThemeFont.SYSTEM)
 
 fun textStyle(
     size: TextUnit,
     weight: FontWeight = FontWeight.Normal,
     color: Color = Color.Unspecified,
-    style: ThemeStyle = activeStyle,
+    font: ThemeFont = activeFont,
 ): TextStyle =
-    TextStyle(fontSize = size, fontWeight = weight, color = color, lineHeight = size * style.lineHeight, fontFamily = style.fontFamily)
+    TextStyle(fontSize = size, fontWeight = weight, color = color, lineHeight = size * font.lineHeight, fontFamily = font.family)
 
 // 한글이 낱말 중간에서 끊기지 않고 띄어 쓴 자리에서 줄이 바뀌게 한다.
 // 시스템은 한글을 글자마다 끊을 수 있다고 보므로, 낱말 안의 글자 사이에 보이지 않는 이음표(U+2060)를 넣어 막는다.
@@ -329,14 +420,14 @@ val LocalPalette = staticCompositionLocalOf<Palette> { error("StationTheme 안�
 
 // 화면 모드는 "system"(기기 설정), "light", "dark" 가운데 하나다.
 @Composable
-fun StationTheme(style: ThemeStyle, appearance: String, content: @Composable () -> Unit) {
+fun StationTheme(style: ThemeStyle, font: ThemeFont, appearance: String, content: @Composable () -> Unit) {
     val dark = when (appearance) {
         "light" -> false
         "dark" -> true
         else -> isSystemInDarkTheme()
     }
     val palette = Palette(style.spec, dark)
-    activeStyle = style
+    activeFont = font
     val scheme = if (dark) {
         darkColorScheme(
             primary = palette.tint, onPrimary = palette.onInk, background = palette.canvas, onBackground = palette.ink,

@@ -432,8 +432,13 @@ final class TripTracker: Identifiable {
         let moved = segment > 0 ? max(0, elapsed) / segment : 0
         switch status {
         case .arrived: return 0
-        case .approaching: return -max(0.12, 0.45 - moved)
-        case .departed: return min(0.5, 0.1 + moved)
+        // 갱신 사이에만 진입은 감속하고 출발은 가속한다. 정차 여부는 실시간 정보에 맡긴다.
+        case .approaching:
+            let remaining = max(0, 1 - moved / 0.33)
+            return -0.12 - 0.33 * remaining * remaining
+        case .departed:
+            let progress = min(1, moved / 0.4)
+            return 0.1 + 0.4 * progress * progress
         }
     }
 

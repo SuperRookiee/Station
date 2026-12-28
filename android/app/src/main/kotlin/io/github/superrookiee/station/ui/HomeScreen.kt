@@ -379,9 +379,9 @@ private fun HomeList(
                             (fadeIn(tween(240, 40)) togetherWith fadeOut(tween(180))).using(null)
                         } else {
                             val enter = if (targetState != null) {
-                                fadeIn(tween(300, 300)) + slideInVertically(tween(300, 300)) { it / 18 }
-                            } else fadeIn(tween(300, 300))
-                            (enter togetherWith fadeOut(tween(240))).using(null)
+                                fadeIn(tween(320, 160)) + slideInVertically(tween(320, 160)) { it / 28 }
+                            } else fadeIn(tween(400, 240))
+                            (enter togetherWith fadeOut(tween(if (targetState != null) 160 else 240))).using(null)
                         }
                     },
                     label = "ticket-detail",
