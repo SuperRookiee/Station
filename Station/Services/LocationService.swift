@@ -1,6 +1,8 @@
 import CoreLocation
+import UIKit
 
 /// 현재 위치에서 가장 가까운 역을 찾는다. 위치는 기기 안에서만 쓰고 어디로도 보내지 않는다.
+/// 안내 중에는 잠금 화면 현황을 갱신할 수 있도록 앱을 깨워 두는 일도 맡는다(`keepActive`).
 @MainActor
 final class LocationService: NSObject, CLLocationManagerDelegate {
     enum Failure: Error {
@@ -21,6 +23,35 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private var waiters: [CheckedContinuation<CLLocation?, Never>] = []
     private var authWaiters: [CheckedContinuation<Void, Never>] = []
+
+    /// 안내 중에 앱을 깨워 두는 데만 쓰는 관리자. 가까운 역을 찾는 쪽과 정확도 설정이 섞이지 않게 따로 둔다.
+    private var keeper: CLLocationManager?
+    private var session: CLBackgroundActivitySession?
+
+    /// 안내 중에 위치 업데이트를 켜 두거나 끈다. 같은 값으로 여러 번 불러도 된다.
+    /// iOS는 소리 없는 오디오로만 깨어 있는 앱이 잠금 화면 현황을 갱신하지 못하게 막고, 위치를 받는 앱의 갱신은 받아 준다.
+    /// 받은 위치는 쓰지 않고 버린다. 필요한 것은 깨어 있는 상태뿐이라 정확도도 가장 낮게 둔다.
+    /// 권한은 여기서 묻지 않는다. 허용하지 않은 사용자는 알림과 예상 시각 표시로 안내받는다.
+    func keepActive(_ on: Bool) {
+        guard on else {
+            guard keeper != nil else { return }
+            keeper?.stopUpdatingLocation()
+            keeper = nil
+            session?.invalidate()
+            session = nil
+            return
+        }
+        // '앱을 쓰는 동안' 권한으로는 화면에 있을 때 시작한 업데이트만 뒤에서 이어진다.
+        guard keeper == nil, isAuthorized, UIApplication.shared.applicationState != .background else { return }
+        session = CLBackgroundActivitySession()
+        let keeper = CLLocationManager()
+        keeper.desiredAccuracy = kCLLocationAccuracyThreeKilometers
+        keeper.distanceFilter = 1000
+        keeper.pausesLocationUpdatesAutomatically = false
+        keeper.allowsBackgroundLocationUpdates = true
+        keeper.startUpdatingLocation()
+        self.keeper = keeper
+    }
 
     override init() {
         super.init()

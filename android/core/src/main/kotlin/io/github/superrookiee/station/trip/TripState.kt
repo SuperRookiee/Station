@@ -136,7 +136,7 @@ data class TripState(
             return if (total == 0) 1.0 else (total - stopsToFinal).toDouble() / total
         }
 
-    // 고른 열차의 위치 정보가 서버에 들어온 지 얼마나 됐는지(초). 2분이 넘으면 화면에 알린다.
+    // 고른 열차의 위치 정보가 서버에 들어온 지 얼마나 됐는지(초). `delayLimit`을 넘으면 화면에 알린다.
     val dataAge: Double?
         get() {
             val received = train?.receivedAt ?: return null
@@ -145,7 +145,10 @@ data class TripState(
         }
 
     // 조회에 성공해도 서버가 이전 위치를 계속 돌려줄 수 있다.
-    val positionDelayed: Boolean get() = (dataAge ?: 0.0) >= 120
+    val positionDelayed: Boolean get() = (dataAge ?: 0.0) >= delayLimit
+
+    // 위치 정보가 이보다 묵으면 지연으로 본다(초). 다음 역까지 먼 구간에서는 소식이 뜸한 것이 정상이라 구간마다 다르다.
+    val delayLimit: Double get() = train?.let { leg.line.silenceLimit(it) } ?: SubwayLine.SILENCE_MARGIN
 
     // 수동 새로고침을 받아도 되는지. 하루 호출 한도를 아끼려고 직전 갱신 뒤 잠시 막는다.
     fun canRefreshManually(at: Instant = Instant.now()): Boolean {

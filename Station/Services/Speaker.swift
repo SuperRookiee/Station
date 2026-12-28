@@ -27,7 +27,10 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     /// 열차를 고르지 않은 채 오래 두면 호출만 쌓이므로(하루 한도) `idleLimit`을 넘기면 놓아준다.
     /// 끄는 설정은 두지 않는다. 꺼 두면 내릴 역을 놓칠 수 있는데, 그 차이를 사용자가 미리 알기 어렵다.
     static func staysAwake(simple: Bool, phase: TripTracker.Phase, idle: TimeInterval) -> Bool {
-        !simple && phase != .arrived && idle < idleLimit
+        guard !simple, phase != .arrived else { return false }
+        // 탑승 후 열차가 조회에서 빠져도 복구를 계속한다. 방치된 안내는 복원 기한까지만 유지한다.
+        if case .riding = phase { return idle < AppModel.restoreLimit }
+        return idle < idleLimit
     }
 
     static let idleLimit: TimeInterval = 10 * 60

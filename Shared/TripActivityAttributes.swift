@@ -41,14 +41,25 @@ struct TripActivityAttributes: ActivityAttributes {
 
 extension TripActivityAttributes.ContentState {
     /// 갱신이 끊기면 지난 역과 정거장 수가 지금 위치로 읽히지 않게 한다.
-    func displayed(isStale: Bool) -> Self {
-        guard isStale, stage != .arrived, stage != .estimated else { return self }
+    /// `isStale`은 앱이 꺼지거나 멈춰 현황을 더 보내지 못하는 경우다. 내릴 역과 도착 예상 시각은 여전히 쓸모가 있으므로
+    /// 큰 글씨로 남기고, 실시간이 아니라는 것과 앱을 열면 된다는 것은 작은 글씨로 알린다.
+    /// `serverLate`는 앱은 조회하고 있는데 서버가 묵은 위치만 돌려주는 경우다. 앱을 열어도 달라지지 않으므로 문구를 달리한다.
+    func displayed(isStale: Bool, serverLate: Bool = false) -> Self {
+        guard isStale || serverLate, stage != .arrived, stage != .estimated else { return self }
         var result = self
         result.stage = .lost
-        result.title = "위치 갱신 지연"
-        result.detail = "앱을 열고 차내 역명을 확인하세요"
+        if isStale {
+            result.title = "\(target)에서 \(isTransfer ? "환승" : "하차")"
+            result.detail = Self.staleNote
+        } else {
+            result.title = "열차 소식 지연"
+            result.detail = "차내 역명을 확인하세요"
+        }
         return result
     }
+
+    /// 앱이 꺼져 있으면 잠금 화면은 열차 위치를 받지 못한다. 한 줄에 들어가게 짧게 쓴다.
+    static let staleNote = "실시간 위치 멈춤 · 눌러서 앱 열기"
 
     /// 앱에서 고른 테마의 값. 모르는 이름이면 기본 테마로 그린다.
     var spec: ThemeSpec { (ThemeStyle.stored(theme) ?? .standard).spec }

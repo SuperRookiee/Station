@@ -2,6 +2,7 @@ package io.github.superrookiee.station
 
 import io.github.superrookiee.station.model.Boarding
 import io.github.superrookiee.station.model.RoutePlanner
+import io.github.superrookiee.station.model.SubwayLine
 import io.github.superrookiee.station.model.Train
 import io.github.superrookiee.station.service.TrainServiceError
 import io.github.superrookiee.station.trip.SleepAlerts
@@ -24,6 +25,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TripTrackerTest {
+    @Test
+    fun retriesBoardedTrainWithoutIgnoringQuota() {
+        fun retry(idle: Double, errors: Int = 0, blocked: Boolean = false) =
+            TripTracker.pollSeconds(Phase.Riding(8), idle, errors, blocked, 1, recovering = true)
+        assertEquals(15.0, retry(299.0), 0.0)
+        assertEquals(30.0, retry(300.0), 0.0)
+        assertEquals(30.0, retry(60.0, errors = 4), 0.0)
+        assertEquals(120.0, retry(1800.0), 0.0)
+        assertEquals(300.0, retry(600.0, blocked = true), 0.0)
+    }
+
     // MARK: - 위치 확인 간격
 
     private fun poll(phase: Phase, idle: Double = 0.0, errors: Int = 0, blocked: Boolean = false): Double =
@@ -195,8 +207,11 @@ class TripAlertTest {
         move(tracker, 6)
         val state = tracker.state.value
         val received = requireNotNull(state.train?.receivedAt)
-        assertFalse(state.copy(lastUpdated = received.plusSeconds(119)).positionDelayed)
-        assertTrue(state.copy(lastUpdated = received.plusSeconds(120)).positionDelayed)
+        // 다음 역까지 가는 동안은 소식이 없어도 정상이므로 그 시간만큼 더 기다린다.
+        val limit = state.delayLimit.toLong()
+        assertTrue(limit > SubwayLine.SILENCE_MARGIN.toLong())
+        assertFalse(state.copy(lastUpdated = received.plusSeconds(limit - 1)).positionDelayed)
+        assertTrue(state.copy(lastUpdated = received.plusSeconds(limit)).positionDelayed)
         tracker.stop()
     }
 

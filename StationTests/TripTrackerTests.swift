@@ -5,6 +5,18 @@ import XCTest
 final class TripTrackerTests: XCTestCase {
     // MARK: - 위치 확인 간격
 
+    func testRetriesBoardedTrainWithoutIgnoringQuota() {
+        func retry(_ idle: Double, errors: Int = 0, blocked: Bool = false) -> Double {
+            TripTracker.pollSeconds(phase: .riding(8), idle: idle, errors: errors, blocked: blocked,
+                                    alightStopsBefore: 1, recovering: true)
+        }
+        XCTAssertEqual(retry(299), 15)
+        XCTAssertEqual(retry(300), 30)
+        XCTAssertEqual(retry(60, errors: 4), 30)
+        XCTAssertEqual(retry(1800), 120)
+        XCTAssertEqual(retry(600, blocked: true), 300)
+    }
+
     private func poll(_ phase: TripTracker.Phase, idle: TimeInterval = 0, errors: Int = 0, blocked: Bool = false) -> Double {
         TripTracker.pollSeconds(phase: phase, idle: idle, errors: errors, blocked: blocked, alightStopsBefore: 1)
     }

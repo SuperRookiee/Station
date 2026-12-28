@@ -79,7 +79,7 @@ struct WelcomeView: View {
                        text: "내릴 역과 갈아탈 역이 가까워지면 알려 드립니다. 앱을 내려 두거나 화면을 잠가도 받을 수 있습니다.")
                 rule
                 reason(icon: "location.fill", color: Theme.blockDone, title: "위치",
-                       text: "가까운 역을 출발역으로 잡는 데만 씁니다. 위치는 기기 안에서만 쓰고 저장하거나 보내지 않습니다.")
+                       text: "가까운 역을 출발역으로 잡고, 안내 중 잠금 화면의 열차 위치를 갱신하는 데 씁니다. 위치는 기기 안에서만 쓰고 저장하거나 보내지 않습니다.")
             }
             Text("허용하지 않아도 앱을 쓸 수 있고, 설정 앱에서 언제든지 바꿀 수 있습니다.").note()
         case .theme:

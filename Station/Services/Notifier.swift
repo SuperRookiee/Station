@@ -69,14 +69,16 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate, TripNotifying 
         center.removePendingNotificationRequests(withIdentifiers: [id])
     }
 
+    /// 메인 스레드에서 돌게 한다. 그러지 않으면 시스템에 처리가 끝났다고 알리는 일이 다른 스레드에서 일어나,
+    /// UIKit이 그 자리에서 화면 스냅샷을 고치려다 앱을 죽인다(알림을 눌러 앱을 열 때 꺼지던 원인).
+    @MainActor
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let raw = response.notification.request.content.userInfo
         var info: [String: String] = [:]
         for (key, value) in raw {
             if let key = key as? String, let value = value as? String { info[key] = value }
         }
-        let opened = info
-        await MainActor.run { onOpen?(opened) }
+        onOpen?(info)
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,

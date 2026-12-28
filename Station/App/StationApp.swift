@@ -25,7 +25,10 @@ struct StationApp: App {
             }
             .onChange(of: scenePhase) { _, phase in
                 guard let trip = model.trip else { return }
-                if phase == .background { model.syncLive(force: true) }
+                if phase == .background {
+                    model.syncAwake()
+                    model.syncLive(force: true)
+                }
                 if phase == .active {
                     if trip.phase != .arrived { trip.start() }
                     model.syncAwake()

@@ -331,7 +331,8 @@ class TripTracker(
 
     private val nextPollSeconds: Double
         get() = pollSeconds(
-            phase = if (s.recovering) Phase.Lost else phase,
+            phase = phase,
+            recovering = s.recovering,
             idle = idleSince?.let { seconds(it, Instant.now()) } ?: 0.0,
             errors = errorStreak,
             blocked = blocked,
@@ -760,8 +761,13 @@ class TripTracker(
         // 하루 호출 한도(키 하나에 1,000회)가 있으므로, 열차가 아직 멀거나 아무것도 고르지 않은 채 오래 켜 두었거나
         // 불러도 소용없을 때는 간격을 띄운다. 그 사이 화면의 열차는 역 사이 운행 시간으로 어림해 움직인다.
         // 타고 있는 동안의 간격은 `MINIMUM_FALLBACK_DELAY`보다 짧아야 한다 (예상 알림이 앱이 보는 동안 울리지 않도록).
-        fun pollSeconds(phase: Phase, idle: Double, errors: Int, blocked: Boolean, alightStopsBefore: Int): Double {
+        fun pollSeconds(phase: Phase, idle: Double, errors: Int, blocked: Boolean, alightStopsBefore: Int, recovering: Boolean = false): Double {
             if (blocked) return 300.0
+            // 탑승한 열차를 다시 찾는 동안에는 선택 대기보다 자주 확인하되 장기 장애 때는 호출을 줄인다.
+            if (recovering && phase is Phase.Riding) {
+                if (idle >= 30 * 60) return 120.0
+                return if (errors > 3 || idle >= 5 * 60) 30.0 else 15.0
+            }
             if (errors > 3) return 60.0   // 터널에서 잠깐 끊긴 것일 수 있어 처음 몇 번은 바로 다시 해 본다.
             return when (phase) {
                 Phase.Choosing, Phase.Lost -> if (idle < 5 * 60) 15.0 else if (idle < 30 * 60) 60.0 else 120.0

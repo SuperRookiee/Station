@@ -93,7 +93,7 @@ private fun App(model: AppModel) {
             val origin = remember(trip) { ticketSource }
             LaunchedEffect(trip) { ticketSource = null }
             TripScreen(trip, model, origin) { title, prompt, exclude, onBack, onSelect ->
-                // 안내 중에 출발역·경유역을 바꿀 때도 홈과 같은 역 검색 화면을 쓴다.
+                // 안내 중에 출발역·경유역·도착역을 바꿀 때도 홈과 같은 역 검색 화면을 쓴다.
                 StationSearchScreen(title, prompt, model, exclude = exclude, onBack = onBack, onSelect = onSelect)
             }
         }

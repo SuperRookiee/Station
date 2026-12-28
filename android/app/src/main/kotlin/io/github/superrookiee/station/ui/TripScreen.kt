@@ -137,11 +137,13 @@ private val TITLE = 28.sp
 private val LARGE_TITLE = 34.sp
 
 // 안내 중에 바꿀 수 있는 것
-private enum class RouteChange { DEPARTURE, VIA }
+private enum class RouteChange(val title: String) {
+    DEPARTURE("출발역 변경"), VIA("경유역"), DESTINATION("도착역 변경")
+}
 
 // 고른 열차를 따라가며 어디서 타고 내릴지 알려 주는 화면.
 //
-// `stationPicker`는 안내 중에 출발역·경유역을 바꿀 때 띄우는 역 검색 화면이다. 화면 전체를 덮어 그린다.
+// `stationPicker`는 안내 중에 출발역·경유역·도착역을 바꿀 때 띄우는 역 검색 화면이다. 화면 전체를 덮어 그린다.
 // 넘기지 않으면 이름으로만 찾는 간단한 것을 쓴다.
 // 화면의 단계. 한 화면에 모든 것을 늘어놓지 않고, 단계마다 그때 필요한 것만 놓는다.
 // 화면은 그대로 두고 카드만 나타나고 사라지며 바뀌므로 다른 화면으로 넘어간 느낌이 들지 않는다.
@@ -216,15 +218,16 @@ fun TripScreen(
     val picking = changing
     if (picking != null) {
         stationPicker(
-            if (picking == RouteChange.DEPARTURE) "출발역 변경" else "경유역",
+            picking.title,
             "역 이름 또는 초성",
-            state.destName,
+            // 도착역을 바꿀 때는 출발역을, 나머지는 도착역을 목록에서 뺀다.
+            if (picking == RouteChange.DESTINATION) state.originName else state.destName,
             { changing = null },
         ) { station ->
             changing = null
             host.changeDeparture(if (picking == RouteChange.DEPARTURE) station else state.originName)
-            host.via = if (picking == RouteChange.DEPARTURE) state.via else station
-            host.startTrip(state.destName)
+            host.via = if (picking == RouteChange.VIA) station else state.via
+            host.startTrip(if (picking == RouteChange.DESTINATION) station else state.destName)
         }
         return
     }
@@ -431,7 +434,7 @@ private fun TripBar(title: String, arrived: Boolean, hasVia: Boolean, onHome: ()
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (!arrived) BarButton("홈", onClick = onHome)
+        if (!arrived) CircleIconButton(Icons.Home, "홈", onClick = onHome)
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             Label(title, TextSize.body, FontWeight.SemiBold, maxLines = 1, modifier = Modifier.semantics { heading() })
         }
@@ -440,7 +443,7 @@ private fun TripBar(title: String, arrived: Boolean, hasVia: Boolean, onHome: ()
         } else {
             Box {
                 var open by remember { mutableStateOf(false) }
-                BarButton("안내 관리") { open = true }
+                BarButton("경로 수정") { open = true }
                 DropdownMenu(open, onDismissRequest = { open = false }) {
                     DropdownMenuItem(
                         text = { Label("출발역 변경") },
@@ -468,6 +471,14 @@ private fun TripBar(title: String, arrived: Boolean, hasVia: Boolean, onHome: ()
                             },
                         )
                     }
+                    DropdownMenuItem(
+                        text = { Label("도착역 변경") },
+                        leadingIcon = { Icon(Icons.Place, contentDescription = null, tint = p.ink, modifier = Modifier.size(20.dp)) },
+                        onClick = {
+                            open = false
+                            onChange(RouteChange.DESTINATION)
+                        },
+                    )
                     DropdownMenuItem(
                         text = { Label("안내 종료", color = p.danger) },
                         onClick = {
@@ -1140,7 +1151,7 @@ private fun Warnings(state: TripState) {
             Spacer(Modifier.width(6.dp))
             Label(message, TextSize.footnote, color = warningRed(), modifier = Modifier.weight(1f, fill = false))
         }
-    } else if (age != null && age >= 120) {
+    } else if (age != null && state.positionDelayed) {
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Clock, contentDescription = null, tint = p.ink, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
@@ -1309,7 +1320,7 @@ private fun BannerCard(banner: InAppBanner, dismiss: () -> Unit) {
 
 // MARK: - 역 고르기
 
-// 안내 중에 출발역·경유역을 바꿀 때 쓰는 간단한 역 검색. 이름이나 초성으로 찾는다.
+// 안내 중에 출발역·경유역·도착역을 바꿀 때 쓰는 간단한 역 검색. 이름이나 초성으로 찾는다.
 @Composable
 private fun TripStationPicker(title: String, prompt: String, exclude: String?, onBack: () -> Unit, onSelect: (String) -> Unit) {
     val p = LocalPalette.current

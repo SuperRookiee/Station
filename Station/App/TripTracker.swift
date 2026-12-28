@@ -1,9 +1,11 @@
 import Foundation
 import Observation
+import OSLog
 
 /// 경로의 구간을 차례로 따라가며, 고른 열차의 위치로 진행 상황을 계산하고 알림을 보낸다.
 @MainActor @Observable
 final class TripTracker: Identifiable {
+    private static let log = Logger(subsystem: "io.github.superrookiee.Station", category: "Tracking")
     enum Phase: Equatable {
         /// 탈 열차를 아직 고르지 않음
         case choosing
@@ -30,6 +32,7 @@ final class TripTracker: Identifiable {
     private(set) var phase: Phase = .choosing
     private(set) var boarded = false
     private(set) var lastUpdated: Date?
+    private(set) var lastFailure: Date?
     private(set) var errorMessage: String?
     /// 오늘 쓸 수 있는 실시간 조회 횟수를 모두 써서 열차 위치를 받지 못하고 있는지
     private(set) var quotaExceeded = false
@@ -244,14 +247,17 @@ final class TripTracker: Identifiable {
         return total == 0 ? 1 : Double(total - stopsToFinal) / Double(total)
     }
 
-    /// 고른 열차의 위치 정보가 서버에 들어온 지 얼마나 됐는지(초). 2분이 넘으면 화면에 알린다.
+    /// 고른 열차의 위치 정보가 서버에 들어온 지 얼마나 됐는지(초). `delayLimit`을 넘으면 화면에 알린다.
     var dataAge: TimeInterval? {
         guard let received = train?.receivedAt, let updated = lastUpdated else { return nil }
         return max(0, updated.timeIntervalSince(received))
     }
 
+    /// 위치 정보가 이보다 묵으면 지연으로 본다(초). 다음 역까지 먼 구간에서는 소식이 뜸한 것이 정상이라 구간마다 다르다.
+    var delayLimit: TimeInterval { train.map { leg.line.silenceLimit(after: $0) } ?? SubwayLine.silenceMargin }
+
     /// 조회에 성공해도 서버가 이전 위치를 계속 돌려줄 수 있다.
-    var positionDelayed: Bool { (dataAge ?? 0) >= 120 }
+    var positionDelayed: Bool { (dataAge ?? 0) >= delayLimit }
 
     /// 수동 새로고침을 받아도 되는지. 하루 호출 한도를 아끼려고 직전 갱신 뒤 잠시 막는다.
     var canRefreshManually: Bool {
@@ -450,8 +456,13 @@ final class TripTracker: Identifiable {
     /// 하루 호출 한도(키 하나에 1,000회)가 있으므로, 열차가 아직 멀거나 아무것도 고르지 않은 채 오래 켜 두었거나
     /// 불러도 소용없을 때는 간격을 띄운다. 그 사이 화면의 열차는 역 사이 운행 시간으로 어림해 움직인다.
     /// 타고 있는 동안의 간격은 `minimumFallbackDelay`보다 짧아야 한다 (예상 알림이 앱이 보는 동안 울리지 않도록).
-    static func pollSeconds(phase: Phase, idle: TimeInterval, errors: Int, blocked: Bool, alightStopsBefore: Int) -> Double {
+    static func pollSeconds(phase: Phase, idle: TimeInterval, errors: Int, blocked: Bool, alightStopsBefore: Int, recovering: Bool = false) -> Double {
         if blocked { return 300 }
+        // 탑승한 열차를 다시 찾는 동안에는 선택 대기보다 자주 확인하되 장기 장애 때는 호출을 줄인다.
+        if recovering, case .riding = phase {
+            if idle >= 30 * 60 { return 120 }
+            return errors > 3 || idle >= 5 * 60 ? 30 : 15
+        }
         if errors > 3 { return 60 }   // 터널에서 잠깐 끊긴 것일 수 있어 처음 몇 번은 바로 다시 해 본다.
         switch phase {
         case .choosing, .lost:
@@ -472,8 +483,8 @@ final class TripTracker: Identifiable {
     var idleSeconds: TimeInterval { idleSince.map { Date().timeIntervalSince($0) } ?? 0 }
 
     private var nextPollSeconds: Double {
-        Self.pollSeconds(phase: recovering ? .lost : phase, idle: idleSeconds, errors: errorStreak, blocked: blocked,
-                         alightStopsBefore: settings.alightStopsBefore)
+        Self.pollSeconds(phase: phase, idle: idleSeconds, errors: errorStreak, blocked: blocked,
+                         alightStopsBefore: settings.alightStopsBefore, recovering: recovering)
     }
 
     /// 위치 확인을 (다시) 시작한다. 사용자가 열차를 고르거나 앱으로 돌아왔을 때도 불리므로, 오래 방치된 것으로 치던 시간을 지운다.
@@ -558,6 +569,7 @@ final class TripTracker: Identifiable {
             onUpdate?()
         }
         do {
+            Self.log.info("열차 위치 조회 시작")
             let trains = try await service.trains(on: leg.line)
             guard !Task.isCancelled, index == legIndex else { return }
             errorMessage = nil
@@ -565,6 +577,8 @@ final class TripTracker: Identifiable {
             blocked = false
             quotaExceeded = false
             lastUpdated = Date()
+            lastFailure = nil
+            Self.log.info("열차 위치 응답 수신")
             lastTrains = trains
             lineTrains = trains.filter { $0.increasing == leg.increasing }
             note(trains, on: leg.line)
@@ -579,9 +593,12 @@ final class TripTracker: Identifiable {
             } else {
                 apply(successor(in: trains))
             }
+            if recovering { Self.log.notice("응답에서 탑승 열차를 찾지 못함") }
         } catch is CancellationError {
         } catch {
             if !Task.isCancelled, index == legIndex {
+                Self.log.notice("열차 위치 조회 실패")
+                lastFailure = Date()
                 if boarded { recovering = true }
                 errorMessage = error.localizedDescription
                 errorStreak += 1

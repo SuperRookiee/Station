@@ -133,6 +133,54 @@ final class TripAlertTests: XCTestCase {
     }
     #endif
 
+    func testLockScreenSeparatesMissingTrainFromFailureAndRecovers() async throws {
+        let tracker = try riding(from: "선릉", to: "수서")
+        defer { tracker.stop() }
+        await move(tracker, remaining: 3)
+        service.trains = []
+        await tracker.refresh()
+        XCTAssertEqual(tracker.activityState.title, "열차를 찾는 중")
+        XCTAssertNil(tracker.activityState.checkedAt)
+        XCTAssertEqual(tracker.activityExpiration, tracker.lastUpdated?.addingTimeInterval(LiveActivityController.validFor))
+        service.failure = TrainServiceError.timeout
+        await tracker.refresh()
+        XCTAssertEqual(tracker.activityState.title, "위치 조회 실패")
+        XCTAssertEqual(tracker.activityExpiration, tracker.lastFailure?.addingTimeInterval(LiveActivityController.validFor))
+        // 앱이 멈춰도 내릴 역은 큰 글씨로 남고, 실시간이 아니라는 것은 작은 글씨로 알린다.
+        let stale = tracker.activityState.displayed(isStale: true)
+        XCTAssertEqual(stale.title, "\(tracker.activityState.target)에서 하차")
+        XCTAssertEqual(stale.detail, TripActivityAttributes.ContentState.staleNote)
+        XCTAssertEqual(stale.stage, .lost)
+        service.failure = nil
+        await move(tracker, remaining: 2)
+        XCTAssertEqual(tracker.activityState.stage, .riding)
+        XCTAssertEqual(tracker.activityState.stopsLeft, 2)
+        XCTAssertNotNil(tracker.activityState.checkedAt)
+    }
+
+    func testQuietStretchBetweenStationsIsNotDelay() async throws {
+        let tracker = try riding(from: "서현", to: "선릉")
+        defer { tracker.stop() }
+        await move(tracker, remaining: 6)
+        let train = try XCTUnwrap(tracker.train), received = try XCTUnwrap(train.receivedAt)
+        let next = train.stationIndex + (train.increasing ? 1 : -1)
+        // 다음 역까지 가는 동안은 소식이 없어도 정상이므로 그 시간만큼 더 기다린다.
+        XCTAssertEqual(tracker.delayLimit, SubwayLine.silenceMargin + tracker.leg.line.seconds(between: train.stationIndex, and: next))
+        XCTAssertGreaterThan(tracker.delayLimit, SubwayLine.silenceMargin)
+        XCTAssertFalse(tracker.positionDelayed)
+        // 앱이 멈춘 것과 서버 소식이 늦은 것은 잠금 화면에서 다른 문구로 보인다.
+        XCTAssertEqual(tracker.activityState.displayed(isStale: false, serverLate: true).title, "열차 소식 지연")
+        XCTAssertEqual(tracker.activityState.displayed(isStale: true, serverLate: true).detail, TripActivityAttributes.ContentState.staleNote)
+        // 잠금 화면도 그 시한 전에는 지연으로 바뀌지 않는다.
+        let expiry = try XCTUnwrap(tracker.activityExpiration)
+        XCTAssertEqual(expiry, min(try XCTUnwrap(tracker.lastUpdated).addingTimeInterval(LiveActivityController.validFor), received.addingTimeInterval(tracker.delayLimit)))
+        // 선로 끝에 선 열차처럼 다음 역이 없으면 기본 여유만 둔다.
+        let line = tracker.leg.line
+        let end = Train(id: "E", stationIndex: line.stations.count - 1, status: .arrived, increasing: true, terminus: "",
+                        isExpress: false, isLast: false, receivedAt: nil)
+        if !line.isLoop { XCTAssertEqual(line.silenceLimit(after: end), SubwayLine.silenceMargin) }
+    }
+
     func testLockScreenFollowsStationAndRenewsOnlyWithFreshData() async throws {
         let legs = try XCTUnwrap(RoutePlanner.plan(from: "선릉", to: "수원시청", transferPenalty: 1_000_000))
         let tracker = TripTracker(legs: legs, via: nil, service: service, settings: settings, notifier: notifier)
@@ -150,7 +198,10 @@ final class TripAlertTests: XCTestCase {
         XCTAssertEqual(current.state.checkedAt, tracker.lastUpdated)
         var refreshed = current.state
         refreshed.checkedAt = try XCTUnwrap(refreshed.checkedAt).addingTimeInterval(10)
-        XCTAssertTrue(LiveActivityController.needsUpdate(from: current, to: ActivityContent(state: refreshed, staleDate: expiry)))
+        // 확인 시각만 바뀐 것으로는 보내지 않는다. 뒤에서 자주 보내면 시스템이 갱신을 버린다.
+        XCTAssertFalse(LiveActivityController.needsUpdate(from: current, to: ActivityContent(state: refreshed, staleDate: expiry)))
+        let soon = ActivityContent(state: refreshed, staleDate: expiry.addingTimeInterval(LiveActivityController.renewAfter - 1))
+        XCTAssertFalse(LiveActivityController.needsUpdate(from: current, to: soon))
         XCTAssertEqual(current.state.stopsLeft, 26)
         XCTAssertTrue(LiveActivityController.needsUpdate(from: previous, to: current))
         XCTAssertFalse(LiveActivityController.needsUpdate(from: current, to: current))
@@ -164,7 +215,7 @@ final class TripAlertTests: XCTestCase {
         XCTAssertTrue(tracker.activityState.title.contains("수서"))
         XCTAssertEqual(tracker.activityState.stopsLeft, 22)
         XCTAssertFalse(guryong.displayed(isStale: true).title.contains("구룡"))
-        let renewed = ActivityContent(state: current.state, staleDate: expiry.addingTimeInterval(40))
+        let renewed = ActivityContent(state: current.state, staleDate: expiry.addingTimeInterval(LiveActivityController.renewAfter))
         XCTAssertTrue(LiveActivityController.needsUpdate(from: current, to: renewed))
     }
 
@@ -556,6 +607,8 @@ final class StaysAwakeTests: XCTestCase {
     }
 
     func testLetsGoWhenLeftIdle() {
+        XCTAssertTrue(awake(phase: .riding(4), idle: 15 * 60))
+        XCTAssertFalse(awake(phase: .riding(4), idle: AppModel.restoreLimit))
         XCTAssertTrue(awake(phase: .choosing, idle: Speaker.idleLimit - 1))
         XCTAssertFalse(awake(phase: .lost, idle: Speaker.idleLimit), "열차 없이 오래 두면 호출만 쌓인다")
     }

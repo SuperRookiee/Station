@@ -150,6 +150,20 @@ struct SubwayLine: Identifiable {
         return segmentSeconds[i]
     }
 
+    /// 열차의 위치 소식이 이보다 묵으면 갱신이 늦는 것으로 본다(초).
+    /// 열차는 역에 닿을 때만 소식을 보내고 코레일 노선은 출발도 알리지 않으므로, 다음 역까지 가는 동안은 소식이 없는 것이 정상이다.
+    /// 거기에 정차 시간, 소식이 서버를 거쳐 오는 시간, 조회 간격을 `silenceMargin`으로 더한다.
+    func silenceLimit(after train: Train) -> TimeInterval {
+        let n = stations.count
+        var next = train.stationIndex + (train.increasing ? 1 : -1)
+        if isLoop { next = (next + n) % n }
+        guard stations.indices.contains(train.stationIndex), stations.indices.contains(next) else { return Self.silenceMargin }
+        return Self.silenceMargin + seconds(between: train.stationIndex, and: next)
+    }
+
+    /// 실제 응답을 재 보면 방금 역에 닿은 열차의 소식도 1분 넘게 묵어 있다.
+    static let silenceMargin: TimeInterval = 150
+
     /// 역 위치를 차례로 지나는 데 걸리는 시간(초). 열차가 급행이면 그 급행 계통의 시각으로 잰다.
     func seconds(along path: [Int], by train: Train? = nil) -> Double {
         let pattern = train.flatMap { Express.patternName(of: $0, on: self) }

@@ -52,8 +52,16 @@ struct TripView: View {
 
     /// 안내 중에 바꿀 수 있는 것
     private enum RouteChange: String, Identifiable {
-        case departure, via
+        case departure, via, destination
         var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .departure: "출발역 변경"
+            case .via: "경유역"
+            case .destination: "도착역 변경"
+            }
+        }
     }
 
     var body: some View {
@@ -142,7 +150,8 @@ struct TripView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if tracker.phase != .arrived {
-                        Button { model.showHome() } label: { Text("홈").barButtonText() }
+                        Button { model.showHome() } label: { Image(systemName: "house.fill") }
+                            .accessibilityLabel("홈")
                             .accessibilityHint("안내를 계속하며 홈으로 이동합니다")
                     }
                 }
@@ -160,10 +169,11 @@ struct TripView: View {
                                     model.startTrip(to: tracker.destName)
                                 }
                             }
+                            Button("도착역 변경", systemImage: "mappin.circle") { changing = .destination }
                             Divider()
                             Button("안내 종료", systemImage: "stop.circle", role: .destructive) { confirmingEnd = true }
                         } label: {
-                            Text("안내 관리").barButtonText()
+                            Text("경로 수정").barButtonText()
                         }
                     }
                 }
@@ -178,12 +188,13 @@ struct TripView: View {
             }
             .sheet(item: $changing) { change in
                 NavigationStack {
-                    StationSearchView(title: change == .departure ? "출발역 변경" : "경유역",
-                                      prompt: "역 이름 또는 초성", exclude: tracker.destName) { station in
+                    // 도착역을 바꿀 때는 출발역을, 나머지는 도착역을 목록에서 뺀다.
+                    StationSearchView(title: change.title, prompt: "역 이름 또는 초성",
+                                      exclude: change == .destination ? tracker.originName : tracker.destName) { station in
                         changing = nil
                         model.departure = change == .departure ? station : tracker.originName
-                        model.via = change == .departure ? tracker.via : station
-                        model.startTrip(to: tracker.destName)
+                        model.via = change == .via ? station : tracker.via
+                        model.startTrip(to: change == .destination ? station : tracker.destName)
                     }
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
@@ -737,7 +748,7 @@ struct TripView: View {
                 .foregroundStyle(Theme.danger)
                 .multilineTextAlignment(.leading)
                 .padding(.horizontal)
-        } else if let age = tracker.dataAge, age >= 120 {
+        } else if let age = tracker.dataAge, tracker.positionDelayed {
             Label("열차 위치가 \(Int(age / 60))분 전 정보입니다. 실제 위치는 더 앞일 수 있습니다.", systemImage: "clock.badge.exclamationmark")
                 .font(Theme.font(.footnote).weight(.medium))
                 .foregroundStyle(Theme.ink)

@@ -97,6 +97,17 @@ class SubwayLine(
         return if (d >= 0) d else null
     }
 
+    // 열차의 위치 소식이 이보다 묵으면 갱신이 늦는 것으로 본다(초).
+    // 열차는 역에 닿을 때만 소식을 보내고 코레일 노선은 출발도 알리지 않으므로, 다음 역까지 가는 동안은 소식이 없는 것이 정상이다.
+    // 거기에 정차 시간, 소식이 서버를 거쳐 오는 시간, 조회 간격을 `SILENCE_MARGIN`으로 더한다.
+    fun silenceLimit(train: Train): Double {
+        val n = stations.size
+        var next = train.stationIndex + if (train.increasing) 1 else -1
+        if (isLoop) next = (next + n) % n
+        if (train.stationIndex !in stations.indices || next !in stations.indices) return SILENCE_MARGIN
+        return SILENCE_MARGIN + secondsBetween(train.stationIndex, next)
+    }
+
     // 이웃한 두 역 사이를 가는 데 걸리는 시간(초).
     // `pattern`(급행 계통 이름)을 주면, 그 계통의 급행 시각 자료가 있는 구간은 그 값을 쓴다.
     fun secondsBetween(a: Int, b: Int, pattern: String? = null): Double {
@@ -183,6 +194,9 @@ class SubwayLine(
     )
 
     companion object {
+        // 실제 응답을 재 보면 방금 역에 닿은 열차의 소식도 1분 넘게 묵어 있다.
+        const val SILENCE_MARGIN = 150.0
+
         // 구간별 자료에 더하는 역 정차 시간(초). 자료에는 달리는 시간만 들어 있다.
         const val DWELL_SECONDS = 30.0
 

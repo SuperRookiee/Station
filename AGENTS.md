@@ -31,7 +31,7 @@ iOS와 안드로이드는 같은 이름의 타입을 같은 역할로 쓴다. �
 
 플랫폼에 따라 다른 점:
 
-- iOS는 안내 중에 `Speaker`가 소리 없는 오디오를 틀어 앱을 깨워 두므로(`Speaker.staysAwake`, 끄는 설정은 없다) 앱을 내려 두거나 화면을 잠가도 열차 위치를 확인하고 Live Activity를 갱신한다. 앱이 꺼졌을 때는 미리 걸어 둔 예상 시각 알림(`fallbackID`, `arrivalID`)과 Live Activity의 남은 시간 표시에 기댄다.
+- iOS는 안내 중에 `Speaker`가 소리 없는 오디오를 틀어 앱을 깨워 두므로(`Speaker.staysAwake`, 끄는 설정은 없다) 앱을 내려 두거나 화면을 잠가도 열차 위치를 확인한다. 다만 iOS는 오디오로만 깨어 있는 앱의 Live Activity 갱신을 버리므로, 위치 권한이 있으면 안내 중에 위치 업데이트도 켜 둔다(`LocationService.keepActive`). 앱이 꺼졌을 때는 미리 걸어 둔 예상 시각 알림(`fallbackID`, `arrivalID`)과 Live Activity의 남은 시간 표시에 기댄다.
 - 안드로이드는 `TripService`(포그라운드 서비스)가 앱을 내려 둬도 계속 추적하고, `TripTracker`는 바뀌지 않는 `TripState`를 내보내 화면이 그것만 보고 그린다.
 - 안드로이드에는 위젯과 단축어가 아직 없다. iOS에는 Siri 단축어(`App/Shortcuts.swift`)가 있다.
 
@@ -40,7 +40,7 @@ iOS와 안드로이드는 같은 이름의 타입을 같은 역할로 쓴다. �
 - **호출 한도**: 인증키 하나에 하루 1,000회다(위치 조회와 도착 조회를 합쳐 센다). 호출을 늘리는 변경은 `pollSeconds`의 간격 규칙을 함께 본다. 호출 사이에는 역 사이 운행 시간으로 화면의 열차를 어림해 움직인다.
 - **인증키**: 저장소에 넣지 않는다. `Config/Secrets.xcconfig`(gitignore됨)의 `SEOUL_API_KEY`를 두 앱의 빌드가 함께 읽는다. 키가 없으면 공개 샘플 키로 동작하고 노선당 열차가 5대까지만 보인다. 사용자가 넣은 키는 iOS 키체인에 둔다.
 - **HTTP**: 서울시 서버는 HTTPS를 받지 않는다. 그 호스트 하나만 예외로 열어 두었다(`Config/Info.plist`, 안드로이드 `network_security_config.xml`). 키가 주소에 들어가므로 오류 문구나 로그에 주소를 내보내지 않는다.
-- **개인정보**: 수집하지 않는다. 위치는 가까운 역을 찾는 데만 쓰고 저장하거나 보내지 않는다. 다루는 정보가 달라지면 `PRIVACY.md`도 고친다.
+- **개인정보**: 수집하지 않는다. 위치는 가까운 역을 찾는 데와 iOS에서 안내 중 앱을 깨워 두는 데(`LocationService.keepActive`, 받은 값은 버린다)만 쓰고 저장하거나 보내지 않는다. 다루는 정보가 달라지면 `PRIVACY.md`도 고친다.
 - **생성 파일**: `Station/Models/`의 `LineCatalog.swift`, `ExpressData.swift`, `FastTransferData.swift`, `SegmentTimeData.swift`, `StationCoordinates.swift`, `StationLayout.swift`와 `android/core/src/main/resources/data/*.json`은 직접 고치지 않는다. `Config/`의 원본을 고친 뒤 스크립트로 다시 만든다. 각 스크립트 맨 위에 사용법이 있다.
 - **양쪽 맞추기**: 모델 로직이나 자료 규칙을 바꾸면 iOS와 안드로이드를 함께 고친다. 자료를 거르는 규칙은 iOS 쪽 `gen_*.py`와 `gen_android.py`가 같아야 한다.
 - **디자인 규칙**: 화면은 색과 글꼴을 직접 정하지 않고 `Theme`에서 꺼내 쓴다. 회색 글씨 대신 굵기와 크기로 위아래를 나누고, 누르는 것은 알약 모양, 아이콘 버튼은 동그라미다. 노선 색은 어느 테마에서나 그대로 둔다. 자세한 규칙은 `Shared/Theme.swift`의 `Theme` 주석에 있다.

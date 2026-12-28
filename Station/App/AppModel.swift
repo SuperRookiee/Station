@@ -238,7 +238,6 @@ final class AppModel {
         if let data = defaults.data(forKey: Self.rideLogKey), let log = try? JSONDecoder().decode(RideLog.self, from: data) {
             rideLog = log
         }
-        liveActivity.endLeftovers()
         if let data = defaults.data(forKey: Self.favoritesKey) {
             // 이름이 생기기 전에 저장한 경로에도 이름을 붙여 둔다.
             favorites = FavoriteRoute.named(((try? JSONDecoder().decode([FavoriteRoute].self, from: data)) ?? [])
@@ -261,6 +260,7 @@ final class AppModel {
                                          saved: defaults.object(forKey: Self.welcomeStepKey) as? Int,
                                          canAskPermissions: location.isUndetermined)
         restoreTrip()
+        liveActivity.endLeftovers(keeping: trip)
     }
 
     // MARK: - 처음 실행
@@ -312,7 +312,7 @@ final class AppModel {
 
     private static let savedTripKey = "activeTrip"
     /// 이보다 오래된 안내는 이미 끝났다고 보고 버린다.
-    private static let restoreLimit: TimeInterval = 3 * 3600
+    static let restoreLimit: TimeInterval = 3 * 3600
 
     private static func signature(_ legs: [Leg]) -> [String] {
         legs.map { "\($0.line.id)|\($0.boardName)|\($0.destName)|\($0.increasing)" }
@@ -625,6 +625,7 @@ final class AppModel {
         } ?? false
         speaker.keepAwake(awake)
         speaker.resumeKeeping()
+        location.keepActive(awake)
     }
 
     func endTrip() {
@@ -640,6 +641,7 @@ final class AppModel {
         banner = nil
         speaker.stop()
         speaker.keepAwake(false)
+        location.keepActive(false)
         liveActivity.end()
     }
 }
