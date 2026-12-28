@@ -74,6 +74,8 @@ import io.github.superrookiee.station.model.NetworkMap
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 
 // 처음 보일 때의 배율. 화면 너비에 역 열세 개쯤 들어온다.
 private const val START_SCALE = 30f
@@ -99,6 +101,7 @@ fun NetworkMapScreen(
     onBack: () -> Unit,
 ) {
     val p = LocalPalette.current
+    val haptics = LocalHapticFeedback.current
     val pxPerDp = LocalDensity.current.density
     val map = remember { NetworkMap.shared }
     val view = rememberSaveable(saver = MapViewState.saver(map)) { MapViewState(map) }
@@ -138,7 +141,13 @@ fun NetworkMapScreen(
                     .pointerInput(view) {
                         detectTapGestures(
                             onDoubleTap = { view.zoom(zoomScope, 2f, (it.x - size.width / 2f) / density, (it.y - size.height / 2f) / density) },
-                            onTap = { view.tap((it.x - size.width / 2f) / density, (it.y - size.height / 2f) / density) },
+                            onTap = {
+                                val previous = view.selected
+                                view.tap((it.x - size.width / 2f) / density, (it.y - size.height / 2f) / density)
+                                if (view.selected != null && view.selected != previous) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            },
                         )
                     }
                     .semantics {

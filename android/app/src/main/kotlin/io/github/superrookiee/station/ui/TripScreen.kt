@@ -737,7 +737,7 @@ private fun LegTabs(state: TripState, shown: Int, onPreview: (Int) -> Unit) {
                     .alpha(if (index < state.legIndex && !selected) 0.5f else 1f)
                     .clip(CircleShape)
                     .background(if (selected) p.ink else p.surfaceSoft)
-                    .clickable(role = Role.Tab) { onPreview(index) }
+                    .pressClickable(wash = color, role = Role.Tab) { onPreview(index) }
                     .padding(horizontal = 14.dp, vertical = 8.dp)
                     .clearAndSetSemantics {
                         contentDescription = spoken
@@ -934,7 +934,7 @@ private fun RouteChooser(host: TripHost) {
                         .fillMaxHeight()
                         .clip(shape)
                         .background(if (selected) p.ink else p.surfaceSoft)
-                        .clickable(role = Role.Tab) { host.chooseRoute(option.kind) }
+                        .pressClickable(wash = color, role = Role.Tab) { host.chooseRoute(option.kind) }
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                         .clearAndSetSemantics {
                             contentDescription = "${option.kind.title}, ${detail.replace(" · ", ", ")}"
@@ -1020,7 +1020,7 @@ private fun TrainSection(
                     if (all.size > visible.size || (showsAll && all.size > SHOWN_TRAINS)) {
                         RowRule()
                         Row(
-                            Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onToggleAll).padding(horizontal = 16.dp, vertical = 13.dp),
+                            Modifier.fillMaxWidth().pressClickable(wash = p.ink, onClick = onToggleAll).padding(horizontal = 16.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Label(
@@ -1057,7 +1057,7 @@ private fun CandidateRow(state: TripState, candidate: Candidate, onClick: () -> 
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClickLabel = "이 열차로 안내를 시작합니다", onClick = onClick)
+            .pressClickable(wash = p.ink, feedback = HapticFeedbackType.ContextClick, onClickLabel = "이 열차로 안내를 시작합니다", onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 13.dp)
             .semantics(mergeDescendants = true) { selected = chosen },
         verticalAlignment = Alignment.CenterVertically,

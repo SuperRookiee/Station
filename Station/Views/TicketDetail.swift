@@ -4,6 +4,7 @@ import SwiftUI
 /// 승차권에는 버튼을 올리지 않으므로, 떠나기 전에 정할 것은 모두 여기에 모은다.
 struct TicketDetail: View {
     let route: FavoriteRoute
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppModel.self) private var model
     /// 이 승차권으로 고를 수 있는 경로들. 경로 찾기는 가볍지 않아서 승차권을 꺼낼 때 한 번만 한다.
     @State private var options: [RouteOption] = []
@@ -19,7 +20,9 @@ struct TicketDetail: View {
                         if index > 0 { rule }
                         Button {
                             // 경로 기준은 앱 전체의 설정이라, 여기서 고르면 다른 승차권에도 같은 기준이 쓰인다.
-                            model.settings.routePreference = option.kind
+                            withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) {
+                                model.settings.routePreference = option.kind
+                            }
                         } label: {
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 3) {
@@ -31,12 +34,13 @@ struct TicketDetail: View {
                                 Spacer(minLength: 8)
                                 Image(systemName: option.kind == chosen?.kind ? "checkmark.circle.fill" : "circle")
                                     .font(Theme.font(.title3))
+                                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                             }
                             .foregroundStyle(Theme.ink)
                             .padding(.vertical, 11)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(PressableButtonStyle())
+                        .buttonStyle(PressableButtonStyle(feedback: .selection))
                         .accessibilityAddTraits(option.kind == chosen?.kind ? .isSelected : [])
                     }
                 }

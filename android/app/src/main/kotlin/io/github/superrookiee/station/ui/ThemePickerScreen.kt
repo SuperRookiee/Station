@@ -2,7 +2,6 @@ package io.github.superrookiee.station.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,7 +57,7 @@ private fun ThemeCard(style: ThemeStyle, selected: Boolean, onClick: () -> Unit)
             .fillMaxWidth()
             .card(p.row, outlined = false)
             .border(if (selected) 2.dp else 1.dp, if (selected) p.ink else p.hairline, shape)
-            .clickable(role = Role.RadioButton, onClick = onClick)
+            .pressClickable(wash = p.ink, role = Role.RadioButton, onClick = onClick)
             .semantics(mergeDescendants = true) {
                 contentDescription = "${spec.name}, ${spec.summary}"
                 this.selected = selected
@@ -78,10 +76,7 @@ private fun ThemeCard(style: ThemeStyle, selected: Boolean, onClick: () -> Unit)
                 Label(spec.summary, TextSize.caption)
             }
             Spacer(Modifier.width(8.dp))
-            Icon(
-                if (selected) Icons.CheckCircle else Icons.Circle, contentDescription = null,
-                tint = if (selected) p.ink else p.hairline, modifier = Modifier.size(24.dp),
-            )
+            SelectionMark(selected, inactive = p.hairline)
         }
     }
 }

@@ -19,7 +19,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +52,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -72,6 +70,7 @@ import io.github.superrookiee.station.model.Train
 import io.github.superrookiee.station.trip.TripState
 import java.time.Instant
 import kotlinx.coroutines.delay
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 
 // 역 이름판. 가운데에 이번 역, 양옆에 이전 역과 다음 역을 둔다. 열차는 왼쪽에서 오른쪽으로 간다.
 @Composable
@@ -340,7 +339,10 @@ private fun Diagram(state: TripState, legIndex: Int, strip: List<Int>, now: Inst
                         // 고를 수 없는 열차는 흐리게만 한다.
                         .alpha(if (isMine || selectable || !isCurrent) 1f else 0.4f)
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable(enabled = selectable, role = Role.Button, onClickLabel = "이 열차로 바꿉니다") { onSelect(item.train.id) }
+                        .pressClickable(
+                            wash = p.ink, enabled = selectable, feedback = HapticFeedbackType.ContextClick,
+                            onClickLabel = "이 열차로 바꿉니다",
+                        ) { onSelect(item.train.id) }
                         .clearAndSetSemantics { contentDescription = spoken },
                 )
             }

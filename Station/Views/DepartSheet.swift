@@ -91,7 +91,7 @@ struct DepartSheet: View {
                     } label: {
                         Text("안내 시작").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(PillButtonStyle(kind: .primary))
+                    .buttonStyle(PillButtonStyle(kind: .primary, feedback: .impact(weight: .heavy)))
                     .disabled(route == nil)
                     .padding(.top, 4)
                 }

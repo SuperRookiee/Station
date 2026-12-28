@@ -100,7 +100,7 @@ struct HomeView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .animation(.easeOut(duration: 0.2), value: searching || !query.isEmpty)
-                .animation(.easeOut(duration: 0.2), value: pulledTicket)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: pulledTicket)
                 .background(Theme.canvas, ignoresSafeAreaEdges: .top)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -111,7 +111,7 @@ struct HomeView: View {
                         bottomBar
                     }
                 }
-                .animation(.easeOut(duration: 0.2), value: pulledTicket)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: pulledTicket)
             }
             .onChange(of: searchFocused) { _, focused in
                 if focused { searching = true }
@@ -233,7 +233,9 @@ struct HomeView: View {
                 let tickets = model.favorites.filter { $0.id != featured.id } + [featured]
                 Section {
                     VStack(spacing: 14) {
-                        TicketStack(routes: tickets, pulled: $pulledTicket) { route in
+                        TicketStack(routes: tickets, pulled: pulledTicket, onPull: { id in
+                            if let id { pulledTicket = id } else { closeTicket() }
+                        }) { route in
                             TicketView(route: route, option: model.previewRoute(for: route), now: now,
                                        here: startsHere(route))
                                 .zoomSource(route.id, in: favoriteSpace)
@@ -466,7 +468,7 @@ struct HomeView: View {
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
         }
-        .buttonStyle(PillButtonStyle(kind: .primary))
+        .buttonStyle(PillButtonStyle(kind: .primary, feedback: .impact(weight: .heavy)))
         .disabled(model.previewRoute(for: route) == nil)
         .accessibilityHint("이 경로로 안내를 시작합니다")
         .padding(.horizontal, CardSlice.margin)

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// 지갑 속 카드처럼 겹쳐 둔 승차권 묶음.
 /// 평소에는 장마다 출발역과 도착역이 적힌 윗부분만 내밀고 맨 앞 장만 다 보인다.
@@ -8,7 +9,8 @@ struct TicketStack<Card: View>: View {
     /// 뒤에서 앞 순서. 마지막이 맨 앞 장이다.
     let routes: [FavoriteRoute]
     /// 꺼낸 장. nil이면 모두 겹쳐 둔 상태다.
-    @Binding var pulled: String?
+    let pulled: String?
+    let onPull: (String?) -> Void
     @ViewBuilder var card: (FavoriteRoute) -> Card
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -37,12 +39,19 @@ struct TicketStack<Card: View>: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[route.id] = $0 }
                     .onPreferenceChange(TicketPeekKey.self) { nameEnds[route.id] = $0 }
                     .contentShape(Rectangle())
-                    .onTapGesture { pulled = route.id == active ? nil : route.id }
+                    .onTapGesture {
+                        // 출발하면서 자동으로 접히는 경우에는 출발 버튼의 진동만 남긴다.
+                        let closing = route.id == active
+                        UIImpactFeedbackGenerator(style: closing ? .soft : .medium)
+                            .impactOccurred(intensity: closing ? 0.45 : 0.85)
+                        onPull(closing ? nil : route.id)
+                    }
                     .accessibilityAddTraits(.isButton)
                     .accessibilityHint(route.id == active ? "다른 승차권과 다시 겹쳐 둡니다" : "이 승차권을 꺼내 자세히 봅니다")
                     // 승차권이 모두 같은 색이라, 뒤 장 위로 그림자를 드리워 장과 장의 경계를 가른다.
                     .shadow(color: .black.opacity(index > 0 && active == nil ? 0.22 : 0), radius: 7, y: -3)
                     // 꺼낸 장만 맨 위로 올리고, 나머지는 제자리에서 사라지게 해서 움직임을 하나로 줄인다.
+                    .scaleEffect(shown || reduceMotion ? 1 : 0.96, anchor: .top)
                     .offset(y: route.id == active ? 0 : CGFloat(index) * peek)
                     .opacity(shown ? 1 : 0)
                     .allowsHitTesting(shown)
@@ -52,8 +61,6 @@ struct TicketStack<Card: View>: View {
         }
         .frame(height: total, alignment: .top)
         .animation(motion, value: active)
-        // 장을 꺼내고 넣는 것을 손끝으로도 알 수 있게 약하게 울린다.
-        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.5), trigger: active)
     }
 
     private func height(of id: String?) -> CGFloat {

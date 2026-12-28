@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -51,7 +49,7 @@ fun TicketDetail(model: AppModel, route: FavoriteRoute, modifier: Modifier = Mod
                             Label(option.kind.title, TextSize.subheadline, FontWeight.SemiBold)
                             Label("약 ${option.minutes}분 · ${option.transferText}", TextSize.footnote)
                         }
-                        Icon(if (on) Icons.CheckCircle else Icons.Circle, contentDescription = null, tint = p.ink, modifier = Modifier.size(24.dp))
+                        SelectionMark(on, inactive = p.ink)
                     }
                 }
             }

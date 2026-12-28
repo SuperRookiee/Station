@@ -69,6 +69,7 @@ struct NetworkMapView: View {
         }
         .background(Theme.canvas)
         .safeAreaInset(edge: .top, spacing: 0) { lineChips }
+        .sensoryFeedback(.selection, trigger: selected) { _, next in next != nil }
         .safeAreaInset(edge: .bottom, spacing: 0) { footer.animation(.easeOut(duration: 0.2), value: selected) }
         .onDisappear { zoomTask?.cancel() }
         .navigationTitle("노선도")
@@ -377,7 +378,7 @@ struct NetworkMapView: View {
                     .buttonStyle(PillButtonStyle(kind: .secondary))
                     .disabled(isDeparture)
                     Button("여기까지 안내") { prepare(name) }
-                        .buttonStyle(PillButtonStyle())
+                        .buttonStyle(PillButtonStyle(feedback: .impact(weight: .heavy)))
                         .disabled(isDeparture)
                 }
             }

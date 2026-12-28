@@ -190,7 +190,7 @@ struct TrainTrack: View {
                     } label: {
                         marker(item.train, color: line.color, selected: isMine, raised: item.raised, trackY: trackY)
                     }
-                    .buttonStyle(PressableButtonStyle())
+                    .buttonStyle(PressableButtonStyle(feedback: .impact(weight: .medium)))
                     // 고를 수 없는 열차는 흐리게만 한다. (비활성 버튼으로 두면 미리 보기의 열차까지 흐려진다.)
                     .allowsHitTesting(selectable)
                     .opacity(isMine || selectable || !isCurrent ? 1 : 0.4)
@@ -208,7 +208,7 @@ struct TrainTrack: View {
                 }
             }
             .frame(width: Self.cell * CGFloat(strip.count), height: trackY + Self.below, alignment: .topLeading)
-            .animation(.snappy, value: trackY)
+            .animation(reduceMotion ? nil : .snappy, value: trackY)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(summary)

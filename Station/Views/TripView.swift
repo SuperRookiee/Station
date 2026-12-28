@@ -185,7 +185,7 @@ struct TripView: View {
                     .id(banner.id)
             }
         }
-        .animation(.spring(duration: 0.35), value: model.banner)
+        .animation(reduceMotion ? nil : .spring(duration: 0.35), value: model.banner)
         .sensoryFeedback(trigger: tracker.phase) { _, new in
             switch new {
             case .arrived: .success
@@ -516,7 +516,7 @@ struct TripView: View {
                         .background(selected ? Theme.ink : Theme.surfaceSoft, in: RoundedRectangle(cornerRadius: min(Theme.radiusLarge, 20), style: .continuous))
                         .contentShape(RoundedRectangle(cornerRadius: min(Theme.radiusLarge, 20), style: .continuous))
                     }
-                    .buttonStyle(PressableButtonStyle())
+                    .buttonStyle(PressableButtonStyle(feedback: .selection))
                     .accessibilityLabel("\(option.kind.title), 약 \(minutes(option.seconds))분, \(option.transfers == 0 ? "환승 없음" : "환승 \(option.transfers)회")")
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
@@ -538,7 +538,7 @@ struct TripView: View {
                     ForEach(Array(tracker.legs.enumerated()), id: \.offset) { index, leg in
                         let selected = index == shown
                         Button {
-                            withAnimation(.snappy) { tracker.preview(index) }
+                            withAnimation(reduceMotion ? nil : .snappy) { tracker.preview(index) }
                         } label: {
                             HStack(spacing: 6) {
                                 Circle()
@@ -633,13 +633,13 @@ struct TripView: View {
                             } label: {
                                 candidateRow(candidate)
                             }
-                            .buttonStyle(PressableButtonStyle())
+                            .buttonStyle(PressableButtonStyle(feedback: .impact(weight: .medium)))
                             .matchedGeometryEffect(id: candidate.id, in: trainSpace)
                         }
                         if all.count > visible.count || (showsAllTrains && all.count > Self.shownTrains) {
                             rowRule
                             Button {
-                                withAnimation(.snappy(duration: 0.25)) { showsAllTrains.toggle() }
+                                withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { showsAllTrains.toggle() }
                             } label: {
                                 HStack {
                                     Text(showsAllTrains ? "접기" : "뒤에 오는 열차 \(all.count - visible.count)대 더 보기")

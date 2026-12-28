@@ -44,9 +44,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.Composable
 import io.github.superrookiee.station.model.SubwayLine
 import androidx.compose.ui.text.style.TextOverflow
@@ -146,7 +144,7 @@ fun HomeScreen(model: AppModel, onTicketStart: (Rect) -> Unit) {
                     model.prepare(station)
                 }
             } else {
-                pages.SaveableStateProvider("home") { HomeList(model, pulledRoute, { pulled = it }, { pulledBounds = it }) }
+                pages.SaveableStateProvider("home") { HomeList(model, pulledRoute, { if (it == null) closeTicket() else pulled = it }, { pulledBounds = it }) }
             }
         }
         // 도착역 검색 칸은 손이 닿기 쉬운 화면 아래에 둔다. 자판이 올라오면 그 위로 따라 올라온다.

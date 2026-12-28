@@ -437,24 +437,26 @@ extension View {
     /// 누르는 동안의 모습. 바탕에 글씨 색을 덧씌우고 조금 줄인다.
     /// 바탕만 어둡게 하면 바탕이 원래 어두운 테마에서는 티가 나지 않으므로, 어느 테마에서나 바탕과 가장 다른 색인 글씨 색을 섞는다.
     /// 누를 때는 곧바로 바뀌고 뗄 때만 천천히 돌아와서, 짧게 톡 눌러도 눌린 것이 보인다. 손끝으로도 알 수 있게 가볍게 진동한다.
-    func pressFeedback(_ pressed: Bool, wash: Color, in shape: some Shape, scale: CGFloat = 0.95) -> some View {
+    func pressFeedback(_ pressed: Bool, wash: Color, in shape: some Shape, scale: CGFloat = 0.95, feedback: SensoryFeedback = .impact(weight: .light)) -> some View {
         overlay { shape.fill(wash).opacity(pressed ? 0.24 : 0).allowsHitTesting(false) }
             .scaleEffect(pressed ? scale : 1)
             .animation(pressed ? nil : .easeOut(duration: 0.3), value: pressed)
-            .sensoryFeedback(.impact(weight: .light), trigger: pressed) { _, now in now }
+            .sensoryFeedback(feedback, trigger: pressed) { _, now in now }
     }
 }
 
 /// 카드·줄·그림처럼 제 모양을 가진 것을 버튼으로 쓸 때의 눌림 표시. 모양을 알 수 없으니 통째로 흐리게 하고 조금 줄인다.
 struct PressableButtonStyle: ButtonStyle {
     var scale: CGFloat = 0.97
+    var feedback: SensoryFeedback = .impact(weight: .light)
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .opacity(configuration.isPressed ? 0.5 : 1)
-            .scaleEffect(configuration.isPressed ? scale : 1)
+            .opacity(configuration.isPressed ? 0.72 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
             .animation(configuration.isPressed ? nil : .easeOut(duration: 0.3), value: configuration.isPressed)
-            .sensoryFeedback(.impact(weight: .light), trigger: configuration.isPressed) { _, now in now }
+            .sensoryFeedback(feedback, trigger: configuration.isPressed) { _, now in now }
     }
 }
 
@@ -471,6 +473,7 @@ struct PillButtonStyle: ButtonStyle {
 
     var kind: Kind = .primary
     var compact = false
+    var feedback: SensoryFeedback = .impact(weight: .light)
     @Environment(\.isEnabled) private var isEnabled
     /// 테마가 바뀌면 다시 그리도록 읽어 둔다.
     @Environment(\.themeStyle) private var themeStyle
@@ -483,7 +486,7 @@ struct PillButtonStyle: ButtonStyle {
             .padding(.horizontal, compact ? 14 : 20)
             .padding(.vertical, compact ? 7 : 11)
             .background(background, in: Capsule())
-            .pressFeedback(configuration.isPressed, wash: foreground, in: Capsule())
+            .pressFeedback(configuration.isPressed, wash: foreground, in: Capsule(), feedback: feedback)
             .opacity(isEnabled ? 1 : 0.4)
             .contentShape(Capsule())
     }

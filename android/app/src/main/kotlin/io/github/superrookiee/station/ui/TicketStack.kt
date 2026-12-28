@@ -7,16 +7,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -76,15 +73,7 @@ fun TicketStack(
     val measured = routes.all { it.id in heights }
     val animatedTotal by animateFloatAsState(total, if (measured) spring(0.86f, 380f) else snap(), label = "stack-height")
 
-    // 장을 꺼내고 넣는 것을 손끝으로도 알 수 있게 가장 약한 진동을 쓴다.
     val haptics = LocalHapticFeedback.current
-    var settled by remember { mutableStateOf(active) }
-    LaunchedEffect(active) {
-        if (active != settled) {
-            settled = active
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
-    }
 
     Layout(
         content = {
@@ -96,7 +85,7 @@ fun TicketStack(
                         if (route.id == active) 0f else index * peek,
                         if (measured) spring(0.86f, 380f) else snap(), label = "stack-y",
                     )
-                    val alpha by animateFloatAsState(if (shown) 1f else 0f, label = "stack-alpha")
+                    val visibility by animateFloatAsState(if (shown) 1f else 0f, label = "stack-alpha")
                     val edge by animateFloatAsState(if (index > 0 && active == null) 1f else 0f, label = "stack-edge")
                     val radius = p.radiusLarge
                     // 장과 그 안의 역 이름이 놓인 자리. 둘을 다 알아야 이름이 장의 어디에서 끝나는지 잴 수 있다.
@@ -108,10 +97,15 @@ fun TicketStack(
                     }
                     Box(
                         Modifier
-                            .zIndex(index.toFloat())
+                            .zIndex(if (route.id == active) routes.size.toFloat() else index.toFloat())
                             .onSizeChanged { heights[route.id] = it.height }
-                            .graphicsLayer { translationY = y }
-                            .alpha(alpha)
+                            .graphicsLayer {
+                                translationY = y
+                                alpha = visibility
+                                transformOrigin = TransformOrigin(0.5f, 0f)
+                                scaleX = 0.96f + 0.04f * visibility
+                                scaleY = scaleX
+                            }
                             // 사라진 장은 화면 읽기에도 잡히지 않게 한다.
                             .then(if (shown) Modifier else Modifier.clearAndSetSemantics {})
                             // 승차권이 모두 같은 색이라, 뒤 장 위로 그림자를 드리워 장과 장의 경계를 가른다.
@@ -130,7 +124,14 @@ fun TicketStack(
                         CompositionLocalProvider(LocalTicketPeek provides { placed[1] = it; measureName() }) {
                             card(
                                 route,
-                                { if (shown) onPull(if (route.id == active) null else route.id) },
+                                {
+                                    // 출발하면서 자동으로 접히는 경우에는 출발 버튼의 진동만 남긴다.
+                                    if (shown) {
+                                        val closing = route.id == active
+                                        haptics.performHapticFeedback(if (closing) HapticFeedbackType.TextHandleMove else HapticFeedbackType.ContextClick)
+                                        onPull(if (closing) null else route.id)
+                                    }
+                                },
                                 if (route.id == active) "다른 승차권과 다시 겹쳐 두기" else "이 승차권을 꺼내 자세히 보기",
                             )
                         }

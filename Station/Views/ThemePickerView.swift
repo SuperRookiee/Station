@@ -2,6 +2,7 @@ import SwiftUI
 
 /// 설정에서 테마를 고르는 화면. 테마마다 라이트와 다크의 모습을 나란히 보여 준다.
 struct ThemePickerView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -9,11 +10,11 @@ struct ThemePickerView: View {
             VStack(spacing: 14) {
                 ForEach(ThemeStyle.allCases) { style in
                     Button {
-                        withAnimation(.snappy(duration: 0.25)) { model.settings.theme = style }
+                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { model.settings.theme = style }
                     } label: {
                         ThemeCard(style: style, selected: model.settings.theme == style)
                     }
-                    .buttonStyle(PressableButtonStyle())
+                    .buttonStyle(PressableButtonStyle(feedback: .selection))
                     .accessibilityLabel("\(style.spec.name), \(style.spec.summary)")
                     .accessibilityAddTraits(model.settings.theme == style ? .isSelected : [])
                 }
@@ -33,6 +34,7 @@ struct ThemePickerView: View {
 
 /// 테마 하나의 이름과 미리 보기
 private struct ThemeCard: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let style: ThemeStyle
     let selected: Bool
 
@@ -56,6 +58,7 @@ private struct ThemeCard: View {
                 Spacer(minLength: 8)
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .font(Theme.font(.title3))
+                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                     .foregroundStyle(selected ? Theme.ink : Theme.hairline)
                     .accessibilityHidden(true)
             }

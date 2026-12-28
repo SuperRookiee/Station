@@ -1,5 +1,8 @@
 package io.github.superrookiee.station.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -39,6 +41,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -405,7 +408,11 @@ fun PillButton(text: String, modifier: Modifier = Modifier, primary: Boolean = f
             .heightIn(min = 44.dp)
             .clip(CircleShape)
             .background(if (primary) p.ink else p.surfaceSoft)
-            .pressClickable(wash = if (primary) p.onInk else p.ink, enabled = enabled, onClick = onClick)
+            .pressClickable(
+                wash = if (primary) p.onInk else p.ink, enabled = enabled,
+                feedback = if (primary) HapticFeedbackType.Confirm else HapticFeedbackType.TextHandleMove,
+                onClick = onClick,
+            )
             .alpha(if (enabled) 1f else 0.4f)
             .padding(horizontal = 20.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
@@ -418,16 +425,44 @@ fun PillButton(text: String, modifier: Modifier = Modifier, primary: Boolean = f
 // 바탕만 어둡게 하면 바탕이 원래 어두운 테마에서는 티가 나지 않으므로, 어느 테마에서나 바탕과 가장 다른 색인 글씨 색을 섞는다.
 // 모양대로 잘린 뒤(`clip`)에 붙인다.
 @Composable
-fun Modifier.pressClickable(wash: Color, enabled: Boolean = true, onClickLabel: String? = null, onClick: () -> Unit): Modifier {
+fun Modifier.pressClickable(
+    wash: Color,
+    enabled: Boolean = true,
+    onClickLabel: String? = null,
+    role: Role = Role.Button,
+    feedback: HapticFeedbackType = HapticFeedbackType.TextHandleMove,
+    onClick: () -> Unit,
+): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val haptics = LocalHapticFeedback.current
-    LaunchedEffect(pressed) { if (pressed) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
-    return clickable(interactionSource = source, indication = null, enabled = enabled, onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)
+    val amount by animateFloatAsState(if (pressed) 1f else 0f, tween(if (pressed) 55 else 180), label = "press")
+    // 스크롤로 취소된 터치에는 울리지 않고, 짧게 탭해도 한 번만 울린다.
+    return this
+        .clickable(interactionSource = source, indication = null, enabled = enabled, onClickLabel = onClickLabel, role = role) {
+            haptics.performHapticFeedback(feedback)
+            onClick()
+        }
+        .graphicsLayer {
+            scaleX = 1f - 0.025f * amount
+            scaleY = scaleX
+        }
         .drawWithContent {
             drawContent()
-            if (pressed) drawRect(wash.copy(alpha = 0.24f))
+            if (amount > 0f) drawRect(wash.copy(alpha = 0.18f * amount))
         }
+}
+
+// 선택 표시가 바뀌어도 글과 카드의 자리는 움직이지 않게 한다.
+@Composable
+fun SelectionMark(selected: Boolean, inactive: Color) {
+    val p = LocalPalette.current
+    Crossfade(selected, Modifier.size(24.dp), animationSpec = tween(160), label = "selection") { on ->
+        Icon(
+            if (on) Icons.CheckCircle else Icons.Circle, contentDescription = null,
+            tint = if (on) p.ink else inactive, modifier = Modifier.size(24.dp),
+        )
+    }
 }
 
 // 켜고 끄는 스위치. 켜짐 색은 테마의 것을 쓴다.
