@@ -7,6 +7,7 @@ enum Screen: Hashable {
 
     case search(SearchPurpose)
     case settings
+    case pass
     case themes
     case apiKey
     case map
@@ -99,6 +100,8 @@ struct HomeView: View {
                     }
                 case .settings:
                     SettingsView()
+                case .pass:
+                    PassView()
                 case .themes:
                     ThemePickerView()
                 case .apiKey:
@@ -409,6 +412,13 @@ struct HomeView: View {
             .accessibilityAddTraits(.isHeader)
 
             Spacer(minLength: 8)
+
+            // 탑승 기록과 즐겨찾기 경로를 모아 둔 화면으로 간다.
+            NavigationLink(value: Screen.pass) {
+                Image(systemName: "ticket")
+            }
+            .buttonStyle(CircleIconButtonStyle(size: 44))
+            .accessibilityLabel("내 승차권")
 
             Button {
                 Task { await model.detectDeparture(userInitiated: true) }

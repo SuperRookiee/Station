@@ -1,5 +1,14 @@
 package io.github.superrookiee.station.ui
 
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateContentSize
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,6 +37,8 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import android.content.Context
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -92,6 +103,15 @@ fun NetworkMapScreen(
     val map = remember { NetworkMap.shared }
     val view = rememberSaveable(saver = MapViewState.saver(map)) { MapViewState(map) }
 
+    val zoomScope = rememberCoroutineScope()
+    val pulse = remember { Animatable(1f) }
+    LaunchedEffect(view.selected) {
+        if (view.selected != null) {
+            pulse.snapTo(0f)
+            pulse.animateTo(1f, tween(450))
+        }
+    }
+
     // 이름표의 글씨. 테마의 줄 높이와 상관없이 한 줄이 늘 같은 높이를 차지하게 한다.
     val labelStyle = textStyle(TextSize.caption, FontWeight.Medium).copy(lineHeight = 1.25.em)
     val leadStyle = textStyle(TextSize.caption, FontWeight.Bold).copy(lineHeight = 1.25.em)
@@ -117,7 +137,7 @@ fun NetworkMapScreen(
                     }
                     .pointerInput(view) {
                         detectTapGestures(
-                            onDoubleTap = { view.zoom(2f, (it.x - size.width / 2f) / density, (it.y - size.height / 2f) / density) },
+                            onDoubleTap = { view.zoom(zoomScope, 2f, (it.x - size.width / 2f) / density, (it.y - size.height / 2f) / density) },
                             onTap = { view.tap((it.x - size.width / 2f) / density, (it.y - size.height / 2f) / density) },
                         )
                     }
@@ -127,11 +147,13 @@ fun NetworkMapScreen(
                     },
             ) {
                 // 배율과 자리는 여기서 읽는다. 그래야 옮기거나 확대할 때 화면을 다시 짜지 않고 그림만 다시 그린다.
-                painter.draw(this, p, view.scale, view.focusX, view.focusY, view.highlighted, view.selected, departure)
+                painter.draw(this, p, view.scale, view.focusX, view.focusY, view.highlighted, view.selected, departure, pulse.value)
             }
             MapControls(view, departure, Modifier.align(Alignment.BottomEnd))
         }
-        MapFooter(map, view, departure, onSetDeparture, onStartTrip)
+        Box(Modifier.animateContentSize(tween(200))) {
+            MapFooter(map, view, departure, onSetDeparture, onStartTrip)
+        }
     }
 }
 
@@ -163,6 +185,7 @@ private class MapViewState(
     var selected by mutableStateOf(selected)
 
     // 지도를 그리는 칸의 크기 (dp)
+    private var zoomJob: Job? = null
     private var width = 0f
     private var height = 0f
 
@@ -176,6 +199,7 @@ private class MapViewState(
     // 손가락으로 옮기고 벌린 만큼 따라간다. `ax`, `ay`는 손가락들의 가운데가 방금까지 있던 자리(칸의 가운데에서 잰 dp)이고,
     // `panX`, `panY`는 그 가운데가 움직인 거리다. 손가락 사이에 있던 곳이 손가락을 따라오게 한다.
     fun transform(ax: Float, ay: Float, panX: Float, panY: Float, zoom: Float) {
+        zoomJob?.cancel()
         val old = scale
         if (old <= 0f) return
         val next = clamped(old * zoom)
@@ -184,16 +208,23 @@ private class MapViewState(
     }
 
     // 배율을 `factor`배로 바꾼다. `ax`, `ay`(칸의 가운데에서 잰 dp)에 있던 곳이 제자리에 머문다.
-    fun zoom(factor: Float, ax: Float = 0f, ay: Float = 0f) {
+    fun zoom(scope: CoroutineScope, factor: Float, ax: Float = 0f, ay: Float = 0f) {
         val old = scale
         if (old <= 0f) return
-        val next = clamped(old * factor)
-        moveFocus(focusX + ax / old - ax / next, focusY + ay / old - ay / next)
-        scale = next
+        zoomJob?.cancel()
+        val x = focusX + ax / old
+        val y = focusY + ay / old
+        zoomJob = scope.launch {
+            animate(old, clamped(old * factor), animationSpec = tween(220)) { value, _ ->
+                moveFocus(x - ax / value, y - ay / value)
+                scale = value
+            }
+        }
     }
 
     // 누른 자리(칸의 가운데에서 잰 dp)에서 가장 가까운 역을 고른다. 가까운 역이 없으면 고른 것을 푼다.
     fun tap(ax: Float, ay: Float) {
+        zoomJob?.cancel()
         val scale = scale
         if (scale <= 0f) return
         val highlighted = highlighted
@@ -212,6 +243,7 @@ private class MapViewState(
 
     // 출발역을 가운데에 놓는다. 출발역이 없으면 2호선 원의 가운데(서울 도심)를 보여 준다.
     fun showDeparture(departure: String?) {
+        zoomJob?.cancel()
         val point = departure?.let(map::stop)?.point
         focusX = point?.x?.toFloat() ?: 0f
         focusY = point?.y?.toFloat() ?: 0f
@@ -219,6 +251,7 @@ private class MapViewState(
     }
 
     fun showAll() {
+        zoomJob?.cancel()
         val bounds = map.bounds
         focusX = (bounds.x + bounds.width / 2).toFloat()
         focusY = (bounds.y + bounds.height / 2).toFloat()
@@ -337,6 +370,7 @@ private class MapPainter(
         highlighted: String?,
         selected: String?,
         departure: String?,
+        pulse: Float,
     ) = with(scope) {
         if (scale <= 0f) return@with
         if (this@MapPainter.palette !== palette) {
@@ -438,6 +472,10 @@ private class MapPainter(
             }
             drawCircle(if (isSelected) palette.ink else palette.canvas, radius, center)
             drawCircle(lineColor, radius, center, style = if (stop.isTransfer) thick else thin)
+            if (isSelected && pulse < 1f) {
+                val color = trackColors[if (highlightedTrack >= 0 && highlighted != null && stop.serves(highlighted)) highlightedTrack else firstTrack[i]]
+                drawCircle(color.copy(alpha = 1f - pulse), radius + 18f * d * pulse, center, style = ring)
+            }
             if (i == departureIndex) drawCircle(palette.tint, radius + 4f * d, center, style = ring)
         }
 
@@ -528,6 +566,7 @@ private object MapIcons {
 // 지도 오른쪽 아래의 단추들: 확대, 축소, 출발역 보기, 전체 보기
 @Composable
 private fun MapControls(view: MapViewState, departure: String?, modifier: Modifier = Modifier) {
+    val zoomScope = rememberCoroutineScope()
     val p = LocalPalette.current
     Column(
         modifier
@@ -538,8 +577,8 @@ private fun MapControls(view: MapViewState, departure: String?, modifier: Modifi
             .padding(4.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        CircleIconButton(Icons.Add, "확대", size = 44.dp) { view.zoom(1.6f) }
-        CircleIconButton(Icons.Remove, "축소", size = 44.dp) { view.zoom(1 / 1.6f) }
+        CircleIconButton(Icons.Add, "확대", size = 44.dp) { view.zoom(zoomScope, 1.6f) }
+        CircleIconButton(Icons.Remove, "축소", size = 44.dp) { view.zoom(zoomScope, 1 / 1.6f) }
         CircleIconButton(MapIcons.Scope, if (departure == null) "서울 가운데 보기" else "출발역 보기", size = 44.dp) { view.showDeparture(departure) }
         CircleIconButton(MapIcons.Expand, "전체 보기", size = 44.dp) { view.showAll() }
     }
@@ -591,10 +630,23 @@ private fun MapFooter(
     val p = LocalPalette.current
     val stop = view.selected?.let(map::stop)
     if (stop == null) {
-        Note(
-            "역을 누르면 출발역으로 정하거나 그 역까지 안내를 시작할 수 있습니다. 보기 쉽게 다시 놓은 노선도라 역의 위치와 거리는 실제와 다릅니다.",
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
-        )
+        // 한 번 읽으면 되는 글이라 닫을 수 있고, 닫으면 다시 보이지 않는다.
+        val prefs = LocalContext.current.getSharedPreferences("station", Context.MODE_PRIVATE)
+        var closed by remember { mutableStateOf(prefs.getBoolean("mapNoteClosed", false)) }
+        if (closed) return
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Note(
+                "역을 누르면 출발역으로 정하거나 그 역까지 안내를 시작할 수 있습니다. 보기 쉽게 다시 놓은 노선도라 역의 위치와 거리는 실제와 다릅니다.",
+                Modifier.weight(1f),
+            )
+            CircleIconButton(Icons.Close, "안내 닫기", size = 32.dp) {
+                closed = true
+                prefs.edit().putBoolean("mapNoteClosed", true).apply()
+            }
+        }
         return
     }
     val name = stop.name

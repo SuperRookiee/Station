@@ -1,5 +1,11 @@
 package io.github.superrookiee.station
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -17,6 +23,7 @@ import androidx.compose.runtime.DisposableEffect
 import io.github.superrookiee.station.ui.ApiKeyScreen
 import io.github.superrookiee.station.ui.FavoriteEditScreen
 import io.github.superrookiee.station.ui.HomeScreen
+import io.github.superrookiee.station.ui.PassScreen
 import io.github.superrookiee.station.ui.Label
 import io.github.superrookiee.station.ui.LocalPalette
 import io.github.superrookiee.station.ui.NetworkMapScreen
@@ -72,11 +79,16 @@ class MainActivity : ComponentActivity() {
 private fun App(model: AppModel) {
     val trip = model.trip
     val screen = model.stack.lastOrNull()
+    var ticketSource by remember { mutableStateOf<Rect?>(null) }
     when {
         // 안내 화면은 다른 화면을 모두 덮는다.
-        trip != null -> TripScreen(trip, model) { title, prompt, exclude, onBack, onSelect ->
-            // 안내 중에 출발역·경유역을 바꿀 때도 홈과 같은 역 검색 화면을 쓴다.
-            StationSearchScreen(title, prompt, model, exclude = exclude, onBack = onBack, onSelect = onSelect)
+        trip != null -> {
+            val origin = remember(trip) { ticketSource }
+            LaunchedEffect(trip) { ticketSource = null }
+            TripScreen(trip, model, origin) { title, prompt, exclude, onBack, onSelect ->
+                // 안내 중에 출발역·경유역을 바꿀 때도 홈과 같은 역 검색 화면을 쓴다.
+                StationSearchScreen(title, prompt, model, exclude = exclude, onBack = onBack, onSelect = onSelect)
+            }
         }
         // 처음 실행하면 권한부터 안내한다.
         model.needsWelcome -> WelcomeScreen(model)
@@ -96,18 +108,22 @@ private fun App(model: AppModel) {
                     }
                 }
                 Screen.Settings -> SettingsScreen(model, onBack = back)
+                Screen.Pass -> PassScreen(model, onBack = back)
                 Screen.Themes -> ThemePickerScreen(model, onBack = back)
                 Screen.ApiKey -> ApiKeyScreen(model, onBack = back)
                 is Screen.FavoriteEdit -> FavoriteEditScreen(model, screen.id, onClose = back)
                 Screen.Map -> NetworkMapScreen(
                     departure = model.departure,
                     onSetDeparture = { model.chooseDeparture(it) },
-                    onStartTrip = { model.startTrip(it) },
+                    onStartTrip = {
+                        back()
+                        model.prepare(it)
+                    },
                     onBack = back,
                 )
             }
         }
-        else -> HomeScreen(model)
+        else -> HomeScreen(model) { ticketSource = it }
     }
 
     model.alertMessage?.let { message ->

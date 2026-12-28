@@ -3,7 +3,7 @@ package io.github.superrookiee.station.model
 import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
 
-// 안내를 끝까지 마친 탑승을 더해 둔 기록. 설정 맨 위의 승차권에 적는다.
+// 안내를 끝까지 마친 탑승을 더해 둔 기록. 내 승차권 화면 맨 위의 승차권에 적는다.
 // 어느 역을 다녔는지는 남기지 않고 합계만 둔다. 재미로 보는 숫자에 이동 경로까지 쌓아 둘 까닭이 없다.
 @Serializable
 data class RideLog(

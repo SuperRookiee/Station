@@ -3,7 +3,11 @@ import SwiftUI
 /// 전체 노선도. 2호선을 원으로 두고 나머지 노선을 가로·세로·대각선으로 이은 도식이다 (실제 위치가 아니다).
 /// 끌어서 옮기고, 두 손가락이나 단추로 확대하며, 역을 누르면 그 역까지 안내를 시작할 수 있다.
 struct NetworkMapView: View {
+    let prepare: (String) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppModel.self) private var model
+    /// 지도 아래의 안내 글을 닫았는지. 한 번 읽으면 되는 글이라 닫으면 다시 보이지 않는다.
+    @AppStorage("mapNoteClosed") private var noteClosed = false
     /// 테마나 화면 모드가 바뀌면 다시 그리도록 읽어 둔다.
     @Environment(\.themeStyle) private var themeStyle
     @Environment(\.colorScheme) private var colorScheme
@@ -17,6 +21,7 @@ struct NetworkMapView: View {
     @State private var highlighted: String?
     /// 누른 역
     @State private var selected: String?
+    @State private var zoomTask: Task<Void, Never>?
     private let map = NetworkMap.shared
 
     private static let startScale: CGFloat = 30   // 화면 너비에 역 열세 개쯤
@@ -32,6 +37,25 @@ struct NetworkMapView: View {
             Canvas { context, size in
                 draw(&context, size: size, departure: departure)
             }
+            .overlay {
+                if let selected, let stop = map.stop(named: selected), !reduceMotion {
+                    Circle()
+                        .stroke((stop.lines.first { $0.name == highlighted } ?? stop.lines.first)?.color ?? Theme.ink, lineWidth: 2)
+                        .frame(width: 44, height: 44)
+                        .keyframeAnimator(initialValue: CGFloat(0.25), repeating: false) { content, scale in
+                            content.scaleEffect(scale).opacity(Double(1 - scale))
+                        } keyframes: { _ in
+                            MoveKeyframe(0.25)
+                            CubicKeyframe(1, duration: 0.45)
+                        }
+                        .id(selected)
+                        .position(x: geo.size.width / 2 + (stop.point.x - focus.x) * scale,
+                                  y: geo.size.height / 2 + (stop.point.y - focus.y) * scale)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .clipped()
             .contentShape(Rectangle())
             .gesture(panGesture(in: geo.size).simultaneously(with: pinchGesture(in: geo.size)))
             .simultaneousGesture(tapGesture(in: geo.size))
@@ -45,7 +69,8 @@ struct NetworkMapView: View {
         }
         .background(Theme.canvas)
         .safeAreaInset(edge: .top, spacing: 0) { lineChips }
-        .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+        .safeAreaInset(edge: .bottom, spacing: 0) { footer.animation(.easeOut(duration: 0.2), value: selected) }
+        .onDisappear { zoomTask?.cancel() }
         .navigationTitle("노선도")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -172,6 +197,7 @@ struct NetworkMapView: View {
             .onChanged { value in
                 // 두 손가락으로 확대하는 동안에는 옮기지 않는다. 확대가 끝난 뒤에는 그때의 자리에서 다시 잰다.
                 guard pinch == nil, scale > 0 else { return }
+                zoomTask?.cancel()
                 let start = drag ?? (focus, value.translation)
                 drag = start
                 focus = clamped(CGPoint(x: start.focus.x - (value.translation.width - start.translation.width) / scale,
@@ -184,6 +210,7 @@ struct NetworkMapView: View {
         MagnifyGesture()
             .onChanged { value in
                 guard scale > 0 else { return }
+                zoomTask?.cancel()
                 let start = pinch ?? (scale, focus)
                 pinch = start
                 drag = nil
@@ -205,6 +232,7 @@ struct NetworkMapView: View {
             .onEnded { zoom(by: 2, around: $0.location, in: size) }
             .exclusively(before: SpatialTapGesture().onEnded { value in
                 guard scale > 0 else { return }
+                zoomTask?.cancel()
                 let point = CGPoint(x: focus.x + (value.location.x - size.width / 2) / scale,
                                     y: focus.y + (value.location.y - size.height / 2) / scale)
                 selected = map.stop(nearest: point, within: 24 / scale, where: isShown)?.name
@@ -214,9 +242,25 @@ struct NetworkMapView: View {
     private func zoom(by factor: CGFloat, around location: CGPoint? = nil, in size: CGSize) {
         guard scale > 0 else { return }
         let anchor = location.map { CGPoint(x: $0.x - size.width / 2, y: $0.y - size.height / 2) } ?? .zero
-        let next = clamped(scale: scale * factor, in: size)
-        focus = clamped(CGPoint(x: focus.x + anchor.x / scale - anchor.x / next, y: focus.y + anchor.y / scale - anchor.y / next))
-        scale = next
+        zoomTask?.cancel()
+        let start = scale
+        let next = clamped(scale: start * factor, in: size)
+        let point = CGPoint(x: focus.x + anchor.x / start, y: focus.y + anchor.y / start)
+        // 그리는 좌표와 누르는 좌표가 같도록 확대 중에도 실제 배율을 바꾼다.
+        func update(_ value: CGFloat) {
+            scale = value
+            focus = clamped(CGPoint(x: point.x - anchor.x / value, y: point.y - anchor.y / value))
+        }
+        guard !reduceMotion, next != start else { return update(next) }
+        zoomTask = Task { @MainActor in
+            let began = CACurrentMediaTime()
+            while !Task.isCancelled {
+                let t = min(1, (CACurrentMediaTime() - began) / 0.22)
+                update(start + (next - start) * CGFloat(t * (2 - t)))
+                if t == 1 { break }
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
     }
 
     /// 모든 역이 한 화면에 들어오는 배율
@@ -236,11 +280,13 @@ struct NetworkMapView: View {
 
     /// 출발역을 가운데에 놓는다. 출발역이 없으면 2호선 원의 가운데(서울 도심)를 보여 준다.
     private func showDeparture(in size: CGSize) {
+        zoomTask?.cancel()
         focus = model.departure.flatMap(map.stop(named:))?.point ?? .zero
         scale = clamped(scale: max(scale, Self.startScale), in: size)
     }
 
     private func showAll(in size: CGSize) {
+        zoomTask?.cancel()
         focus = CGPoint(x: map.bounds.midX, y: map.bounds.midY)
         scale = fitScale(in: size)
     }
@@ -326,7 +372,7 @@ struct NetworkMapView: View {
                     }
                     .buttonStyle(PillButtonStyle(kind: .secondary))
                     .disabled(isDeparture)
-                    Button("여기까지 안내") { model.startTrip(to: name) }
+                    Button("여기까지 안내") { prepare(name) }
                         .buttonStyle(PillButtonStyle())
                         .disabled(isDeparture)
                 }
@@ -337,13 +383,23 @@ struct NetworkMapView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .background(Theme.canvas)
-        } else {
-            Text("역을 누르면 출발역으로 정하거나 그 역까지 안내를 시작할 수 있습니다. 보기 쉽게 다시 놓은 노선도라 역의 위치와 거리는 실제와 다릅니다.")
-                .note()
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 8)
-                .background(Theme.canvas)
+        } else if !noteClosed {
+            HStack(alignment: .top, spacing: 8) {
+                Text("역을 누르면 출발역으로 정하거나 그 역까지 안내를 시작할 수 있습니다. 보기 쉽게 다시 놓은 노선도라 역의 위치와 거리는 실제와 다릅니다.")
+                    .note()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button {
+                    withAnimation(.easeOut(duration: 0.2)) { noteClosed = true }
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(CircleIconButtonStyle(size: 32))
+                .accessibilityLabel("안내 닫기")
+            }
+            .padding(.leading, 20)
+            .padding(.trailing, 16)
+            .padding(.vertical, 8)
+            .background(Theme.canvas)
         }
     }
 }
