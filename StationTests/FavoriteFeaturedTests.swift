@@ -22,6 +22,12 @@ final class FavoriteFeaturedTests: XCTestCase {
         // 이미 붙은 이름은 다시 불러도 바뀌지 않는다.
         XCTAssertEqual(FavoriteRoute.named(named), named)
         XCTAssertEqual(FavoriteRoute(from: "강남", to: "혜화").label, "강남 → 혜화")
+        // "경로 1"의 이름을 바꾸면 그 번호가 비므로 다음 경로가 다시 "경로 1"이 된다.
+        var renamed = FavoriteRoute(from: "강남", to: "혜화")
+        renamed.name = "출근"
+        XCTAssertEqual(FavoriteRoute.nextName(among: [renamed]), "경로 1")
+        XCTAssertEqual(FavoriteRoute.named([renamed, FavoriteRoute(from: "잠실", to: "강남")]).map(\.name), ["출근", "경로 1"])
+        XCTAssertEqual(FavoriteRoute.nextName(among: named), "경로 4")
     }
 
     func testBarcodeDiffersByTicketAndStaysTheSame() {

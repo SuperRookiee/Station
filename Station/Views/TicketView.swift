@@ -98,6 +98,8 @@ struct TicketEndpoints: View {
     /// 선로 위아래에 적는 글 (소요 시간과 환승)
     var above: String?
     var below: String?
+    // 꺼내는 동안 역 이름과 열차의 위치가 바뀌지 않도록 보조 글의 자리만 남긴다.
+    var summaryOnly = false
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -108,7 +110,7 @@ struct TicketEndpoints: View {
                 endpoint(title: "도착", name: to, note: toNote, alignment: .trailing)
                     .layoutValue(key: TicketPart.self, value: .to)
                 if let above {
-                    Text(above).eyebrow().contentTransition(.numericText())
+                    Text(above).eyebrow().contentTransition(.numericText()).opacity(summaryOnly ? 0 : 1)
                         .layoutValue(key: TicketPart.self, value: .above)
                 }
                 Image(systemName: "tram.fill")
@@ -117,7 +119,7 @@ struct TicketEndpoints: View {
                     .accessibilityHidden(true)
                     .layoutValue(key: TicketPart.self, value: .train)
                 if let below {
-                    Text(below).eyebrow()
+                    Text(below).eyebrow().opacity(summaryOnly ? 0 : 1)
                         .layoutValue(key: TicketPart.self, value: .below)
                 }
                 dots.layoutValue(key: TicketPart.self, value: .leftDots)
@@ -127,7 +129,7 @@ struct TicketEndpoints: View {
             VStack(alignment: .leading, spacing: 12) {
                 endpoint(title: "출발", name: from, note: fromNote, alignment: .leading, scales: true, reports: true)
                 if above != nil || below != nil {
-                    Text([above, below].compactMap { $0 }.joined(separator: " · ")).eyebrow()
+                    Text([above, below].compactMap { $0 }.joined(separator: " · ")).eyebrow().opacity(summaryOnly ? 0 : 1)
                 }
                 endpoint(title: "도착", name: to, note: toNote, alignment: .leading, scales: true)
             }
@@ -153,6 +155,7 @@ struct TicketEndpoints: View {
                 }
             if let note {
                 Text(note)
+                    .opacity(summaryOnly ? 0 : 1)
                     .font(Theme.font(.subheadline).weight(.medium).monospacedDigit())
                     .contentTransition(.numericText())
             }
@@ -266,8 +269,8 @@ struct TicketView: View {
                         Text(detail).eyebrow().lineLimit(1).minimumScaleFactor(0.8)
                     }
                 }
-                TicketEndpoints(from: route.from, to: route.to, fromNote: summaryOnly ? nil : "지금", toNote: summaryOnly ? nil : arrival,
-                                above: summaryOnly ? nil : option.map { "약 \($0.minutes)분" }, below: summaryOnly ? nil : option?.transferText)
+                TicketEndpoints(from: route.from, to: route.to, fromNote: "지금", toNote: arrival,
+                                above: option.map { "약 \($0.minutes)분" }, below: option?.transferText, summaryOnly: summaryOnly)
             }
             .padding(.top, 6)
             .padding(.bottom, 4)
@@ -295,9 +298,9 @@ struct TicketView: View {
         return (option?.legs.map(\.line) ?? []).filter { seen.insert($0.name).inserted }
     }
 
-    /// 지금 떠나면 닿는 시각. 열차를 기다리는 시간이 빠진 어림이라 "쯤"을 붙인다.
+    /// 지금 떠나면 닿는 시각. 열차를 기다리는 시간이 빠진 어림이지만, 소요 시간에 이미 "약"이 붙어 있어 여기에는 덧붙이지 않는다.
     private var arrival: String? {
-        option.map { "\(now.addingTimeInterval($0.seconds).formatted(date: .omitted, time: .shortened))쯤" }
+        option.map { "\(now.addingTimeInterval($0.seconds).formatted(date: .omitted, time: .shortened))" }
     }
 
     private var spoken: String {

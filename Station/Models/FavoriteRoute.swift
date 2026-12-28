@@ -23,16 +23,21 @@ struct FavoriteRoute: Codable, Identifiable, Equatable {
     /// 이름이 없는 경로에 "경로 1", "경로 2"…를 붙인 목록. 이미 쓰인 이름은 건너뛴다.
     /// 지운 경로의 번호를 다시 쓰더라도 남아 있는 이름과는 겹치지 않는다.
     static func named(_ routes: [FavoriteRoute]) -> [FavoriteRoute] {
-        var used = Set(routes.compactMap(\.name))
-        var number = 1
-        return routes.map { route in
-            guard route.name == nil else { return route }
-            while used.contains("경로 \(number)") { number += 1 }
-            var named = route
-            named.name = "경로 \(number)"
-            used.insert("경로 \(number)")
-            return named
+        var result = routes
+        for index in result.indices where result[index].name == nil {
+            result[index].name = nextName(among: result)
         }
+        return result
+    }
+
+    /// 이름 없이 저장하면 붙을 이름: 아직 쓰이지 않은 가장 작은 번호의 "경로 N".
+    /// 경로의 수로 세지 않는다. "경로 1"의 이름을 바꿨으면 다음 경로가 다시 "경로 1"이 된다.
+    /// 편집 화면의 안내도 이 값을 써서, 안내한 이름과 실제로 붙는 이름이 어긋나지 않게 한다.
+    static func nextName(among routes: [FavoriteRoute]) -> String {
+        let used = Set(routes.compactMap(\.name))
+        var number = 1
+        while used.contains("경로 \(number)") { number += 1 }
+        return "경로 \(number)"
     }
 
     func preference(default fallback: RouteOption.Kind?) -> RouteOption.Kind? {

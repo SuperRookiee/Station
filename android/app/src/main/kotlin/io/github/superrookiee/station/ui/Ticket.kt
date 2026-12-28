@@ -157,7 +157,10 @@ fun TicketEndpoints(
     // 선로 위아래에 적는 글 (소요 시간과 환승)
     above: String? = null,
     below: String? = null,
+    summaryOnly: Boolean = false,
 ) {
+    // 보조 글이 사라져도 역 이름과 열차가 움직이지 않도록 자리를 남긴다.
+    val detail = Modifier.alpha(if (summaryOnly) 0f else 1f)
     val p = LocalPalette.current
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -173,13 +176,13 @@ fun TicketEndpoints(
             // 열차는 두 역 이름 사이가 아니라 카드의 가운데에 둔다. 그래야 이름 길이가 다른 승차권을 겹치거나 넘겨도 열차가 같은 자리에 있다.
             Layout(
                 content = {
-                    Endpoint("출발", from, fromNote, Alignment.Start)
-                    Endpoint("도착", to, toNote, Alignment.End)
+                    Endpoint("출발", from, fromNote, Alignment.Start, detail)
+                    Endpoint("도착", to, toNote, Alignment.End, detail)
                     Icon(Icons.Train, contentDescription = null, tint = p.onBlock, modifier = Modifier.size(16.dp))
                     Dots()
                     Dots()
-                    Box { if (above != null) Eyebrow(above, color = p.onBlock) }
-                    Box { if (below != null) Eyebrow(below, color = p.onBlock) }
+                    Box(detail) { if (above != null) Eyebrow(above, color = p.onBlock) }
+                    Box(detail) { if (below != null) Eyebrow(below, color = p.onBlock) }
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) { measurables, constraints ->
@@ -216,9 +219,9 @@ fun TicketEndpoints(
         } else {
             // 역 이름이 길거나 글씨를 키워 나란히 놓을 수 없으면 위아래로 쌓는다.
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Endpoint("출발", from, fromNote, Alignment.Start)
-                if (above != null || below != null) Eyebrow(listOfNotNull(above, below).joinToString(" · "), color = p.onBlock)
-                Endpoint("도착", to, toNote, Alignment.Start)
+                Endpoint("출발", from, fromNote, Alignment.Start, detail)
+                if (above != null || below != null) Box(detail) { Eyebrow(listOfNotNull(above, below).joinToString(" · "), color = p.onBlock) }
+                Endpoint("도착", to, toNote, Alignment.Start, detail)
             }
         }
     }
@@ -257,8 +260,8 @@ fun Ticket(
             override val longPressTimeoutMillis: Long get() = if (expanded) 200 else 160
         }
     }
-    // 지금 떠나면 닿는 시각. 열차를 기다리는 시간이 빠진 어림이라 "쯤"을 붙인다.
-    val arrival = option?.let { "${clock(now.plusSeconds(it.seconds.toLong()))}쯤" }
+    // 지금 떠나면 닿는 시각. 열차를 기다리는 시간이 빠진 어림이지만, 소요 시간에 이미 "약"이 붙어 있어 여기에는 덧붙이지 않는다.
+    val arrival = option?.let { clock(now.plusSeconds(it.seconds.toLong())) }
     val spoken = if (option != null) {
         (if (here) "여기서 출발, " else "") + "${route.from}에서 ${route.to}, 약 ${option.minutes}분, ${option.transferText}, 지금 떠나면 $arrival 도착" + (route.detail?.let { ", $it" } ?: "")
     } else {
@@ -290,8 +293,7 @@ fun Ticket(
                         Spacer(Modifier.weight(1f))
                         if (!summaryOnly) route.detail?.let { Eyebrow(it, color = p.onBlock) }
                     }
-                    if (summaryOnly) TicketEndpoints(route.from, route.to)
-                    else TicketEndpoints(route.from, route.to, "지금", arrival, option?.let { "약 ${it.minutes}분" }, option?.transferText)
+                    TicketEndpoints(route.from, route.to, "지금", arrival, option?.let { "약 ${it.minutes}분" }, option?.transferText, summaryOnly)
                 }
             },
             stub = {
@@ -316,7 +318,7 @@ fun Ticket(
 
 // 한쪽 끝: 이름표, 큰 역 이름, 그 아래 시각.
 @Composable
-private fun Endpoint(title: String, name: String, time: String?, alignment: Alignment.Horizontal) {
+private fun Endpoint(title: String, name: String, time: String?, alignment: Alignment.Horizontal, detail: Modifier) {
     val p = LocalPalette.current
     // 겹쳐 둔 묶음 안이면, 출발역 이름이 그려진 자리를 알려 장을 어디까지 내밀지 정하게 한다.
     val report = LocalTicketPeek.current.takeIf { title == "출발" }
@@ -326,7 +328,7 @@ private fun Endpoint(title: String, name: String, time: String?, alignment: Alig
             name, TextSize.title, p.displayWeight, p.onBlock, maxLines = 1,
             modifier = if (report != null) Modifier.onGloballyPositioned { report(it) } else Modifier,
         )
-        if (time != null) Label(time, TextSize.subheadline, FontWeight.Medium, p.onBlock, maxLines = 1)
+        if (time != null) Label(time, TextSize.subheadline, FontWeight.Medium, p.onBlock, modifier = detail, maxLines = 1)
     }
 }
 

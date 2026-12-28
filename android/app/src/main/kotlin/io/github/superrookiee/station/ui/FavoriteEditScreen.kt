@@ -112,7 +112,7 @@ fun FavoriteEditScreen(model: AppModel, id: String?, onClose: () -> Unit) {
                 CardRow {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         // 비워 두면 붙을 이름을 옅게 보여 준다.
-                        if (name.isEmpty()) Label("경로 ${model.favorites.size + if (saved == null) 1 else 0}", color = p.hairline, maxLines = 1)
+                        if (name.isEmpty()) Label(FavoriteRoute.nextName(model.favorites.filter { it.id != saved?.id }), color = p.hairline, maxLines = 1)
                         BasicTextField(
                             value = name,
                             onValueChange = { name = it.take(20) },

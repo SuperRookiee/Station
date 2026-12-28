@@ -32,6 +32,11 @@ class FavoriteRouteTest {
         // 이미 붙은 이름은 다시 불러도 바뀌지 않는다.
         assertEquals(named, FavoriteRoute.named(named))
         assertEquals("강남 → 혜화", FavoriteRoute(from = "강남", to = "혜화").label)
+        // "경로 1"의 이름을 바꾸면 그 번호가 비므로 다음 경로가 다시 "경로 1"이 된다.
+        val renamed = FavoriteRoute(from = "강남", to = "혜화", name = "출근")
+        assertEquals("경로 1", FavoriteRoute.nextName(listOf(renamed)))
+        assertEquals(listOf("출근", "경로 1"), FavoriteRoute.named(listOf(renamed, FavoriteRoute(from = "잠실", to = "강남"))).map { it.name })
+        assertEquals("경로 4", FavoriteRoute.nextName(named))
     }
 
     @Test

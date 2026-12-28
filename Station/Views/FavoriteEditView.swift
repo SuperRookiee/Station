@@ -40,7 +40,7 @@ struct FavoriteEditView: View {
                 Group {
                 Section {
                     CardRows {
-                        TextField("경로 \(model.favorites.count + (isSaved ? 0 : 1))", text: $name)
+                        TextField(FavoriteRoute.nextName(among: model.favorites.filter { $0.id != route.id }), text: $name)
                             .foregroundStyle(Theme.ink)
                             .submitLabel(.done)
                             .accessibilityLabel("승차권 이름")
