@@ -46,6 +46,27 @@ struct FavoriteRoute: Codable, Identifiable, Equatable {
         return "\(days) \(time.formatted(date: .omitted, time: .shortened))"
     }
 
+    /// 오늘 `now`에서 이 경로의 알림 시각까지 몇 분 떨어져 있는지. 오늘 울리는 알림이 없으면 nil.
+    func alarmDistance(from now: Date, calendar: Calendar = .current) -> Int? {
+        guard alarm, weekdays.contains(calendar.component(.weekday, from: now)) else { return nil }
+        let parts = calendar.dateComponents([.hour, .minute], from: now)
+        return abs((parts.hour ?? 0) * 60 + (parts.minute ?? 0) - (hour * 60 + minute))
+    }
+
+    /// 홈 맨 위의 승차권으로 올릴 경로.
+    /// 지금 있는 역에서 떠나는 길을 먼저 보고, 그 안에서는 오늘 알림 시각이 지금과 가장 가까운 길을 고른다.
+    /// 새로 기록하는 것 없이 이미 저장된 것만으로 "지금 탈 길"을 짐작하려는 것이다. 비기면 목록의 순서를 따른다.
+    static func featured(among routes: [FavoriteRoute], departure: String?, now: Date, calendar: Calendar = .current) -> FavoriteRoute? {
+        let here = departure.map(SubwayLine.transferKey)
+        return routes.enumerated().min { a, b in
+            let key = { (item: (offset: Int, element: FavoriteRoute)) -> (Int, Int, Int) in
+                (here != nil && SubwayLine.transferKey(item.element.from) == here ? 0 : 1,
+                 item.element.alarmDistance(from: now, calendar: calendar) ?? .max, item.offset)
+            }
+            return key(a) < key(b)
+        }?.element
+    }
+
     /// 예전 버전이 저장해 둔 출근·퇴근 경로와 자주 가는 역을 경로로 옮긴다.
     /// 역만 저장돼 있던 것은 출발역을 알 때만 옮길 수 있다.
     static func migrated(commutes: Data?, stations: [String], departure: String?, known: Set<String>) -> [FavoriteRoute] {

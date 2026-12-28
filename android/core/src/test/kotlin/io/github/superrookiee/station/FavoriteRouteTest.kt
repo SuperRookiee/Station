@@ -4,10 +4,11 @@ import io.github.superrookiee.station.model.FavoriteRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 즐겨찾기 경로: 같은 길을 알아보는지, 예전 자료를 옮기는지.
+// 즐겨찾기 경로: 같은 길을 알아보는지, 예전 자료를 옮기는지, 홈 맨 위에 어느 길을 올리는지.
 class FavoriteRouteTest {
     @Test
     fun matchesTheSameRouteOnly() {
@@ -27,5 +28,31 @@ class FavoriteRouteTest {
         assertEquals(listOf(8, 10), listOf(routes[0].hour, routes[0].minute))
         assertEquals(setOf(2, 3), routes[0].weekdays)
         assertTrue("출발역을 모르면 역만으로는 길을 만들 수 없다", FavoriteRoute.migrated(null, listOf("잠실"), null, known::contains).isEmpty())
+    }
+
+    private val work = FavoriteRoute(from = "삼성", to = "강남", alarm = true, hour = 8, minute = 10)
+    private val home = FavoriteRoute(from = "강남", to = "삼성", alarm = true, hour = 18, minute = 30)
+    private val trip = FavoriteRoute(from = "삼성", to = "홍대입구")
+
+    @Test
+    fun featuresRoutesLeavingFromHereFirst() {
+        // 알림 시각은 출근길이 더 가깝지만, 지금 강남에 있으면 강남에서 떠나는 길을 올린다. (2 = 월요일)
+        assertEquals(home.id, FavoriteRoute.featured(listOf(work, home, trip), "강남", 2, 8 * 60)?.id)
+    }
+
+    @Test
+    fun featuresTheAlarmClosestToNow() {
+        val lunch = FavoriteRoute(from = "삼성", to = "잠실", alarm = true, hour = 12, minute = 0)
+        assertEquals(work.id, FavoriteRoute.featured(listOf(trip, lunch, work), "삼성", 2, 8 * 60)?.id)
+        assertEquals(lunch.id, FavoriteRoute.featured(listOf(trip, lunch, work), "삼성", 2, 11 * 60 + 30)?.id)
+        // 토요일(7)에는 평일 알림이 울리지 않으므로 목록의 순서를 따른다.
+        assertEquals(trip.id, FavoriteRoute.featured(listOf(trip, work), "삼성", 7, 8 * 60)?.id)
+    }
+
+    @Test
+    fun featuresSomethingEvenWhenNothingLeavesFromHere() {
+        assertEquals(home.id, FavoriteRoute.featured(listOf(trip, home), null, 2, 18 * 60)?.id)
+        assertEquals(work.id, FavoriteRoute.featured(listOf(trip, work), "판교", 2, 13 * 60)?.id)
+        assertNull(FavoriteRoute.featured(emptyList(), "삼성", 2, 8 * 60))
     }
 }

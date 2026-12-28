@@ -405,6 +405,20 @@ final class AppModel {
         return options.first { $0.kind == (settings.routePreference ?? RoutePlanner.suggestedKind(among: options)) } ?? options.first
     }
 
+    /// 한 번 찾은 즐겨찾기 경로. 홈을 다시 그릴 때마다 경로를 새로 찾지 않게 한다.
+    @ObservationIgnored private var favoritePreviews: [String: RouteOption?] = [:]
+
+    /// 즐겨찾기 경로로 떠나면 고르게 될 경로. 홈의 승차권과 목록에 소요 시간을 적는 데 쓴다.
+    /// `previewRoute(to:)`처럼 조회 횟수를 쓰지 않는다.
+    func previewRoute(for route: FavoriteRoute) -> RouteOption? {
+        let key = [route.from, route.to, route.via ?? "", settings.routePreference?.rawValue ?? ""].joined(separator: "|")
+        if let known = favoritePreviews[key] { return known }
+        let options = RoutePlanner.options(from: route.from, to: route.to, via: route.via)
+        let found = options.first { $0.kind == (settings.routePreference ?? RoutePlanner.suggestedKind(among: options)) } ?? options.first
+        favoritePreviews[key] = found
+        return found
+    }
+
     /// 저장된 출발역에서 `destination`까지 경로를 찾아 안내를 시작한다.
     func startTrip(to destination: String) {
         guard let departure else {

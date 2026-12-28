@@ -1,0 +1,44 @@
+import XCTest
+@testable import Station
+
+/// 홈 맨 위의 승차권으로 어느 즐겨찾기를 올릴지 고르는 규칙
+final class FavoriteFeaturedTests: XCTestCase {
+    private let calendar = Calendar(identifier: .gregorian)
+
+    /// 2026년 12월 28일은 월요일이다.
+    private func monday(_ hour: Int, _ minute: Int) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 12, day: 28, hour: hour, minute: minute))!
+    }
+
+    private let work = FavoriteRoute(from: "삼성", to: "강남", alarm: true, hour: 8, minute: 10)
+    private let home = FavoriteRoute(from: "강남", to: "삼성", alarm: true, hour: 18, minute: 30)
+    private let trip = FavoriteRoute(from: "삼성", to: "홍대입구")
+
+    private func featured(_ routes: [FavoriteRoute], at departure: String?, _ now: Date) -> FavoriteRoute? {
+        FavoriteRoute.featured(among: routes, departure: departure, now: now, calendar: calendar)
+    }
+
+    func testPrefersRoutesLeavingFromHere() {
+        // 알림 시각은 출근길이 더 가깝지만, 지금 강남에 있으면 강남에서 떠나는 길을 올린다.
+        XCTAssertEqual(featured([work, home, trip], at: "강남", monday(8, 0))?.id, home.id)
+    }
+
+    func testPicksTheAlarmClosestToNow() {
+        let lunch = FavoriteRoute(from: "삼성", to: "잠실", alarm: true, hour: 12, minute: 0)
+        XCTAssertEqual(featured([trip, lunch, work], at: "삼성", monday(8, 0))?.id, work.id)
+        XCTAssertEqual(featured([trip, lunch, work], at: "삼성", monday(11, 30))?.id, lunch.id)
+    }
+
+    func testIgnoresAlarmsThatDoNotRingToday() {
+        // 토요일에는 평일 알림이 울리지 않으므로 목록의 순서를 따른다.
+        let saturday = calendar.date(from: DateComponents(year: 2027, month: 1, day: 2, hour: 8, minute: 0))!
+        XCTAssertEqual(featured([trip, work], at: "삼성", saturday)?.id, trip.id)
+    }
+
+    func testFallsBackWhenNothingLeavesFromHere() {
+        // 출발역을 모르거나 그 역에서 떠나는 길이 없어도 승차권은 비워 두지 않는다.
+        XCTAssertEqual(featured([trip, home], at: nil, monday(18, 0))?.id, home.id)
+        XCTAssertEqual(featured([trip, work], at: "판교", monday(13, 0))?.id, work.id)
+        XCTAssertNil(featured([], at: "삼성", monday(8, 0)))
+    }
+}

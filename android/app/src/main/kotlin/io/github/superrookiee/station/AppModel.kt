@@ -385,6 +385,19 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
         return options.firstOrNull { it.kind == wanted } ?: options[0]
     }
 
+    // 한 번 찾은 즐겨찾기 경로. 홈을 다시 그릴 때마다 경로를 새로 찾지 않게 한다.
+    private val favoritePreviews = HashMap<String, RouteOption?>()
+
+    // 즐겨찾기 경로로 떠나면 고르게 될 경로. 홈의 승차권과 목록에 소요 시간을 적는 데 쓴다.
+    // `previewRoute(destination)`처럼 조회 횟수를 쓰지 않는다.
+    fun previewRoute(route: FavoriteRoute): RouteOption? {
+        val preference = settings.routePreference
+        return favoritePreviews.getOrPut(listOf(route.from, route.to, route.via.orEmpty(), preference?.raw.orEmpty()).joinToString("|")) {
+            val options = RoutePlanner.options(route.from, route.to, route.via)
+            if (options.isEmpty()) null else options.firstOrNull { it.kind == (preference ?: RoutePlanner.suggestedKind(options)) } ?: options[0]
+        }
+    }
+
     // 저장된 출발역에서 `destination`까지 경로를 찾아 안내를 시작한다.
     override fun startTrip(destination: String) {
         val from = departure

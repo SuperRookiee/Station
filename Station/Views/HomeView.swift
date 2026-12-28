@@ -25,6 +25,8 @@ struct HomeView: View {
     @State private var starting: String?
     /// 누른 즐겨찾기에서 편집 화면이 펼쳐져 나오게 묶는 이름 공간
     @Namespace private var favoriteSpace
+    /// 승차권에 적는 시각과, 어느 경로를 승차권으로 올릴지를 정하는 지금 시각
+    @State private var now = Date()
 
     private struct Preparing: Identifiable {
         let station: String
@@ -130,8 +132,13 @@ struct HomeView: View {
         }
         .task { await model.detectDeparture(userInitiated: false) }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await model.detectDeparture(userInitiated: false) } }
+            if phase == .active {
+                now = Date()
+                Task { await model.detectDeparture(userInitiated: false) }
+            }
         }
+        // 홈을 켜 둔 채로 있어도 도착 예정 시각이 묵지 않게 한다.
+        .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { now = $0 }
         // 안내가 있는 동안 화면을 띄워 둔다. 경로를 바꾸면 안내(`trip`)가 새것으로 바뀌는데,
         // 그때마다 화면을 내렸다 다시 올리지 않고 띄워 둔 채 내용만 바꾼다.
         .fullScreenCover(isPresented: Binding(get: { model.trip != nil }, set: { _ in })) {
@@ -162,59 +169,83 @@ struct HomeView: View {
                 }
             }
 
-            // 어디서 어디로 갈지. 이 화면의 색 판이다.
-            Section {
-                CardRows(color: Theme.blockRoute, rule: Theme.blockRule, outlined: Theme.spec.blocksFollowScheme) {
-                    Group {
-                        departureRow
-                        Button {
-                            searching = true
-                        } label: {
-                            placeRow(symbol: "mappin.and.ellipse", title: "도착", value: nil, placeholder: "도착역 검색")
-                        }
+let featured = FavoriteRoute.featured(among: model.favorites, departure: model.departure, now: now)
+            if let featured {
+                // 지금 탈 만한 길 하나. 이 화면의 색 판이다.
+                Section {
+                    TicketView(route: featured, option: model.previewRoute(for: featured), now: now) {
+                        model.startFavorite(featured)
+                    } edit: {
+                        editingFavorite = featured
                     }
-                    .onBlock()
+                    .zoomSource(featured.id, in: favoriteSpace)
+                    .contextMenu { favoriteMenu(featured) }
+                    .padding(.horizontal, -CardSlice.overhang)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .animation(.snappy, value: featured.id)
                 }
-            } footer: {
-                if model.departure == nil {
-                    Text("처음이라면 출발역부터 정해 주세요. 한 번 정하면 기억해 둡니다.").note()
+            } else {
+                // 즐겨찾기가 아직 없으면 어디서 어디로 갈지가 색 판이다.
+                Section {
+                    CardRows(color: Theme.blockRoute, rule: Theme.blockRule, outlined: Theme.spec.blocksFollowScheme) {
+                        placeRows(onBlock: true).onBlock()
+                    }
+                } footer: {
+                    if model.departure == nil {
+                        Text("처음이라면 출발역부터 정해 주세요. 한 번 정하면 기억해 둡니다.").note()
+                    }
                 }
             }
 
             Section {
-                // 출발·도착이나 최근 목록처럼 카드 안에 넣어, 어디까지가 즐겨찾기인지 보이게 한다.
-                CardRows(insets: EdgeInsets()) {
-                    shortcuts
-                        // 옆으로 미는 줄이 카드의 둥근 모서리 밖으로 비치지 않게 한다.
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous))
-                        .padding(.horizontal, -CardSlice.overhang)
+                CardRows {
+                    ForEach(model.favorites.filter { $0.id != featured?.id }) { route in
+                        Button {
+                            model.startFavorite(route)
+                        } label: {
+                            FavoriteRow(route: route, option: model.previewRoute(for: route))
+                        }
+                        .zoomSource(route.id, in: favoriteSpace)
+                        .contextMenu { favoriteMenu(route) }
+                        .swipeActions(edge: .trailing) {
+                            Button("빼기", systemImage: "star.slash", role: .destructive) { model.deleteFavorite(route) }
+                            Button("편집", systemImage: "pencil") { editingFavorite = route }
+                        }
+                        .accessibilityHint("이 경로로 안내를 시작합니다")
+                    }
+                    Button {
+                        editingFavorite = FavoriteRoute(from: "", to: "")
+                    } label: {
+                        Label("경로 추가", systemImage: "plus")
+                            .font(Theme.font(.body).weight(.medium))
+                            .foregroundStyle(Theme.ink)
+                            .padding(.vertical, 4)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("즐겨찾기에 경로 추가")
                 }
             } header: {
-                HStack {
-                    Text("즐겨찾기").sectionTitle()
-                    Spacer()
-                    // 길게 누르는 방법을 몰라도 경로를 고칠 수 있게 눈에 보이는 단추를 둔다.
-                    if !model.favorites.isEmpty {
-                        Menu {
-                            ForEach(model.favorites) { route in
-                                Button {
-                                    editingFavorite = route
-                                } label: {
-                                    Text(route.title)
-                                    if let detail = route.detail { Text(detail) }
-                                }
-                            }
-                        } label: {
-                            Label("편집", systemImage: "pencil")
-                                .labelStyle(.titleAndIcon)
-                                .headerPill()
-                        }
-                    }
-                }
-                .pillAtCardEdge()
-                .padding(.bottom, 4)
+                Text(featured == nil ? "즐겨찾기" : "다른 길").sectionTitle()
+                    .padding(.bottom, 4)
             } footer: {
-                Text("누르면 그 경로로 바로 안내를 시작합니다. 길게 눌러도 고치거나 뺄 수 있습니다.").finePrint()
+                Text(featured == nil
+                     ? "늘 타는 길을 넣어 두면 출발역과 도착역이 적힌 승차권으로 맨 위에 올라옵니다."
+                     : "누르면 그 경로로 바로 안내를 시작합니다. 옆으로 밀거나 길게 눌러 고치거나 뺄 수 있습니다.").finePrint()
+            }
+
+            if featured != nil {
+                // 즐겨찾기에 없는 곳으로 갈 때. 색 판은 승차권 하나뿐이므로 여기는 보통 카드로 둔다.
+                Section {
+                    CardRows {
+                        placeRows(onBlock: false)
+                    }
+                } header: {
+                    Text("다른 곳으로").sectionTitle()
+                        .padding(.bottom, 4)
+                }
             }
 
             if !model.recents.isEmpty {
@@ -277,16 +308,19 @@ struct HomeView: View {
         .contentMargins(.top, 8, for: .scrollContent)
     }
 
-    // MARK: - 출발 · 경유 · 도착
+    // MARK: - 출발 · 도착
 
-    private var departureRow: some View {
+    /// 출발역과 도착역을 정하는 두 줄. 색 판 위에 놓일 때와 보통 카드에 놓일 때 글씨 색만 다르다.
+    @ViewBuilder
+    private func placeRows(onBlock: Bool) -> some View {
+        let ink = onBlock ? Theme.onBlock : Theme.ink
         HStack(spacing: 8) {
             Button {
                 stack.append(.search(.departure))
             } label: {
                 placeRow(symbol: "smallcircle.filled.circle",
                          title: model.departure != nil && model.departureIsAuto ? "출발 · 가까운 역" : "출발",
-                         value: model.departure, placeholder: "출발역 선택")
+                         value: model.departure, placeholder: "출발역 선택", ink: ink)
             }
             .buttonStyle(PressableButtonStyle())
 
@@ -299,10 +333,21 @@ struct HomeView: View {
                     Image(systemName: "location.fill")
                 }
             }
-            .buttonStyle(CircleIconButtonStyle(size: 38, onBlock: true))
+            .buttonStyle(CircleIconButtonStyle(size: 38, onBlock: onBlock))
             .disabled(model.isLocating)
             .accessibilityLabel("현재 위치에서 가까운 역을 출발역으로")
         }
+        Button {
+            searching = true
+        } label: {
+            placeRow(symbol: "mappin.and.ellipse", title: "도착", value: nil, placeholder: "도착역 검색", ink: ink)
+        }
+    }
+
+    @ViewBuilder
+    private func favoriteMenu(_ route: FavoriteRoute) -> some View {
+        Button("편집", systemImage: "pencil") { editingFavorite = route }
+        Button("즐겨찾기에서 빼기", systemImage: "star.slash", role: .destructive) { model.deleteFavorite(route) }
     }
 
     /// 경로를 정하는 한 줄: 아이콘, 작은 이름표, 역 이름(없으면 할 일), 노선 배지.
@@ -322,12 +367,12 @@ struct HomeView: View {
     }
 
     /// 정한 역은 굵게, 아직 정하지 않은 자리는 가늘게 적어 굵기로 구분한다.
-    private func placeRow(symbol: String, title: String, value: String?, placeholder: String) -> some View {
+    private func placeRow(symbol: String, title: String, value: String?, placeholder: String, ink: Color) -> some View {
         let lines = value.map(StationDirectory.lines(of:)) ?? []
         return HStack(spacing: 14) {
             Image(systemName: symbol)
                 .font(Theme.font(.body).weight(.medium))
-                .foregroundStyle(Theme.onBlock)
+                .foregroundStyle(ink)
                 .frame(width: 24)
             // 글씨가 크거나 노선이 많아 자리가 모자라면 배지를 줄인다.
             ViewThatFits(in: .horizontal) {
@@ -339,7 +384,7 @@ struct HomeView: View {
                             Text(value ?? placeholder)
                                 .font(Theme.font(.title3).weight(value == nil ? Theme.detailWeight : .semibold))
                                 .tracking(-0.2)
-                                .foregroundStyle(Theme.onBlock)
+                                .foregroundStyle(ink)
                         }
                         .lineLimit(1)
                         .fixedSize(horizontal: count > 0, vertical: false)
@@ -355,58 +400,6 @@ struct HomeView: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title), \(value ?? placeholder)")
-    }
-
-    // MARK: - 즐겨찾기 경로
-
-    private var shortcuts: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 14) {
-                ForEach(model.favorites) { route in
-                    // 도착역의 노선 색으로 칠하고, 어디서 떠나는지는 아래에 작게 적는다.
-                    let line = StationDirectory.lines(of: route.to).first
-                    Button {
-                        model.startFavorite(route)
-                    } label: {
-                        Shortcut(title: route.to, subtitle: "\(route.from) 출발") {
-                            Group {
-                                if route.alarmSummary != nil {
-                                    Image(systemName: "alarm.fill").font(Theme.font(.title3))
-                                } else if let line, line.badge.count <= 2 {
-                                    Text(line.badge).font(Theme.font(.title3).weight(.semibold))
-                                } else {
-                                    Image(systemName: "tram.fill").font(Theme.font(.title3))
-                                }
-                            }
-                            .foregroundStyle(line?.onBadge ?? .white)
-                        } background: {
-                            line?.badgeColor ?? Color.gray
-                        }
-                    }
-                    .buttonStyle(PressableButtonStyle())
-                    .zoomSource(route.id, in: favoriteSpace)
-                    .contextMenu {
-                        Button("편집", systemImage: "pencil") { editingFavorite = route }
-                        Button("즐겨찾기에서 빼기", systemImage: "star.slash", role: .destructive) { model.deleteFavorite(route) }
-                    }
-                    .accessibilityLabel("\(route.from)에서 \(route.to)\(route.detail.map { ", \($0)" } ?? "")")
-                    .accessibilityHint("이 경로로 안내를 시작합니다")
-                }
-                Button {
-                    editingFavorite = FavoriteRoute(from: "", to: "")
-                } label: {
-                    Shortcut(title: "추가", subtitle: nil) {
-                        Image(systemName: "plus").font(Theme.font(.title3).weight(.medium)).foregroundStyle(Theme.ink)
-                    } background: {
-                        Theme.canvas
-                    }
-                }
-                .buttonStyle(PressableButtonStyle())
-                .accessibilityLabel("즐겨찾기에 경로 추가")
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 16)
-        }
     }
 
     private var dataNotice: String? {
@@ -430,43 +423,6 @@ private struct TripCover: View {
         .onChange(of: model.trip?.id, initial: true) {
             if let trip = model.trip { last = trip }
         }
-    }
-}
-
-/// 동그란 바로 가기 하나: 동그라미, 그 아래 이름과 작은 설명.
-private struct Shortcut<Symbol: View, Background: ShapeStyle>: View {
-    let title: String
-    let subtitle: String?
-    @ViewBuilder var symbol: Symbol
-    var background: () -> Background
-    /// 글씨를 키우면 이름이 들어갈 자리도 함께 넓힌다.
-    @ScaledMetric(relativeTo: .footnote) private var width: CGFloat = 70
-
-    var body: some View {
-        VStack(spacing: 7) {
-            symbol
-                .frame(width: 60, height: 60)
-                .background(background(), in: Circle())
-                // 카드 위에서 빈 동그라미의 테두리가 흐려지지 않게 가는 선을 두른다.
-                .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
-            VStack(spacing: 2) {
-                Text(title)
-                    .font(Theme.font(.footnote).weight(.medium))
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                    .minimumScaleFactor(0.8)
-                if let subtitle {
-                    Text(subtitle)
-                        .font(Theme.font(.caption2).monospaced())
-                        .foregroundStyle(Theme.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-            }
-        }
-        .frame(width: max(width, 70))
-        .contentShape(Rectangle())
     }
 }
 

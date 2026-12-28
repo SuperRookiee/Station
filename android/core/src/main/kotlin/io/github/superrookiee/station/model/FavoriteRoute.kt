@@ -46,9 +46,27 @@ data class FavoriteRoute(
             return "$days $period $shown:${minute.toString().padStart(2, '0')}"
         }
 
+    // 오늘(`weekday`, 달력 기준 1…7) `minuteOfDay`에서 이 경로의 알림 시각까지 몇 분 떨어져 있는지. 오늘 울리는 알림이 없으면 null.
+    fun alarmDistance(weekday: Int, minuteOfDay: Int): Int? =
+        if (alarm && weekday in weekdays) kotlin.math.abs(minuteOfDay - (hour * 60 + minute)) else null
+
     companion object {
         val weekdayOrder = listOf(2, 3, 4, 5, 6, 7, 1)
         val weekdayNames = mapOf(1 to "일", 2 to "월", 3 to "화", 4 to "수", 5 to "목", 6 to "금", 7 to "토")
+
+        // 홈 맨 위의 승차권으로 올릴 경로.
+        // 지금 있는 역에서 떠나는 길을 먼저 보고, 그 안에서는 오늘 알림 시각이 지금과 가장 가까운 길을 고른다.
+        // 새로 기록하는 것 없이 이미 저장된 것만으로 "지금 탈 길"을 짐작하려는 것이다. 비기면 목록의 순서를 따른다.
+        fun featured(routes: List<FavoriteRoute>, departure: String?, weekday: Int, minuteOfDay: Int): FavoriteRoute? {
+            val here = departure?.let(SubwayLine::transferKey)
+            return routes.withIndex().minWithOrNull(
+                compareBy<IndexedValue<FavoriteRoute>>(
+                    { if (here != null && SubwayLine.transferKey(it.value.from) == here) 0 else 1 },
+                    { it.value.alarmDistance(weekday, minuteOfDay) ?: Int.MAX_VALUE },
+                    { it.index },
+                ),
+            )?.value
+        }
 
         @Serializable
         private data class Old(

@@ -5,10 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,9 +22,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,6 +34,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -59,8 +56,11 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.superrookiee.station.AppModel
 import io.github.superrookiee.station.LocationFinder
 import io.github.superrookiee.station.Screen
+import io.github.superrookiee.station.model.FavoriteRoute
 import io.github.superrookiee.station.model.StationDirectory
 import io.github.superrookiee.station.service.SeoulTrainService
+import java.time.ZonedDateTime
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeScreen(model: AppModel) {
@@ -201,9 +201,12 @@ private fun BarIcon(icon: ImageVector, description: String, onClick: () -> Unit)
 @Composable
 private fun HomeList(model: AppModel, onSearchDestination: () -> Unit) {
     val p = LocalPalette.current
-    // 위치 권한을 아직 받지 않았으면 단추를 눌렀을 때 묻는다.
-    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        if (granted.values.any { it }) model.detectDeparture(userInitiated = true) else model.locationDenied()
+    // 승차권에 적는 시각과, 어느 경로를 승차권으로 올릴지를 정하는 지금 시각. 홈을 켜 둔 채로 있어도 묵지 않게 한다.
+    val now by produceState(ZonedDateTime.now()) {
+        while (true) {
+            delay(30_000)
+            value = ZonedDateTime.now()
+        }
     }
 
     LazyColumn(
@@ -231,101 +234,71 @@ private fun HomeList(model: AppModel, onSearchDestination: () -> Unit) {
             }
         }
 
-        // 어디서 어디로 갈지. 이 화면의 색 판이다.
-        item(key = "route") {
-            CardRows(color = p.blockRoute, rule = p.blockRule, ruleInset = CardMetrics.padding + 38.dp, outlined = p.blocksFollowScheme) {
-                row {
-                    PlaceRow(
-                        Icons.Origin,
-                        if (model.departure != null && model.departureIsAuto) "출발 · 가까운 역" else "출발",
-                        model.departure, "출발역 선택",
-                        trailing = {
-                            if (model.isLocating) {
-                                Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(Modifier.size(20.dp), color = p.onBlock, strokeWidth = 2.dp)
-                                }
-                            } else {
-                                CircleIconButton(Icons.NearMe, "현재 위치에서 가까운 역을 출발역으로", size = 38.dp, onBlock = true) {
-                                    if (model.locationAuthorized) model.detectDeparture(userInitiated = true) else askLocation.launch(LocationFinder.permissions)
-                                }
-                            }
-                        },
-                    ) { model.stack.add(Screen.Search(Screen.SearchPurpose.DEPARTURE)) }
-                }
-                row { PlaceRow(Icons.Place, "도착", null, "도착역 검색", onClick = onSearchDestination) }
+        val featured = FavoriteRoute.featured(model.favorites, model.departure, now.dayOfWeek.value % 7 + 1, now.hour * 60 + now.minute)
+        if (featured != null) {
+            // 지금 탈 만한 길 하나. 이 화면의 색 판이다.
+            item(key = "ticket") {
+                Ticket(
+                    featured, model.previewRoute(featured), now,
+                    onStart = { model.startFavorite(featured) },
+                    onEdit = { model.stack.add(Screen.FavoriteEdit(featured.id)) },
+                )
             }
-            if (model.departure == null) GroupNote("처음이라면 출발역부터 정해 주세요. 한 번 정하면 기억해 둡니다.")
+        } else {
+            // 즐겨찾기가 아직 없으면 어디서 어디로 갈지가 색 판이다.
+            item(key = "route") {
+                PlaceRows(model, onBlock = true, onSearchDestination)
+                if (model.departure == null) GroupNote("처음이라면 출발역부터 정해 주세요. 한 번 정하면 기억해 둡니다.")
+            }
         }
 
         item(key = "favorites") {
-            Row(Modifier.fillMaxWidth().padding(start = CardMetrics.padding, top = 26.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("즐겨찾기", Modifier.weight(1f).semantics { heading() })
-                // 길게 누르는 방법을 몰라도 경로를 고칠 수 있게 눈에 보이는 단추를 둔다.
-                if (model.favorites.isNotEmpty()) {
-                    var menu by remember { mutableStateOf(false) }
-                    Box {
-                        HeaderPill("편집", Modifier.clip(CircleShape).clickable(role = Role.Button) { menu = true }, icon = Icons.Edit)
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            for (route in model.favorites) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Column {
-                                            Label(route.title)
-                                            route.detail?.let { Label(it, TextSize.caption) }
-                                        }
-                                    },
-                                    onClick = { menu = false; model.stack.add(Screen.FavoriteEdit(route.id)) },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            // 출발·도착이나 최근 목록처럼 카드 안에 넣어, 어디까지가 즐겨찾기인지 보이게 한다.
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .card(p.row)
-                    .horizontalScroll(rememberScrollState())
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
+            SectionTitle(
+                if (featured == null) "즐겨찾기" else "다른 길",
+                Modifier.padding(start = CardMetrics.padding, top = 26.dp, bottom = 10.dp).semantics { heading() },
+            )
+            CardRows {
                 for (route in model.favorites) {
-                    // 도착역의 노선 색으로 칠하고, 어디서 떠나는지는 아래에 작게 적는다.
-                    val line = StationDirectory.lines(route.to).firstOrNull()
-                    Shortcut(
-                        title = route.to,
-                        subtitle = "${route.from} 출발",
-                        background = line?.let { rgb(it.hex) } ?: Color.Gray,
-                        description = "${route.from}에서 ${route.to}${route.detail?.let { ", $it" } ?: ""}, 이 경로로 안내를 시작합니다",
-                        onClick = { model.startFavorite(route) },
-                        menu = listOf("편집" to { model.stack.add(Screen.FavoriteEdit(route.id)); Unit }, "즐겨찾기에서 빼기" to { model.deleteFavorite(route) }),
-                    ) {
-                        val tint = if (line?.darkTextOnBadge == true) Color.Black else Color.White
-                        if (route.alarmSummary != null) {
-                            Icon(Icons.Clock, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
-                        } else if (line != null && line.badge.length <= 2) {
-                            Label(line.badge, TextSize.title3, FontWeight.SemiBold, tint)
-                        } else {
-                            Icon(Icons.Train, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
-                        }
+                    if (route.id == featured?.id) continue
+                    row {
+                        FavoriteRow(
+                            route, model.previewRoute(route),
+                            onStart = { model.startFavorite(route) },
+                            onEdit = { model.stack.add(Screen.FavoriteEdit(route.id)) },
+                            onDelete = { model.deleteFavorite(route) },
+                        )
                     }
                 }
-                Shortcut(
-                    title = "추가",
-                    subtitle = null,
-                    background = p.canvas,
-                    description = "즐겨찾기에 경로 추가",
-                    onClick = { model.stack.add(Screen.FavoriteEdit(null)) },
-                ) {
-                    Icon(Icons.Add, contentDescription = null, tint = p.ink, modifier = Modifier.size(24.dp))
+                row {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button, onClickLabel = "즐겨찾기에 경로 추가") { model.stack.add(Screen.FavoriteEdit(null)) }
+                            .padding(horizontal = CardMetrics.padding, vertical = 15.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Add, contentDescription = null, tint = p.ink, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Label("경로 추가", TextSize.body, FontWeight.Medium)
+                    }
                 }
             }
             FinePrint(
-                "누르면 그 경로로 바로 안내를 시작합니다. 길게 눌러도 고치거나 뺄 수 있습니다.",
+                if (featured == null) {
+                    "늘 타는 길을 넣어 두면 출발역과 도착역이 적힌 승차권으로 맨 위에 올라옵니다."
+                } else {
+                    "누르면 그 경로로 바로 안내를 시작합니다. 길게 누르면 고치거나 뺄 수 있습니다."
+                },
                 Modifier.padding(start = CardMetrics.padding, end = CardMetrics.padding, top = 8.dp),
             )
+        }
+
+        if (featured != null) {
+            // 즐겨찾기에 없는 곳으로 갈 때. 색 판은 승차권 하나뿐이므로 여기는 보통 카드로 둔다.
+            item(key = "route") {
+                SectionTitle("다른 곳으로", Modifier.padding(start = CardMetrics.padding, top = 26.dp, bottom = 10.dp).semantics { heading() })
+                PlaceRows(model, onBlock = false, onSearchDestination)
+            }
         }
 
         if (model.recents.isNotEmpty()) {
@@ -374,6 +347,43 @@ private fun HomeList(model: AppModel, onSearchDestination: () -> Unit) {
     }
 }
 
+// 출발역과 도착역을 정하는 두 줄. 색 판 위에 놓일 때와 보통 카드에 놓일 때 글씨 색만 다르다.
+@Composable
+private fun PlaceRows(model: AppModel, onBlock: Boolean, onSearchDestination: () -> Unit) {
+    val p = LocalPalette.current
+    val ink = if (onBlock) p.onBlock else p.ink
+    // 위치 권한을 아직 받지 않았으면 단추를 눌렀을 때 묻는다.
+    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+        if (granted.values.any { it }) model.detectDeparture(userInitiated = true) else model.locationDenied()
+    }
+    CardRows(
+        color = if (onBlock) p.blockRoute else p.row,
+        rule = if (onBlock) p.blockRule else p.hairline,
+        ruleInset = CardMetrics.padding + 38.dp,
+        outlined = !onBlock || p.blocksFollowScheme,
+    ) {
+        row {
+            PlaceRow(
+                Icons.Origin,
+                if (model.departure != null && model.departureIsAuto) "출발 · 가까운 역" else "출발",
+                model.departure, "출발역 선택", ink,
+                trailing = {
+                    if (model.isLocating) {
+                        Box(Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(Modifier.size(20.dp), color = ink, strokeWidth = 2.dp)
+                        }
+                    } else {
+                        CircleIconButton(Icons.NearMe, "현재 위치에서 가까운 역을 출발역으로", size = 38.dp, onBlock = onBlock) {
+                            if (model.locationAuthorized) model.detectDeparture(userInitiated = true) else askLocation.launch(LocationFinder.permissions)
+                        }
+                    }
+                },
+            ) { model.stack.add(Screen.Search(Screen.SearchPurpose.DEPARTURE)) }
+        }
+        row { PlaceRow(Icons.Place, "도착", null, "도착역 검색", ink, onClick = onSearchDestination) }
+    }
+}
+
 // 경로를 정하는 한 줄: 아이콘, 작은 이름표, 역 이름(없으면 할 일), 노선 배지.
 // 정한 역은 굵게, 아직 정하지 않은 자리는 가늘게 적어 굵기로 구분한다.
 @Composable
@@ -382,6 +392,7 @@ private fun PlaceRow(
     title: String,
     value: String?,
     placeholder: String,
+    ink: Color,
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
@@ -398,12 +409,12 @@ private fun PlaceRow(
             Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = "$title, ${value ?: placeholder}" },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, contentDescription = null, tint = p.onBlock, modifier = Modifier.size(24.dp))
+            Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f).clearAndSetSemantics {}) {
-                Eyebrow(title, color = p.onBlock)
+                Eyebrow(title, color = ink)
                 Spacer(Modifier.size(3.dp))
-                Label(value ?: placeholder, TextSize.title3, if (value == null) p.detailWeight else FontWeight.SemiBold, p.onBlock, maxLines = 1)
+                Label(value ?: placeholder, TextSize.title3, if (value == null) p.detailWeight else FontWeight.SemiBold, ink, maxLines = 1)
             }
             Spacer(Modifier.width(8.dp))
             Row(Modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -444,53 +455,6 @@ private fun RecentRow(model: AppModel, station: String) {
                 )
             }
             DropdownMenuItem(text = { Label("지우기") }, onClick = { menu = false; model.removeRecent(station) })
-        }
-    }
-}
-
-// 동그란 바로 가기 하나: 동그라미, 그 아래 이름과 작은 설명. 길게 누르면 `menu`의 항목이 뜬다.
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun Shortcut(
-    title: String,
-    subtitle: String?,
-    background: Color,
-    description: String,
-    onClick: () -> Unit,
-    menu: List<Pair<String, () -> Unit>> = emptyList(),
-    symbol: @Composable () -> Unit,
-) {
-    val p = LocalPalette.current
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Column(
-            Modifier
-                .width(70.dp)
-                .clip(RoundedCornerShape(p.radiusSmall))
-                .combinedClickable(
-                    role = Role.Button,
-                    onLongClick = if (menu.isEmpty()) null else ({ open = true }),
-                    onClick = onClick,
-                )
-                .semantics(mergeDescendants = true) { contentDescription = description },
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            // 카드 위에서 빈 동그라미의 테두리가 흐려지지 않게 가는 선을 두른다.
-            Box(
-                Modifier.size(60.dp).clip(CircleShape).background(background).border(1.dp, p.hairline, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) { symbol() }
-            Spacer(Modifier.size(7.dp))
-            Label(title, TextSize.footnote, FontWeight.Medium, maxLines = 2, modifier = Modifier.clearAndSetSemantics {})
-            if (subtitle != null) {
-                Spacer(Modifier.size(2.dp))
-                Label(subtitle, TextSize.caption2, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
-            }
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            for ((label, action) in menu) {
-                DropdownMenuItem(text = { Label(label) }, onClick = { open = false; action() })
-            }
         }
     }
 }
