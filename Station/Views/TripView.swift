@@ -222,10 +222,44 @@ struct TripView: View {
 
     /// 구간 탭, 빠른 환승, 그리고 열차가 올라간 노선.
     private var trackCard: some View {
-        let shown = shownLeg, leg = tracker.legs[shown]
+        let shown = shownLeg
         return VStack(alignment: .leading, spacing: 14) {
             if tracker.legs.count > 1 { legTabs }
 
+            // 구간마다 글의 길이와 줄 수가 달라도 탭을 바꿀 때 카드 높이가 변하지 않게,
+            // 모든 구간의 것을 겹쳐 놓아 가장 큰 것만큼 자리를 잡고 보고 있는 구간만 드러낸다.
+            ZStack(alignment: .topLeading) {
+                ForEach(tracker.legs.indices, id: \.self) { index in
+                    legHeader(index)
+                        .opacity(index == shown ? 1 : 0)
+                        .accessibilityHidden(index != shown)
+                }
+            }
+
+            TrainTrack(tracker: tracker, legIndex: shown)
+
+            ZStack(alignment: .topLeading) {
+                ForEach(tracker.legs.indices, id: \.self) { index in
+                    Text(trackHint(index))
+                        .font(Theme.font(.caption))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .opacity(index == shown ? 1 : 0)
+                        .accessibilityHidden(index != shown)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .foregroundStyle(Theme.ink)
+        .padding(.vertical, 16)
+        .hairlineCard()
+        .padding(.horizontal)
+    }
+
+    /// 구간 하나의 설명: 노선과 방면, 정거장 수, 실시간 표시, 그리고 타고 있는 구간이면 빠른 환승.
+    private func legHeader(_ index: Int) -> some View {
+        let leg = tracker.legs[index]
+        return VStack(alignment: .leading, spacing: 14) {
             // 한 줄에 다 들어가면 한 줄로, 글씨가 커서 넘치면 실시간 표시를 아랫줄로 내린다.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
@@ -245,7 +279,7 @@ struct TripView: View {
             }
             .padding(.horizontal, 16)
 
-            if shown == tracker.legIndex, let door = tracker.fastTransferDoor {
+            if index == tracker.legIndex, let door = tracker.fastTransferDoor {
                 HStack(spacing: 6) {
                     Image(systemName: "figure.walk")
                     Text("빠른 환승 ") + Text(door).fontWeight(.semibold).monospacedDigit() + Text(" · \(FastTransfer.describe(door))")
@@ -255,18 +289,8 @@ struct TripView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(tracker.leg.destName)역 빠른 환승은 \(FastTransfer.describe(door))")
             }
-
-            TrainTrack(tracker: tracker, legIndex: shown)
-
-            Text(trackHint(shown))
-                .font(Theme.font(.caption))
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 16)
         }
-        .foregroundStyle(Theme.ink)
-        .padding(.vertical, 16)
-        .hairlineCard()
-        .padding(.horizontal)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func legSummary(_ leg: Leg) -> some View {

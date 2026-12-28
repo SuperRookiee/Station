@@ -118,7 +118,10 @@ struct TrainTrack: View {
         let viaKey = tracker.via.map(SubwayLine.transferKey)
         return TimelineView(.periodic(from: .now, by: 1)) { context in
             let placed = place(trains, at: context.date)
-            let trackY = Self.trackY + (placed.contains { $0.raised } ? Self.raise : 0)
+            // 갈아타는 경로에서는 윗줄 자리를 늘 잡아 둔다. 보고 있지 않은 구간의 열차는 받아 두지 않으므로
+            // 그 구간이 딱지를 쌓을지 미리 알 수 없고, 자리를 그때그때 잡으면 구간 탭을 바꿀 때 카드 높이가 달라진다.
+            let stacked = tracker.legs.count > 1 || placed.contains { $0.raised }
+            let trackY = Self.trackY + (stacked ? Self.raise : 0)
             let mine = placed.first { $0.id == selected?.id }?.position
             // 색을 칠하는 구간: 고른 열차(없으면 타는 역)부터 내릴 역까지. 나머지는 회색으로 둔다.
             let from = min(max(mine ?? Double(boardAt), 0), Double(destAt))

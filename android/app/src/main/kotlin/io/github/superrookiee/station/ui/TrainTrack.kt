@@ -227,7 +227,10 @@ private fun Diagram(state: TripState, legIndex: Int, strip: List<Int>, now: Inst
     val viaKey = state.via?.let(SubwayLine::transferKey)
 
     val placed = place(state, legIndex, state.trains(legIndex), now)
-    val trackY by animateDpAsState(TRACK_Y + if (placed.any { it.raised }) RAISE else 0.dp, label = "track-y")
+    // 갈아타는 경로에서는 윗줄 자리를 늘 잡아 둔다. 보고 있지 않은 구간의 열차는 받아 두지 않으므로
+    // 그 구간이 딱지를 쌓을지 미리 알 수 없고, 자리를 그때그때 잡으면 구간 탭을 바꿀 때 카드 높이가 달라진다.
+    val stacked = state.legs.size > 1 || placed.any { it.raised }
+    val trackY by animateDpAsState(TRACK_Y + if (stacked) RAISE else 0.dp, label = "track-y")
     val mine = placed.firstOrNull { it.train.id == selected?.id }?.position
     // 색을 칠하는 구간: 고른 열차(없으면 타는 역)부터 내릴 역까지. 나머지는 회색으로 둔다.
     val from by animateFloatAsState(

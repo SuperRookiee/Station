@@ -477,15 +477,37 @@ private fun TrackCard(state: TripState, onPreview: (Int) -> Unit, onSelect: (Str
     val p = LocalPalette.current
     // 지금 노선 그림으로 보고 있는 구간
     val shown = (state.previewIndex ?: state.legIndex).coerceIn(0, state.legs.size - 1)
-    val leg = state.legs[shown]
     Column(
         Modifier.padding(horizontal = 16.dp).fillMaxWidth().hairlineCard().padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (state.legs.size > 1) LegTabs(state, shown, onPreview)
 
+        // 구간마다 글의 길이와 줄 수가 달라도 탭을 바꿀 때 카드 높이가 변하지 않게,
+        // 모든 구간의 것을 겹쳐 놓아 가장 큰 것만큼 자리를 잡고 보고 있는 구간만 드러낸다.
+        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            for (index in state.legs.indices) LegHeader(state, index, Modifier.shownOnly(index == shown))
+        }
+
+        TrainTrack(state, shown, onSelect = onSelect)
+
+        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            for (index in state.legs.indices) Label(trackHint(state, index), TextSize.caption, modifier = Modifier.shownOnly(index == shown))
+        }
+    }
+}
+
+// 자리는 차지하되 보이지 않게 한다. 화면 읽기에서도 뺀다.
+private fun Modifier.shownOnly(shown: Boolean): Modifier = if (shown) this else alpha(0f).clearAndSetSemantics {}
+
+// 구간 하나의 설명: 노선과 방면, 정거장 수, 실시간 표시, 그리고 타고 있는 구간이면 빠른 환승.
+@Composable
+private fun LegHeader(state: TripState, index: Int, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    val leg = state.legs[index]
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // 글씨가 커서 한 줄에 다 들어가지 않으면 구간 설명이 줄을 바꾼다.
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             LineBadge(leg.line, compact = true)
             Spacer(Modifier.width(8.dp))
             Label(
@@ -497,10 +519,10 @@ private fun TrackCard(state: TripState, onPreview: (Int) -> Unit, onSelect: (Str
         }
 
         val door = state.fastTransferDoor
-        if (shown == state.legIndex && door != null) {
+        if (index == state.legIndex && door != null) {
             val p2 = keepWords("빠른 환승 ")
             Row(
-                Modifier.padding(horizontal = 16.dp).clearAndSetSemantics {
+                Modifier.clearAndSetSemantics {
                     contentDescription = "${state.leg.destName}역 빠른 환승은 ${FastTransfer.describe(door)}"
                 },
                 verticalAlignment = Alignment.CenterVertically,
@@ -516,10 +538,6 @@ private fun TrackCard(state: TripState, onPreview: (Int) -> Unit, onSelect: (Str
                 )
             }
         }
-
-        TrainTrack(state, shown, onSelect = onSelect)
-
-        Label(trackHint(state, shown), TextSize.caption, modifier = Modifier.padding(horizontal = 16.dp))
     }
 }
 
