@@ -275,7 +275,7 @@ private fun HomeList(model: AppModel, onSearchDestination: () -> Unit) {
                     val route = tickets[page]
                     Ticket(
                         route, model.previewRoute(route), now,
-                        onStart = { model.startFavorite(route) },
+                        onStart = { model.startFavorite(route, autoPick = true) },
                         onEdit = { model.stack.add(Screen.FavoriteEdit(route.id)) },
                         onDelete = { model.deleteFavorite(route) },
                     )

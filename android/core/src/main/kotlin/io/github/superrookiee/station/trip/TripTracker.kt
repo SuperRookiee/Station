@@ -58,6 +58,8 @@ class TripTracker(
     // 위치 확인을 돌리는 곳
     private val scope: CoroutineScope,
     simple: Boolean = false,
+    // 늘 타는 경로에서는 역에 서서 누르므로, 목록에서 한 번 더 고르게 하지 않고 먼저 올 열차를 고른다.
+    autoPick: Boolean = false,
 ) {
     sealed interface Phase {
         // 탈 열차를 아직 고르지 않음
@@ -74,7 +76,7 @@ class TripTracker(
         data object Lost : Phase
     }
 
-    private val mutableState = MutableStateFlow(TripState(legs = legs, via = via, simple = simple))
+    private val mutableState = MutableStateFlow(TripState(legs = legs, via = via, simple = simple, autoPick = autoPick && !simple))
 
     // 화면에 그릴 지금 상태. 바뀔 때마다 새 값이 나간다.
     val state: StateFlow<TripState> = mutableState.asStateFlow()
@@ -229,7 +231,7 @@ class TripTracker(
             Phase.Waiting(saved.stops ?: 0)
         }
         s = s.copy(legIndex = saved.legIndex, trainNo = saved.trainNo, boarded = boarded, phase = phase,
-            simple = saved.simple, sleeping = boarded && saved.sleeping,
+            simple = saved.simple, autoPick = false, sleeping = boarded && saved.sleeping,
             recovering = boarded && !saved.simple, transferReadyAt = saved.transferReadyMillis?.let(Instant::ofEpochMilli),
             estimatedEnd = saved.estimatedEndMillis?.let(Instant::ofEpochMilli))
     }
@@ -396,7 +398,7 @@ class TripTracker(
         lastAnnouncedStation = null
         soonSent = false
         endSent = false
-        s = s.copy(transferReadyAt = null, estimatedEnd = null, recovering = false)
+        s = s.copy(transferReadyAt = null, autoPick = false, estimatedEnd = null, recovering = false)
         knownTrainIDs.clear()
         notifier.cancel(FALLBACK_ID)
         notifier.cancel(ARRIVAL_ID)
@@ -617,11 +619,14 @@ class TripTracker(
         }
     }
 
+    // 탈 열차를 스스로 고른다. 갈아탈 때는 걸어가는 시간 뒤에 올 열차를, 바로 떠날 때(`autoPick`)는 가장 먼저 올 열차를 고른다.
+    // 설 지 확신할 수 없는 급행은 건너뛴다. 마땅한 열차가 아직 없으면 다음 갱신에서 다시 본다.
     internal fun pickTransfer(now: Instant) {
-        val ready = s.transferReadyAt ?: return
+        val ready = s.transferReadyAt
+        if (ready == null && !s.autoPick) return
         if (trainNo != null || errorMessage != null) return
-        val pick = s.earliest(now, maxOf(0.0, seconds(now, ready))) ?: return
-        s = s.copy(transferReadyAt = null, trainNo = pick.id)
+        val pick = s.earliest(now, ready?.let { maxOf(0.0, seconds(now, it)) } ?: 0.0) ?: return
+        s = s.copy(transferReadyAt = null, autoPick = false, trainNo = pick.id)
         apply(pick.train)
         onUpdate?.invoke()
     }

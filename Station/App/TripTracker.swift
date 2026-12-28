@@ -60,6 +60,9 @@ final class TripTracker: Identifiable {
     private(set) var sleeping = false
     private(set) var recovering = false
     private(set) var transferReadyAt: Date?
+    /// 승차역으로 먼저 들어올 열차를 스스로 고를지. 즐겨찾기 승차권으로 바로 떠날 때 켜고, 열차가 정해지면 꺼진다.
+    /// 늘 타는 경로에서는 역에 서서 누르므로, 목록에서 한 번 더 고르게 하지 않는다.
+    private(set) var autoPick: Bool
     private var estimatedEnd: Date?
     /// 고른 열차가 보이는 동안 함께 보였던 열차 번호
     @ObservationIgnored private var knownTrainIDs: Set<String> = []
@@ -89,8 +92,10 @@ final class TripTracker: Identifiable {
     /// 따로 보고 있는 구간의 열차를 다시 받는 간격(초). 호출 한도를 아끼려고 지금 구간보다 느슨하게 본다.
     static let previewSeconds = 30.0
 
-    init(legs: [Leg], via: String? = nil, service: TrainService, settings: AppSettings, notifier: TripNotifying, simple: Bool = false) {
+    init(legs: [Leg], via: String? = nil, service: TrainService, settings: AppSettings, notifier: TripNotifying, simple: Bool = false,
+         autoPick: Bool = false) {
         self.simple = simple
+        self.autoPick = autoPick && !simple
         self.legs = legs
         self.via = via
         self.service = service
@@ -134,6 +139,7 @@ final class TripTracker: Identifiable {
         legIndex = saved.legIndex
         trainNo = saved.trainNo
         simple = saved.simple ?? false
+        autoPick = false
         boarded = (saved.trainNo != nil || simple && saved.estimatedEnd != nil) && saved.boarded
         sleeping = boarded && saved.sleeping == true
         soonSent = saved.soonSent
@@ -503,6 +509,7 @@ final class TripTracker: Identifiable {
         soonSent = false
         endSent = false
         transferReadyAt = nil
+        autoPick = false
         estimatedEnd = nil
         recovering = false
         knownTrainIDs = []
@@ -753,10 +760,13 @@ final class TripTracker: Identifiable {
             .min { wait($0, now: now) < wait($1, now: now) }
     }
 
+    /// 탈 열차를 스스로 고른다. 갈아탈 때는 걸어가는 시간 뒤에 올 열차를, 바로 떠날 때(`autoPick`)는 가장 먼저 올 열차를 고른다.
+    /// 설 지 확신할 수 없는 급행은 건너뛴다. 마땅한 열차가 아직 없으면 다음 갱신에서 다시 본다.
     func pickTransfer(now: Date) {
-        guard let ready = transferReadyAt, trainNo == nil, errorMessage == nil,
-              let pick = earliest(now: now, after: max(0, ready.timeIntervalSince(now))) else { return }
+        guard autoPick || transferReadyAt != nil, trainNo == nil, errorMessage == nil,
+              let pick = earliest(now: now, after: max(0, transferReadyAt?.timeIntervalSince(now) ?? 0)) else { return }
         transferReadyAt = nil
+        autoPick = false
         trainNo = pick.id
         apply(pick.train)
         onUpdate?()
@@ -911,6 +921,7 @@ extension TripTracker {
         }
         if recovering { return "\(leg.destName)역 도착 시각은 예상입니다. 열차 안에서 역 이름을 확인해 주세요." }
         if transferReadyAt != nil { return "환승 시간을 고려해 열차를 찾고 있어요. 직접 고를 수도 있어요." }
+        if autoPick { return "먼저 올 열차를 찾고 있어요. 직접 고를 수도 있어요." }
         switch phase {
         case .arrived:
             return "안내를 마쳤습니다. 좋은 하루 보내세요."

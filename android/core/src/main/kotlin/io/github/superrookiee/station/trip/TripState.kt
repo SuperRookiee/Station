@@ -27,6 +27,8 @@ data class TripState(
     val sleeping: Boolean = false,
     val recovering: Boolean = false,
     val transferReadyAt: Instant? = null,
+    // 승차역으로 먼저 들어올 열차를 스스로 고를지. 즐겨찾기 승차권으로 바로 떠날 때 켜고, 열차가 정해지면 꺼진다.
+    val autoPick: Boolean = false,
     val estimatedEnd: Instant? = null,
     val lastUpdated: Instant? = null,
     val errorMessage: String? = null,
@@ -291,6 +293,7 @@ data class TripState(
             }
             if (recovering) return "${leg.destName}역 도착 시각은 예상입니다. 열차 안에서 역 이름을 확인해 주세요."
             if (transferReadyAt != null) return "환승 시간을 고려해 열차를 찾고 있어요. 직접 고를 수도 있어요."
+            if (autoPick) return "먼저 올 열차를 찾고 있어요. 직접 고를 수도 있어요."
             if (phase == Phase.Arrived) return "안내를 마쳤습니다. 좋은 하루 보내세요."
             if (phase == Phase.Lost) return "이미 지나갔거나 운행 정보가 끊겼습니다. 아래에서 다른 열차를 골라 주세요."
             if (phase is Phase.Riding && phase.stops == 0) {

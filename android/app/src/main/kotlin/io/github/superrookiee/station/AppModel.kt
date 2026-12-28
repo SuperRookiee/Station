@@ -241,10 +241,11 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
         }
     }
 
-    fun startFavorite(route: FavoriteRoute) {
+    // `autoPick`이면 출발역으로 먼저 들어올 열차를 스스로 고른다. 홈의 승차권에서 바로 떠날 때 쓴다.
+    fun startFavorite(route: FavoriteRoute, autoPick: Boolean = false) {
         chooseDeparture(route.from)
         via = route.via
-        startTrip(route.to)
+        startTrip(route.to, autoPick)
     }
 
     // 즐겨찾기 경로의 알림을 눌러 앱을 열었을 때. 이미 안내 중이면 건드리지 않는다.
@@ -399,7 +400,10 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
     }
 
     // 저장된 출발역에서 `destination`까지 경로를 찾아 안내를 시작한다.
-    override fun startTrip(destination: String) {
+    override fun startTrip(destination: String) = startTrip(destination, autoPick = false)
+
+    fun startTrip(destination: String, autoPick: Boolean) {
+        autoPickTrip = autoPick
         val from = departure
         if (from == null) {
             alertMessage = "출발역을 먼저 정해 주세요."
@@ -434,12 +438,17 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
         begin(option)
     }
 
+    // 지금 안내가 탈 열차를 스스로 고르며 시작했는지. 열차를 고르기 전에 다른 경로로 바꿔도 이어 가려고 적어 둔다.
+    private var autoPickTrip = false
+
     private fun begin(option: RouteOption, restoring: TripTracker.Saved? = null) {
+        // 이미 열차를 골랐거나 직접 고르겠다고 선택을 푼 뒤에는 다시 스스로 고르지 않는다.
+        trip?.let { if (!it.state.value.autoPick) autoPickTrip = false }
         val simple = restoring?.simple ?: trip?.state?.value?.simple ?: simpleNextTrip
         simpleNextTrip = false
         trip?.stop()
         routeKind = option.kind
-        val tracker = TripTracker(option.legs, via, service, settings, notifier, viewModelScope, simple = simple)
+        val tracker = TripTracker(option.legs, via, service, settings, notifier, viewModelScope, simple = simple, autoPick = restoring == null && autoPickTrip)
         trip = tracker
         tracker.onUpdate = {
             if (trip === tracker) {

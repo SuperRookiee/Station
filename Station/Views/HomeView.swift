@@ -182,7 +182,7 @@ struct HomeView: View {
                             HStack(alignment: .top, spacing: 10) {
                                 ForEach(tickets) { route in
                                     TicketView(route: route, option: model.previewRoute(for: route), now: now) {
-                                        model.startFavorite(route)
+                                        model.startFavorite(route, autoPick: true)
                                     } edit: {
                                         editingFavorite = route
                                     }

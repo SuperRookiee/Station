@@ -334,11 +334,12 @@ final class AppModel {
         }
     }
 
-    func startFavorite(_ route: FavoriteRoute) {
+    /// `autoPick`이면 출발역으로 먼저 들어올 열차를 스스로 고른다. 홈의 승차권에서 바로 떠날 때 쓴다.
+    func startFavorite(_ route: FavoriteRoute, autoPick: Bool = false) {
         departure = route.from
         departureIsAuto = false
         via = route.via
-        startTrip(to: route.to)
+        startTrip(to: route.to, autoPick: autoPick)
     }
 
     private func favoritesChanged(askPermission: Bool) {
@@ -420,7 +421,8 @@ final class AppModel {
     }
 
     /// 저장된 출발역에서 `destination`까지 경로를 찾아 안내를 시작한다.
-    func startTrip(to destination: String) {
+    func startTrip(to destination: String, autoPick: Bool = false) {
+        autoPickTrip = autoPick
         guard let departure else {
             alertMessage = "출발역을 먼저 정해 주세요."
             return
@@ -459,13 +461,19 @@ final class AppModel {
         begin(option)
     }
 
+    /// 지금 안내가 탈 열차를 스스로 고르며 시작했는지. 열차를 고르기 전에 다른 경로로 바꿔도 이어 가려고 적어 둔다.
+    @ObservationIgnored private var autoPickTrip = false
+
     private func begin(_ option: RouteOption, restoring state: TripTracker.Saved? = nil) {
+        // 이미 열차를 골랐거나 직접 고르겠다고 선택을 푼 뒤에는 다시 스스로 고르지 않는다.
+        if let trip, !trip.autoPick { autoPickTrip = false }
         let simple = state?.simple ?? trip?.simple ?? simpleNextTrip
         simpleNextTrip = false
         trip?.stop()
         liveActivity.end()
         routeKind = option.kind
-        let tracker = TripTracker(legs: option.legs, via: via, service: service, settings: settings, notifier: notifier, simple: simple)
+        let tracker = TripTracker(legs: option.legs, via: via, service: service, settings: settings, notifier: notifier, simple: simple,
+                                  autoPick: state == nil && autoPickTrip)
         trip = tracker
         tracker.onUpdate = { [weak self, weak tracker] in
             guard let self, let tracker, self.trip === tracker else { return }

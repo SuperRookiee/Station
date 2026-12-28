@@ -237,6 +237,50 @@ final class TripAlertTests: XCTestCase {
         XCTAssertNil(tracker.transferReadyAt)
     }
 
+    func testAutoPickChoosesTheFirstTrainToArrive() async throws {
+        let option = try XCTUnwrap(RoutePlanner.options(from: "서현", to: "선릉").first)
+        let tracker = TripTracker(legs: option.legs, service: service, settings: settings, notifier: notifier, autoPick: true)
+        defer { tracker.stop() }
+        let leg = tracker.leg
+        let approach = leg.line.approach(to: leg.board, increasing: leg.increasing, count: 4)
+        func train(_ id: String, at station: Int, increasing: Bool) -> Train {
+            Train(id: id, stationIndex: station, status: .departed, increasing: increasing,
+                  terminus: "왕십리", isExpress: false, isLast: false, receivedAt: Date())
+        }
+        // 아직 받은 열차가 없으면 고르지 않고 기다린다.
+        tracker.pickTransfer(now: Date())
+        XCTAssertNil(tracker.trainNo)
+        XCTAssertTrue(tracker.autoPick)
+
+        service.trains = [train("먼", at: approach[0], increasing: leg.increasing),
+                          train("가까운", at: approach[approach.count - 1], increasing: leg.increasing),
+                          train("반대", at: approach[approach.count - 1], increasing: !leg.increasing)]
+        await tracker.refresh()
+        tracker.pickTransfer(now: Date())
+        XCTAssertEqual(tracker.trainNo, "가까운")
+        XCTAssertEqual(tracker.phase, .waiting(1))
+        XCTAssertFalse(tracker.autoPick)
+
+        // 사용자가 선택을 풀면 직접 고르겠다는 뜻이므로 다시 스스로 고르지 않는다.
+        tracker.clearTrain()
+        tracker.pickTransfer(now: Date())
+        XCTAssertNil(tracker.trainNo)
+    }
+
+    func testWithoutAutoPickTheUserChooses() async throws {
+        let option = try XCTUnwrap(RoutePlanner.options(from: "서현", to: "선릉").first)
+        let tracker = TripTracker(legs: option.legs, service: service, settings: settings, notifier: notifier)
+        defer { tracker.stop() }
+        let leg = tracker.leg
+        let near = try XCTUnwrap(leg.line.approach(to: leg.board, increasing: leg.increasing, count: 2).last)
+        service.trains = [Train(id: "N", stationIndex: near, status: .departed, increasing: leg.increasing,
+                                terminus: "왕십리", isExpress: false, isLast: false, receivedAt: Date())]
+        await tracker.refresh()
+        tracker.pickTransfer(now: Date())
+        XCTAssertNil(tracker.trainNo)
+        XCTAssertEqual(tracker.phase, .choosing)
+    }
+
     func testSimpleTripRestoresAndTransfersWithoutRequests() async throws {
         let legs = try XCTUnwrap(RoutePlanner.options(from: "서현", to: "강남", via: "수서").first?.legs)
         let tracker = TripTracker(legs: legs, service: service, settings: settings, notifier: notifier, simple: true)

@@ -469,6 +469,48 @@ class TripLoopTest {
     private val service = ScriptedService()
     private val settings = FixedSettings(alightStopsBefore = 1, stationAlerts = false)
 
+    @Test
+    fun autoPickChoosesTheFirstTrainToArrive() = runTest {
+        val legs = RoutePlanner.options("서현", "선릉").first().legs
+        val leg = legs[0]
+        val approach = leg.line.approach(leg.board, leg.increasing, 4)
+        val tracker = TripTracker(legs, service = service, settings = settings, notifier = notifier, scope = backgroundScope, autoPick = true)
+        // 아직 받은 열차가 없으면 고르지 않고 기다린다.
+        tracker.pickTransfer(Instant.now())
+        assertNull(tracker.trainNo)
+        assertTrue(tracker.state.value.autoPick)
+
+        service.trains = listOf(
+            train("먼", approach.first(), Train.Status.DEPARTED, leg.increasing, "왕십리"),
+            train("가까운", approach.last(), Train.Status.DEPARTED, leg.increasing, "왕십리"),
+            train("반대", approach.last(), Train.Status.DEPARTED, !leg.increasing, "왕십리"),
+        )
+        tracker.refresh()
+        tracker.pickTransfer(Instant.now())
+        assertEquals("가까운", tracker.trainNo)
+        assertEquals(Phase.Waiting(1), tracker.phase)
+        assertFalse(tracker.state.value.autoPick)
+
+        // 사용자가 선택을 풀면 직접 고르겠다는 뜻이므로 다시 스스로 고르지 않는다.
+        tracker.clearTrain()
+        tracker.pickTransfer(Instant.now())
+        assertNull(tracker.trainNo)
+        tracker.stop()
+    }
+
+    @Test
+    fun withoutAutoPickTheUserChooses() = runTest {
+        val legs = RoutePlanner.options("서현", "선릉").first().legs
+        val leg = legs[0]
+        val near = leg.line.approach(leg.board, leg.increasing, 2).last()
+        service.trains = listOf(train("N", near, Train.Status.DEPARTED, leg.increasing, "왕십리"))
+        val tracker = TripTracker(legs, service = service, settings = settings, notifier = notifier, scope = backgroundScope)
+        tracker.refresh()
+        tracker.pickTransfer(Instant.now())
+        assertNull(tracker.trainNo)
+        assertEquals(Phase.Choosing, tracker.phase)
+    }
+
     private fun train(id: String, at: Int, status: Train.Status, increasing: Boolean, terminus: String) =
         Train(id = id, stationIndex = at, status = status, increasing = increasing, terminus = terminus, isExpress = false, isLast = false, receivedAt = Instant.now())
 
