@@ -78,4 +78,5 @@ python3 Config/gen_android.py Config Station/Models/StationCoordinates.swift and
 - 주석, 화면 문구, 커밋 메시지는 한국어로 쓴다. 주석은 "~한다" 꼴의 평서문이고, 무엇을 하는지보다 왜 그렇게 하는지를 적는다.
 - 로직을 바꾸면 테스트를 함께 고친다. 시간에 기대는 로직은 `now`를 인자로 받아 테스트할 수 있게 한다(`TripTracker.pollSeconds`, `Express.stop` 참고).
 - 커밋과 푸시는 하지 않는다. 사용자가 직접 하므로 실행할 명령만 알려 준다.
+- 커밋 메시지에 `Co-Authored-By` 줄을 넣지 않는다. 메시지 초안이나 커밋 명령을 건넬 때도 마찬가지다. 이 줄이 있으면 GitHub가 그 계정을 기여자로 센다.
 - 사용자에게는 한국어로 답한다.
