@@ -42,8 +42,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -113,7 +111,7 @@ fun HomeScreen(model: AppModel, onTicketStart: (Rect) -> Unit) {
 
     Column(Modifier.fillMaxSize().background(p.canvas).safeDrawingPadding()) {
         // 위쪽 막대 대신 출발역을 적은 헤더를 둔다. 검색하는 동안에는 치워 결과를 넓게 보인다.
-        // 막대에 있던 노선도와 설정은 손이 닿기 쉬운 아래쪽 검색 칸 옆으로 옮겼다.
+        // 노선도와 내 경로는 손이 닿기 쉬운 아래쪽 검색 칸 옆에, 설정은 헤더의 GPS 옆에 둔다.
         AnimatedVisibility(!active) { HomeHeader(model) }
         Crossfade(active, Modifier.weight(1f), animationSpec = tween(180), label = "station-search") { showResults ->
             if (showResults) {
@@ -143,7 +141,8 @@ fun HomeScreen(model: AppModel, onTicketStart: (Rect) -> Unit) {
             AnimatedVisibility(!active, enter = expandHorizontally(tween(180)), exit = shrinkHorizontally(tween(180))) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CircleIconButton(Icons.Map, "노선도", size = 48.dp) { model.stack.add(Screen.Map) }
-                    CircleIconButton(Icons.Settings, "설정", size = 48.dp) { model.stack.add(Screen.Settings) }
+                    // 탑승 기록과 즐겨찾기 경로를 모아 둔 화면으로 간다.
+                    CircleIconButton(Icons.Star, "내 경로", size = 48.dp) { model.stack.add(Screen.Pass) }
                 }
             }
         }
@@ -253,52 +252,21 @@ private fun HomeList(model: AppModel, onTicketStart: (Rect) -> Unit) {
 
         val featured = FavoriteRoute.featured(model.favorites, model.departure, now.dayOfWeek.value % 7 + 1, now.hour * 60 + now.minute)
         if (featured != null) {
-            // 즐겨찾기 경로를 승차권 한 장씩으로 놓고 옆으로 넘긴다. 지금 탈 만한 경로가 맨 앞이다.
-            // 줄로 늘어놓으면 출발과 도착이 작아져 한눈에 읽히지 않으므로, 한 번에 한 장만 크게 보인다.
+            // 즐겨찾기 경로를 승차권으로 겹쳐 둔다. 지금 탈 만한 경로를 맨 앞에 두어 그 장만 다 보이게 한다.
+            // 줄로 늘어놓으면 출발과 도착이 작아져 한눈에 읽히지 않으므로, 장마다 큰 역 이름이 보이는 윗부분을 내민다.
             item(key = "tickets") {
-                val tickets = listOf(featured) + model.favorites.filter { it.id != featured.id }
-                val pager = rememberPagerState { tickets.size }
-                var previousDeparture by rememberSaveable { mutableStateOf(model.departure) }
-                LaunchedEffect(model.departure) {
-                    val changed = previousDeparture != model.departure
-                    previousDeparture = model.departure
-                    if (changed && !pager.isScrollInProgress && (!model.departureIsAuto || pager.currentPage == 0) &&
-                        model.departure?.let { SubwayLine.transferKey(it) } == SubwayLine.transferKey(featured.from)
-                    ) pager.animateScrollToPage(0)
-                }
-                // 장이 넘어간 것을 손끝으로도 알 수 있게 한다. 자주 넘기는 것이라 가장 약한 진동을 쓴다.
-                val haptics = LocalHapticFeedback.current
-                var settled by remember { mutableIntStateOf(pager.currentPage) }
-                LaunchedEffect(pager.currentPage) {
-                    if (pager.currentPage != settled) {
-                        settled = pager.currentPage
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-                }
-                HorizontalPager(
-                    pager,
-                    // 목록의 양옆 여백 밖으로 내밀어, 승차권이 화면 끝에서 끝까지 넘어가게 한다.
-                    Modifier.layout { measurable, constraints ->
-                        val extra = CardMetrics.margin.roundToPx()
-                        val placeable = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + extra * 2, maxWidth = constraints.maxWidth + extra * 2))
-                        layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
-                    },
-                    // 다음 장이 있으면 그 끝이 살짝 보이게 해서 넘길 수 있다는 것을 알린다.
-                    contentPadding = PaddingValues(start = CardMetrics.margin, end = if (tickets.size > 1) CardMetrics.margin + 22.dp else CardMetrics.margin, top = 2.dp, bottom = 6.dp),
-                    pageSpacing = 10.dp,
-                    verticalAlignment = Alignment.Top,
-                    key = { tickets[it].id },
-                ) { page ->
-                    val route = tickets[page]
+                val tickets = model.favorites.filter { it.id != featured.id } + featured
+                // 겹쳐 둔 승차권 가운데 꺼내 펼친 경로. null이면 모두 겹쳐 둔 상태다.
+                var pulled by rememberSaveable { mutableStateOf<String?>(null) }
+                TicketStack(tickets, pulled, { pulled = it }, Modifier.padding(top = 2.dp, bottom = 6.dp)) { route, full, onClick, clickLabel ->
                     var bounds by remember { mutableStateOf(Rect.Zero) }
                     Ticket(
                         route, model.previewRoute(route), now,
-                        modifier = Modifier.onGloballyPositioned { bounds = it.boundsInRoot() }.graphicsLayer {
-                            val distance = kotlin.math.abs(pager.getOffsetDistanceInPages(page)).coerceAtMost(1f)
-                            scaleX = 1f - distance * 0.04f
-                            scaleY = scaleX
-                        },
+                        modifier = Modifier.onGloballyPositioned { bounds = it.boundsInRoot() },
                         here = model.departure?.let { SubwayLine.transferKey(it) == SubwayLine.transferKey(route.from) } ?: false,
+                        interactive = full,
+                        onClick = onClick,
+                        onClickLabel = clickLabel,
                         onStart = {
                             model.startFavorite(route, autoPick = true)
                             if (model.trip != null && !bounds.isEmpty) onTicketStart(bounds)
@@ -311,20 +279,6 @@ private fun HomeList(model: AppModel, onTicketStart: (Rect) -> Unit) {
                     Modifier.fillMaxWidth().padding(start = CardMetrics.padding, top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (tickets.size > 1) {
-                        Row(
-                            Modifier.clearAndSetSemantics {
-                                contentDescription = "즐겨찾기 ${tickets.size}개 가운데 ${pager.currentPage + 1}번째. 옆으로 밀면 다른 경로가 나옵니다"
-                            },
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            repeat(tickets.size) { i ->
-                                val on = i == pager.currentPage
-                                val width by animateDpAsState(if (on) 18.dp else 6.dp, label = "ticket-dot")
-                                Box(Modifier.size(width, 6.dp).clip(CircleShape).background(p.ink.copy(alpha = if (on) 1f else 0.3f)))
-                            }
-                        }
-                    }
                     Spacer(Modifier.weight(1f))
                     HeaderPill(
                         "경로 추가",
@@ -334,7 +288,7 @@ private fun HomeList(model: AppModel, onTicketStart: (Rect) -> Unit) {
                 }
                 if (tickets.size > 1) {
                     FinePrint(
-                        "옆으로 밀면 다른 경로가 나옵니다. 길게 누르면 고치거나 뺄 수 있습니다.",
+                        "승차권을 누르면 그 경로만 꺼내 펼칩니다. 길게 누르면 고치거나 뺄 수 있습니다.",
                         Modifier.padding(start = CardMetrics.padding, end = CardMetrics.padding, top = 10.dp),
                     )
                 }
@@ -462,9 +416,6 @@ private fun HomeHeader(model: AppModel) {
             }
         }
         Spacer(Modifier.width(8.dp))
-        // 탑승 기록과 즐겨찾기 경로를 모아 둔 화면으로 간다.
-        CircleIconButton(Icons.Star, "내 경로", size = 44.dp) { model.stack.add(Screen.Pass) }
-        Spacer(Modifier.width(8.dp))
         if (model.isLocating) {
             Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(20.dp), color = p.ink, strokeWidth = 2.dp)
@@ -474,6 +425,8 @@ private fun HomeHeader(model: AppModel) {
                 if (model.locationAuthorized) model.detectDeparture(userInitiated = true) else askLocation.launch(LocationFinder.permissions)
             }
         }
+        Spacer(Modifier.width(8.dp))
+        CircleIconButton(Icons.Settings, "설정", size = 44.dp) { model.stack.add(Screen.Settings) }
     }
 }
 

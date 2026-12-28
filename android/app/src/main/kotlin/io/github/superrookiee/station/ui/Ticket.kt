@@ -173,6 +173,11 @@ fun Ticket(
     modifier: Modifier = Modifier,
     // 홈 헤더에 적힌 지금 출발역에서 떠나는 경로인지. 그러면 딱지를 붙여, 헤더의 역과 승차권의 역이 같은 곳임을 알린다.
     here: Boolean = false,
+    // 겹쳐 둔 묶음 안에서 가려진 장이면 false다. 그러면 안의 버튼이 눌리지 않는다.
+    interactive: Boolean = true,
+    // 장을 눌렀을 때 할 일과 그 설명. 겹쳐 둔 묶음에서 장을 꺼내고 넣는 데 쓴다.
+    onClick: (() -> Unit)? = null,
+    onClickLabel: String? = null,
     onStart: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -190,7 +195,8 @@ fun Ticket(
         TicketCard(
             Modifier.combinedClickable(
                 interactionSource = null, indication = null,
-                onLongClickLabel = "더 보기", onLongClick = { menu = true }, onClick = {},
+                onLongClickLabel = "더 보기", onLongClick = { menu = true },
+                onClickLabel = onClickLabel, onClick = { onClick?.invoke() },
             ),
             top = {
                 Column(Modifier.clearAndSetSemantics { contentDescription = spoken }, verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -218,14 +224,14 @@ fun Ticket(
                             .heightIn(min = 46.dp)
                             .clip(CircleShape)
                             .background(p.onBlock)
-                            .pressClickable(wash = p.blockRoute, enabled = option != null, onClickLabel = "이 경로로 안내를 시작합니다", onClick = onStart)
+                            .pressClickable(wash = p.blockRoute, enabled = option != null && interactive, onClickLabel = "이 경로로 안내를 시작합니다", onClick = onStart)
                             .alpha(if (option != null) 1f else 0.4f)
                             .padding(horizontal = 20.dp, vertical = 11.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Label(if (here) "이 경로로 출발" else "${route.from}에서 출발", TextSize.body, FontWeight.SemiBold, p.blockRoute)
                     }
-                    CircleIconButton(Icons.Edit, "이 경로 편집", size = 44.dp, onBlock = true, onClick = onEdit)
+                    CircleIconButton(Icons.Edit, "이 경로 편집", size = 44.dp, onBlock = true, onClick = { if (interactive) onEdit() })
                 }
             },
         )
