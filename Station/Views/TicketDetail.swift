@@ -109,38 +109,53 @@ struct TicketDetail: View {
     }
 }
 
+/// 경로 기준을 고르는 탭. 카드 상세와 안내 화면이 함께 쓴다.
+/// 따로 떨어진 단추 두 개가 아니라 한 띠 안의 칸으로 두어, 둘 중 하나를 고르는 것임이 보이고 자리도 덜 차지한다.
 struct RouteChoices: View {
     let options: [RouteOption]
     let selected: RouteOption.Kind?
     let choose: (RouteOption.Kind) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var space
 
     var body: some View {
         let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 8))
-            : AnyLayout(HStackLayout(spacing: 8))
+            ? AnyLayout(VStackLayout(spacing: 0))
+            : AnyLayout(HStackLayout(spacing: 0))
         layout {
             ForEach(options) { option in
                 let active = option.kind == selected
                 Button {
                     withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) { choose(option.kind) }
                 } label: {
-                    VStack(spacing: 3) {
-                        Text("\(option.minutes)분")
-                            .font(Theme.font(.title2).weight(.bold))
-                            .monospacedDigit()
-                        Text(option.transferText).font(Theme.font(.subheadline).weight(.medium))
+                    VStack(spacing: 1) {
+                        // 비교하는 것은 시간과 환승 횟수다. 경로의 종류는 그 아래에 작게 적는다.
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text("\(option.minutes)분")
+                                .font(Theme.font(.headline).weight(.bold))
+                                .monospacedDigit()
+                            Text(option.transferText).font(Theme.font(.footnote).weight(.medium))
+                        }
+                        Text(option.kind.shortTitle).font(Theme.font(.caption2))
                     }
                     .foregroundStyle(active ? Theme.onInk : Theme.ink)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(active ? Theme.ink : Theme.surfaceSoft, in: Capsule())
+                    .padding(.vertical, 7)
+                    .background {
+                        if active {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.ink)
+                                .matchedGeometryEffect(id: "selected", in: space)
+                        }
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableButtonStyle(feedback: .selection))
                 .accessibilityLabel("\(option.kind.title), 약 \(option.minutes)분, \(option.transferText)")
                 .accessibilityAddTraits(active ? .isSelected : [])
             }
         }
+        .padding(3)
+        .background(Theme.surfaceSoft, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
     }
 }

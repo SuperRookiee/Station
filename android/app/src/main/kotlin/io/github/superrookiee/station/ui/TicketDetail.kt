@@ -1,5 +1,9 @@
 package io.github.superrookiee.station.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -106,14 +110,17 @@ private fun Rule() {
     Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(LocalPalette.current.hairline))
 }
 
+// 경로 기준을 고르는 탭. 카드 상세와 안내 화면이 함께 쓴다.
+// 따로 떨어진 단추 두 개가 아니라 한 띠 안의 칸으로 두어, 둘 중 하나를 고르는 것임이 보이고 자리도 덜 차지한다.
 @Composable
 fun RouteChoices(options: List<RouteOption>, selected: RouteOption.Kind?, choose: (RouteOption.Kind) -> Unit) {
+    val track = Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(LocalPalette.current.surfaceSoft).padding(3.dp)
     if (LocalDensity.current.fontScale > 1.35f) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(track) {
             options.forEach { RouteChoice(it, it.kind == selected, Modifier.fillMaxWidth(), choose) }
         }
     } else {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(track) {
             options.forEach { RouteChoice(it, it.kind == selected, Modifier.weight(1f), choose) }
         }
     }
@@ -123,15 +130,20 @@ fun RouteChoices(options: List<RouteOption>, selected: RouteOption.Kind?, choose
 private fun RouteChoice(option: RouteOption, on: Boolean, modifier: Modifier, choose: (RouteOption.Kind) -> Unit) {
     val p = LocalPalette.current
     val ink = if (on) p.onInk else p.ink
+    val fill by animateColorAsState(if (on) p.ink else Color.Transparent, tween(200), label = "경로 탭")
     Column(
-        modifier.clip(CircleShape).background(if (on) p.ink else p.surfaceSoft)
+        modifier.clip(RoundedCornerShape(14.dp)).background(fill)
             .pressClickable(ink, onClickLabel = option.kind.title) { choose(option.kind) }
             .semantics(mergeDescendants = true) { selected = on }
-            .padding(horizontal = 8.dp, vertical = 12.dp),
+            .padding(horizontal = 8.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
-        Label("${option.minutes}분", TextSize.title2, FontWeight.Bold, ink)
-        Label(option.transferText, TextSize.subheadline, FontWeight.Medium, ink)
+        // 비교하는 것은 시간과 환승 횟수다. 경로의 종류는 그 아래에 작게 적는다.
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Label("${option.minutes}분", TextSize.body, FontWeight.Bold, ink, Modifier.alignByBaseline())
+            Label(option.transferText, TextSize.footnote, FontWeight.Medium, ink, Modifier.alignByBaseline())
+        }
+        Label(option.kind.shortTitle, TextSize.caption2, color = ink)
     }
 }

@@ -298,7 +298,7 @@ data class TripState(
         get() = if (simple && phase != Phase.Arrived) {
             if (boarded) "${leg.destName}역 도착 예상" else "${leg.boardName} → ${leg.destName} · ${leg.stops}정거장"
         } else if (recovering) "열차 위치를 다시 확인하고 있어요" else when (val phase = phase) {
-            Phase.Choosing -> "${leg.boardName}역에서 탈 열차를 골라 주세요"
+            Phase.Choosing -> "${leg.boardName}역에서 탑승할 열차를 골라 주세요"
             is Phase.Waiting -> if (phase.stops == 0) "열차가 들어오고 있어요" else "열차가 ${phase.stops}정거장 전에 있어요"
             is Phase.Riding -> when {
                 phase.stops > 0 -> "${currentStationLabel}은 $currentStationName"
@@ -327,8 +327,9 @@ data class TripState(
                 }
                 return "${destName}역입니다."
             }
+            // 역 이름이 길어도 한 줄에 들어가게 짧게 적는다. 어디서 갈아타는지는 아래의 노선 그림이 보여 준다.
             val final = "${destName}까지 ${stopsToFinal}정거장"
-            return if (isLastLeg) final else "환승역 ${leg.destName}까지 ${stopsToLegEnd}정거장 · $final"
+            return if (isLastLeg) final else "$final · 환승 ${legs.size - 1 - legIndex}회"
         }
 
     companion object {

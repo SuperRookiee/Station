@@ -75,9 +75,10 @@ data class RouteOption(
     val seconds: Double,
 ) {
     // `raw`는 설정에 저장하는 이름이다. iOS 앱과 같은 값을 쓴다.
-    enum class Kind(val raw: String, val title: String) {
-        FASTEST("fastest", "가장 빠른 경로"),
-        FEWEST_TRANSFERS("fewestTransfers", "환승 적은 경로");
+    // `shortTitle`은 경로를 고르는 탭에 작게 적는 이름이다.
+    enum class Kind(val raw: String, val title: String, val shortTitle: String) {
+        FASTEST("fastest", "가장 빠른 경로", "최단 시간"),
+        FEWEST_TRANSFERS("fewestTransfers", "환승 적은 경로", "최소 환승");
 
         companion object {
             fun of(raw: String?): Kind? = entries.firstOrNull { it.raw == raw }

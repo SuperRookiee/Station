@@ -514,7 +514,14 @@ private fun TripTicket(state: TripState, approach: String?, source: Rect?) {
                 Eyebrow("안내 완료", color = p.onBlock)
                 title(state.headline)
             }
-            state.simple || state.recovering || phase == Phase.Lost || phase == Phase.Choosing -> {
+            phase == Phase.Choosing && !state.simple && !state.recovering -> {
+                // 긴 문장을 큰 글씨로 적으면 어중간한 데서 줄이 바뀐다. 역 이름은 작게 위에 두고 할 일만 한 줄로 크게 적는다.
+                // 경로 탭을 바꿔도 카드 높이가 달라지지 않게 세 줄 모두 한 줄로 묶는다.
+                Label("${leg.boardName}역에서", TextSize.subheadline, FontWeight.Medium, p.onBlock, maxLines = 1)
+                Label("탑승할 열차를 골라 주세요", TextSize.title, p.displayWeight, p.onBlock, Modifier.semantics { heading() }, maxLines = 1)
+                Label(state.subheadline, TextSize.subheadline, FontWeight.Medium, p.onBlock, maxLines = 1)
+            }
+            state.simple || state.recovering || phase == Phase.Lost -> {
                 title(state.headline)
                 detail(state.subheadline)
             }

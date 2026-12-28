@@ -91,6 +91,14 @@ struct RouteOption: Identifiable {
             case .fewestTransfers: "환승 적은 경로"
             }
         }
+
+        /// 경로를 고르는 탭에 작게 적는 이름
+        var shortTitle: String {
+            switch self {
+            case .fastest: "최단 시간"
+            case .fewestTransfers: "최소 환승"
+            }
+        }
     }
 
     let kind: Kind

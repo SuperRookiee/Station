@@ -237,7 +237,17 @@ struct TripView: View {
             if phase == .arrived {
                 Label("안내 완료", systemImage: "checkmark.circle.fill").eyebrow()
                 focusTitle(tracker.headline)
-            } else if tracker.simple || tracker.recovering || phase == .lost || phase == .choosing {
+            } else if phase == .choosing && !tracker.simple && !tracker.recovering {
+                // 긴 문장을 큰 글씨로 적으면 어중간한 데서 줄이 바뀐다. 역 이름은 작게 위에 두고 할 일만 한 줄로 크게 적는다.
+                // 경로 탭을 바꿔도 카드 높이가 달라지지 않게 세 줄 모두 한 줄로 묶는다. 넘치면 줄을 바꾸지 않고 글씨를 줄인다.
+                Group {
+                    Text("\(leg.boardName)역에서")
+                    focusTitle("탑승할 열차를 골라 주세요")
+                    Text(tracker.subheadline)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            } else if tracker.simple || tracker.recovering || phase == .lost {
                 focusTitle(tracker.headline)
                 Text(tracker.subheadline)
             } else if uncertain {

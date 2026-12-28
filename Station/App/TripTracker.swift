@@ -930,7 +930,7 @@ extension TripTracker {
         }
         if recovering { return "열차 위치를 다시 확인하고 있어요" }
         return switch phase {
-        case .choosing: "\(leg.boardName)역에서 탈 열차를 골라 주세요"
+        case .choosing: "\(leg.boardName)역에서 탑승할 열차를 골라 주세요"
         case .waiting(0): "열차가 들어오고 있어요"
         case .waiting(let n): "열차가 \(n)정거장 전에 있어요"
         case .riding(0): isLastLeg ? "이번 역에서 내리세요" : "이번 역에서 환승하세요"
@@ -959,8 +959,9 @@ extension TripTracker {
             }
             return "\(destName)역입니다."
         default:
+            // 역 이름이 길어도 한 줄에 들어가게 짧게 적는다. 어디서 갈아타는지는 아래의 노선 그림이 보여 준다.
             let final = "\(destName)까지 \(stopsToFinal)정거장"
-            return isLastLeg ? final : "환승역 \(leg.destName)까지 \(stopsToLegEnd)정거장 · \(final)"
+            return isLastLeg ? final : "\(final) · 환승 \(legs.count - 1 - legIndex)회"
         }
     }
 }
