@@ -5,8 +5,12 @@
 iOS 쪽 생성 스크립트(gen_lines.py, gen_express.py, gen_fast_transfer.py, gen_segment_times.py)와 같은 규칙으로 거른다.
 규칙을 바꿀 때는 양쪽을 함께 고쳐야 두 앱이 같은 자료를 쓴다.
 역 좌표는 원본(OpenStreetMap 내려받기 결과)이 저장소에 없어서, gen_coords.py가 만든 Swift 파일에서 읽는다.
+노선도의 도식 좌표는 gen_layout.py의 build()를 그대로 불러 iOS와 같은 값을 쓴다.
 """
 import json, os, re, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from gen_layout import build as build_layout
 
 config, coords_swift, out_dir = sys.argv[1:4]
 
@@ -93,5 +97,13 @@ for name, lat, lon in re.findall(r'^\s*"([^"]+)": \(([\d.]+), ([\d.]+)\),$', ope
     coords[name] = [float(lat), float(lon)]
 save("coordinates.json", coords)
 
+# 노선도의 도식 좌표 (gen_layout.py)
+points, bends, warnings = build_layout(lines, load("map_layout.json"))
+for w in warnings:
+    print("경고:", w, file=sys.stderr)
+save("layout.json", {"points": {name: list(points[name]) for name in sorted(points)},
+                     "bends": {key: [list(p) for p in bends[key]] for key in sorted(bends)}})
+
 print(len(routes), "routes,", len(patterns), "patterns,", len(doors), "transfer rows,",
-      len(seconds), "segments,", len(express_seconds), "express segments,", len(coords), "coordinates")
+      len(seconds), "segments,", len(express_seconds), "express segments,", len(coords), "coordinates,",
+      len(points), "layout points")

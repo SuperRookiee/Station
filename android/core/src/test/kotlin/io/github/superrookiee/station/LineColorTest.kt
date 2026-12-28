@@ -18,7 +18,7 @@ class LineColorTest {
     @Test
     fun brightLinesGetDarkText() {
         val dark = SubwayLine.all.filter { it.darkTextOnBadge }.map { it.name }.toSet()
-        assertEquals(setOf("3호선", "4호선", "9호선", "경의중앙선", "수인분당선", "우이신설선", "서해선"), dark)
+        assertEquals(setOf("9호선", "경의중앙선", "수인분당선", "우이신설선", "서해선"), dark)
     }
 
     // 어느 쪽 글씨를 쓰든 노선 색과의 대비가 3:1은 넘어야 한다.

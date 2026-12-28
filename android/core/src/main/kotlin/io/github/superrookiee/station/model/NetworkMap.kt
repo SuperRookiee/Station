@@ -1,12 +1,12 @@
 package io.github.superrookiee.station.model
 
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.hypot
 
-// 노선도에 그릴 자료. 역은 실제 위치(위도·경도)에 놓고, 노선은 이웃한 역을 곧은 선으로 잇는다.
-// 좌표 단위는 킬로미터이고, 서울시청이 원점, 동쪽이 +x, 남쪽이 +y다 (화면과 같은 방향).
-class NetworkMap(lines: List<SubwayLine>, coordinates: Map<String, StationCoordinates.LatLon>) {
+// 노선도에 그릴 자료. 역은 실제 위치가 아니라 읽기 좋게 놓은 도식 좌표(`StationLayout`)에 둔다.
+// 2호선이 원이고 나머지 노선은 가로·세로·대각선으로 잇는다. 원의 가운데가 원점, 동쪽이 +x, 남쪽이 +y다 (화면과 같은 방향).
+// 좌표 1은 이웃한 역 사이의 간격쯤이다.
+// `bends`의 열쇠는 "가|나"이고 값은 가에서 나로 가는 선이 꺾이는 점들이다.
+class NetworkMap(lines: List<SubwayLine>, points: Map<String, Point>, bends: Map<String, List<Point>> = emptyMap()) {
     data class Point(val x: Double, val y: Double)
 
     data class Bounds(val x: Double, val y: Double, val width: Double, val height: Double)
@@ -22,9 +22,13 @@ class NetworkMap(lines: List<SubwayLine>, coordinates: Map<String, StationCoordi
         val isTransfer: Boolean get() = lines.size > 1
     }
 
-    // 이웃한 두 역 사이의 선분 하나. 여러 노선이 같은 구간을 지나면 `of`가 그 수이고,
+    // 이웃한 두 역 사이의 선 하나. 여러 노선이 같은 구간을 지나면 `of`가 그 수이고,
     // `slot`은 그 가운데 몇 번째인지다. 그릴 때 이 값만큼 옆으로 비켜 겹치지 않게 한다.
-    data class Segment(val a: Point, val b: Point, val slot: Int, val of: Int)
+    // `via`는 a에서 b로 가다가 꺾이는 점들이고, 곧은 구간이면 비어 있다.
+    data class Segment(val a: Point, val b: Point, val via: List<Point>, val slot: Int, val of: Int) {
+        // 선을 그릴 때 차례로 이을 점
+        val points: List<Point> get() = listOf(a) + via + b
+    }
 
     // 노선 하나의 모든 선분. 지선끼리 겹치는 구간은 한 번만 들어 있다.
     class Track(val line: SubwayLine, val segments: List<Segment>)
@@ -38,7 +42,6 @@ class NetworkMap(lines: List<SubwayLine>, coordinates: Map<String, StationCoordi
     private val indexByName: Map<String, Int>
 
     init {
-        val points = coordinates.mapValues { project(it.value.lat, it.value.lon) }
         val firstLine = LinkedHashMap<String, SubwayLine>()
         val stationLines = LinkedHashMap<String, MutableList<SubwayLine>>()
         val terminals = HashSet<String>()
@@ -73,7 +76,9 @@ class NetworkMap(lines: List<SubwayLine>, coordinates: Map<String, StationCoordi
             val a = points[ends.first] ?: continue
             val b = points[ends.second] ?: continue
             val users = pairUsers[key] ?: continue
-            users.forEachIndexed { slot, name -> segments.getOrPut(name) { mutableListOf() }.add(Segment(a, b, slot, users.size)) }
+            // 꺾이는 점은 어느 쪽에서 적었든 a에서 b로 가는 순서로 맞춘다.
+            val via = bends["${ends.first}|${ends.second}"] ?: bends["${ends.second}|${ends.first}"]?.reversed() ?: emptyList()
+            users.forEachIndexed { slot, name -> segments.getOrPut(name) { mutableListOf() }.add(Segment(a, b, via, slot, users.size)) }
         }
         tracks = firstLine.map { (name, line) -> Track(line, segments[name] ?: emptyList()) }
 
@@ -109,14 +114,6 @@ class NetworkMap(lines: List<SubwayLine>, coordinates: Map<String, StationCoordi
     }
 
     companion object {
-        val shared: NetworkMap by lazy { NetworkMap(SubwayLine.all, StationCoordinates.all) }
-
-        // 원점으로 삼는 서울시청의 위도·경도
-        const val ORIGIN_LAT = 37.5657
-        const val ORIGIN_LON = 126.9769
-
-        // 위도·경도를 원점에서 떨어진 거리(킬로미터)로 바꾼다. 수도권 넓이에서는 평면으로 봐도 오차가 작다.
-        fun project(lat: Double, lon: Double): Point =
-            Point((lon - ORIGIN_LON) * 111.32 * cos(ORIGIN_LAT * PI / 180), -(lat - ORIGIN_LAT) * 110.57)
+        val shared: NetworkMap by lazy { NetworkMap(SubwayLine.all, StationLayout.points, StationLayout.bends) }
     }
 }

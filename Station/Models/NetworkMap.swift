@@ -1,8 +1,9 @@
 import CoreGraphics
 import Foundation
 
-/// 노선도에 그릴 자료. 역은 실제 위치(위도·경도)에 놓고, 노선은 이웃한 역을 곧은 선으로 잇는다.
-/// 좌표 단위는 킬로미터이고, 서울시청이 원점, 동쪽이 +x, 남쪽이 +y다 (화면과 같은 방향).
+/// 노선도에 그릴 자료. 역은 실제 위치가 아니라 읽기 좋게 놓은 도식 좌표(`StationLayout`)에 둔다.
+/// 2호선이 원이고 나머지 노선은 가로·세로·대각선으로 잇는다. 원의 가운데가 원점, 동쪽이 +x, 남쪽이 +y다 (화면과 같은 방향).
+/// 좌표 1은 이웃한 역 사이의 간격쯤이다.
 struct NetworkMap {
     struct Stop {
         let name: String
@@ -14,13 +15,17 @@ struct NetworkMap {
         var isTransfer: Bool { lines.count > 1 }
     }
 
-    /// 이웃한 두 역 사이의 선분 하나. 여러 노선이 같은 구간을 지나면 `of`가 그 수이고,
+    /// 이웃한 두 역 사이의 선 하나. 여러 노선이 같은 구간을 지나면 `of`가 그 수이고,
     /// `slot`은 그 가운데 몇 번째인지다. 그릴 때 이 값만큼 옆으로 비켜 겹치지 않게 한다.
     struct Segment {
         let a: CGPoint
         let b: CGPoint
+        /// a에서 b로 가다가 꺾이는 점들. 곧은 구간이면 비어 있다.
+        let via: [CGPoint]
         let slot: Int
         let of: Int
+        /// 선을 그릴 때 차례로 이을 점
+        var points: [CGPoint] { [a] + via + [b] }
     }
 
     /// 노선 하나의 모든 선분. 지선끼리 겹치는 구간은 한 번만 들어 있다.
@@ -36,19 +41,12 @@ struct NetworkMap {
     let bounds: CGRect
     private let indexByName: [String: Int]
 
-    static let shared = NetworkMap(lines: SubwayLine.all, coordinates: StationCoordinates.all)
+    static let shared = NetworkMap(lines: SubwayLine.all,
+                                   points: StationLayout.points.mapValues { CGPoint(x: $0.x, y: $0.y) },
+                                   bends: StationLayout.bends.mapValues { $0.map { CGPoint(x: $0.x, y: $0.y) } })
 
-    /// 원점으로 삼는 서울시청의 위도·경도
-    static let origin = (lat: 37.5657, lon: 126.9769)
-
-    /// 위도·경도를 원점에서 떨어진 거리(킬로미터)로 바꾼다. 수도권 넓이에서는 평면으로 봐도 오차가 작다.
-    static func project(lat: Double, lon: Double) -> CGPoint {
-        CGPoint(x: (lon - origin.lon) * 111.32 * cos(origin.lat * .pi / 180),
-                y: -(lat - origin.lat) * 110.57)
-    }
-
-    init(lines: [SubwayLine], coordinates: [String: (lat: Double, lon: Double)]) {
-        let points = coordinates.mapValues { Self.project(lat: $0.lat, lon: $0.lon) }
+    /// `bends`의 열쇠는 "가|나"이고 값은 가에서 나로 가는 선이 꺾이는 점들이다.
+    init(lines: [SubwayLine], points: [String: CGPoint], bends: [String: [CGPoint]] = [:]) {
         var lineOrder: [String] = []
         var firstLine: [String: SubwayLine] = [:]
         var stationLines: [String: [SubwayLine]] = [:]
@@ -86,8 +84,10 @@ struct NetworkMap {
         var segments: [String: [Segment]] = [:]
         for key in pairOrder {
             guard let ends = pairEnds[key], let a = points[ends.0], let b = points[ends.1], let users = pairUsers[key] else { continue }
+            // 꺾이는 점은 어느 쪽에서 적었든 a에서 b로 가는 순서로 맞춘다.
+            let via = bends[ends.0 + "|" + ends.1] ?? bends[ends.1 + "|" + ends.0].map { Array($0.reversed()) } ?? []
             for (slot, name) in users.enumerated() {
-                segments[name, default: []].append(Segment(a: a, b: b, slot: slot, of: users.count))
+                segments[name, default: []].append(Segment(a: a, b: b, via: via, slot: slot, of: users.count))
             }
         }
         tracks = lineOrder.compactMap { name in firstLine[name].map { Track(line: $0, segments: segments[name] ?? []) } }

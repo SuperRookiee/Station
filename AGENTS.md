@@ -26,7 +26,7 @@ iOS와 안드로이드는 같은 이름의 타입을 같은 역할로 쓴다. �
 - `TripTracker`: 안내의 중심이다. `Leg`를 차례로 따라가며 고른 열차의 위치로 단계(`choosing`, `waiting(n)`, `riding(n)`, `arrived`, `lost`)를 계산하고 알림을 보낸다. 다음 호출까지의 간격은 `pollSeconds`가 정한다.
 - `TrainService` / `SeoulTrainService`: `http://swopenapi.seoul.go.kr/api/subway/{키}/json/...`의 `realtimePosition`(열차 위치)과 `realtimeStationArrival`(도착 예정)을 부른다.
 - `Express`: 급행 열차가 어느 역에 서는지 판별한다. 코레일 노선은 시각표의 열차 번호로, 번호를 모르면 행선지로 좁힌다. 확신할 수 없으면 사용자가 확인하도록 표시한다.
-- `FastTransfer`: 환승 통로와 가까운 칸·문. `Holidays`: 평일·휴일 시각표 판별. `NetworkMap`: 실제 좌표에 놓은 노선도.
+- `FastTransfer`: 환승 통로와 가까운 칸·문. `Holidays`: 평일·휴일 시각표 판별. `NetworkMap`: 2호선을 원으로 두고 나머지를 가로·세로·대각선으로 이은 도식 노선도. 역의 자리는 실제 위치가 아니라 `Config/map_layout.json`에 적은 도식 좌표이고(`StationLayout`), 실제 위도·경도(`StationCoordinates`)는 가까운 역을 찾는 데만 쓴다.
 - `AppModel`: 앱 전체 상태(출발역, 최근에 간 역, 즐겨찾기 경로(`FavoriteRoute`, 정해진 시각 알림 포함), 진행 중인 안내의 저장과 복원). `AppSettings`: 사용자 설정.
 
 플랫폼에 따라 다른 점:
@@ -41,7 +41,7 @@ iOS와 안드로이드는 같은 이름의 타입을 같은 역할로 쓴다. �
 - **인증키**: 저장소에 넣지 않는다. `Config/Secrets.xcconfig`(gitignore됨)의 `SEOUL_API_KEY`를 두 앱의 빌드가 함께 읽는다. 키가 없으면 공개 샘플 키로 동작하고 노선당 열차가 5대까지만 보인다. 사용자가 넣은 키는 iOS 키체인에 둔다.
 - **HTTP**: 서울시 서버는 HTTPS를 받지 않는다. 그 호스트 하나만 예외로 열어 두었다(`Config/Info.plist`, 안드로이드 `network_security_config.xml`). 키가 주소에 들어가므로 오류 문구나 로그에 주소를 내보내지 않는다.
 - **개인정보**: 수집하지 않는다. 위치는 가까운 역을 찾는 데만 쓰고 저장하거나 보내지 않는다. 다루는 정보가 달라지면 `PRIVACY.md`도 고친다.
-- **생성 파일**: `Station/Models/`의 `LineCatalog.swift`, `ExpressData.swift`, `FastTransferData.swift`, `SegmentTimeData.swift`, `StationCoordinates.swift`와 `android/core/src/main/resources/data/*.json`은 직접 고치지 않는다. `Config/`의 원본을 고친 뒤 스크립트로 다시 만든다. 각 스크립트 맨 위에 사용법이 있다.
+- **생성 파일**: `Station/Models/`의 `LineCatalog.swift`, `ExpressData.swift`, `FastTransferData.swift`, `SegmentTimeData.swift`, `StationCoordinates.swift`, `StationLayout.swift`와 `android/core/src/main/resources/data/*.json`은 직접 고치지 않는다. `Config/`의 원본을 고친 뒤 스크립트로 다시 만든다. 각 스크립트 맨 위에 사용법이 있다.
 - **양쪽 맞추기**: 모델 로직이나 자료 규칙을 바꾸면 iOS와 안드로이드를 함께 고친다. 자료를 거르는 규칙은 iOS 쪽 `gen_*.py`와 `gen_android.py`가 같아야 한다.
 - **디자인 규칙**: 화면은 색과 글꼴을 직접 정하지 않고 `Theme`에서 꺼내 쓴다. 회색 글씨 대신 굵기와 크기로 위아래를 나누고, 누르는 것은 알약 모양, 아이콘 버튼은 동그라미다. 노선 색은 어느 테마에서나 그대로 둔다. 자세한 규칙은 `Shared/Theme.swift`의 `Theme` 주석에 있다.
 
@@ -57,6 +57,12 @@ xcodebuild test -project Station.xcodeproj -scheme Station -destination 'platfor
 
 ```bash
 cd android && JAVA_HOME=/opt/homebrew/opt/openjdk@25 ./gradlew :core:test :app:assembleDebug
+```
+
+노선도의 역 자리를 고친 뒤(`Config/map_layout.json`) iOS 자료 다시 만들기. 너무 붙은 역이나 비스듬한 구간이 생기면 경고로 알려 준다:
+
+```bash
+python3 Config/gen_layout.py Config/lines.json Config/map_layout.json Station/Models/StationLayout.swift
 ```
 
 원본 자료를 고친 뒤 안드로이드 자료 다시 만들기:

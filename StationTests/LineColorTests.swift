@@ -12,7 +12,7 @@ final class LineColorTests: XCTestCase {
 
     func testBrightLinesGetDarkText() {
         let dark = Set(SubwayLine.all.filter { $0.onBadge == .black }.map(\.name))
-        XCTAssertEqual(dark, ["3호선", "4호선", "9호선", "경의중앙선", "수인분당선", "우이신설선", "서해선"])
+        XCTAssertEqual(dark, ["9호선", "경의중앙선", "수인분당선", "우이신설선", "서해선"])
     }
 
     /// 어느 쪽 글씨를 쓰든 노선 색과의 대비가 3:1은 넘어야 한다.

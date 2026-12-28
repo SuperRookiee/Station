@@ -1,7 +1,7 @@
 import XCTest
 @testable import Station
 
-/// 노선도에 그릴 자료: 역이 빠짐없이 놓이는지, 겹치는 구간을 한 번만 그리는지.
+/// 노선도에 그릴 자료: 역이 빠짐없이 놓이는지, 겹치는 구간을 한 번만 그리는지, 도식 좌표가 제 모양인지.
 final class NetworkMapTests: XCTestCase {
     private let map = NetworkMap.shared
 
@@ -51,15 +51,64 @@ final class NetworkMapTests: XCTestCase {
         for (key, used) in slots { XCTAssertEqual(used.count, sizes[key]) }
     }
 
-    func testPositionsFollowTheCompass() throws {
+    func testLoopLineIsDrawnAsACircle() throws {
+        // 2호선 순환 계통의 역은 원점에서 같은 거리에, 역 순서대로 시계 방향으로 놓인다.
+        let loop = try XCTUnwrap(SubwayLine.all.first { $0.isLoop })
+        let points = try loop.stations.map { try XCTUnwrap(map.stop(named: $0)).point }
+        let radius = hypot(points[0].x, points[0].y)
+        XCTAssertGreaterThan(radius, 5)
+        for (name, point) in zip(loop.stations, points) {
+            XCTAssertEqual(hypot(point.x, point.y), radius, accuracy: 0.01, name)
+        }
+        let angles = points.map { atan2($0.x, -$0.y) }   // 맨 위가 0, 시계 방향으로 커진다.
+        for (a, b) in zip(angles, angles.dropFirst()) {
+            let step = (b - a + 2 * .pi).truncatingRemainder(dividingBy: 2 * .pi)
+            XCTAssertEqual(step, 2 * .pi / Double(points.count), accuracy: 0.01)
+        }
+    }
+
+    func testLayoutKeepsRoughDirections() throws {
+        // 도식이어도 큰 방향은 실제와 같다: 강남은 시청의 남동쪽, 인천은 서쪽 끝, 의정부는 북쪽.
         let cityHall = try XCTUnwrap(map.stop(named: "시청")).point
-        XCTAssertLessThan(hypot(cityHall.x, cityHall.y), 1, "원점은 서울시청이다")
         let gangnam = try XCTUnwrap(map.stop(named: "강남")).point
-        XCTAssertGreaterThan(gangnam.x, 0, "강남은 시청의 동쪽")
-        XCTAssertGreaterThan(gangnam.y, 0, "강남은 시청의 남쪽 (아래가 +y)")
-        XCTAssertEqual(hypot(gangnam.x - cityHall.x, gangnam.y - cityHall.y), 8.9, accuracy: 0.6, "시청에서 강남까지 9km쯤")
-        let north = NetworkMap.project(lat: NetworkMap.origin.lat + 1, lon: NetworkMap.origin.lon)
-        XCTAssertEqual(north.y, -110.57, accuracy: 0.01)
+        XCTAssertGreaterThan(gangnam.x, cityHall.x)
+        XCTAssertGreaterThan(gangnam.y, cityHall.y, "아래가 +y")
+        XCTAssertEqual(try XCTUnwrap(map.stop(named: "인천")).point.x, map.bounds.minX, accuracy: 0.01)
+        XCTAssertLessThan(try XCTUnwrap(map.stop(named: "의정부")).point.y, cityHall.y)
+    }
+
+    func testStationsDoNotSitOnTopOfEachOther() {
+        // 점과 이름표가 겹쳐 누를 수 없게 되지 않도록, 어느 두 역도 간격의 절반보다 가깝지 않다.
+        let stops = map.stops
+        for (i, a) in stops.enumerated() {
+            for b in stops[(i + 1)...] {
+                XCTAssertGreaterThan(hypot(a.point.x - b.point.x, a.point.y - b.point.y), 0.6, "\(a.name) · \(b.name)")
+            }
+        }
+    }
+
+    func testBendsAreKeptInTravelOrder() throws {
+        // 꺾이는 점은 "가|나"로 적은 방향과 상관없이 선분의 a에서 b로 가는 순서로 들어간다.
+        let lines = SubwayLine.all.filter { $0.name == "1호선" }
+        let a = CGPoint(x: 0, y: 0), b = CGPoint(x: 4, y: 2)
+        let first = try XCTUnwrap(lines.first?.stations.first), second = try XCTUnwrap(lines.first?.stations.dropFirst().first)
+        let corners = [CGPoint(x: 1, y: 0), CGPoint(x: 3, y: 2)]
+        for key in ["\(first)|\(second)", "\(second)|\(first)"] {
+            let forward = key.hasPrefix(first)
+            let small = NetworkMap(lines: lines, points: [first: a, second: b], bends: [key: forward ? corners : corners.reversed()])
+            let segment = try XCTUnwrap(small.tracks.first?.segments.first)
+            XCTAssertEqual(segment.points, segment.a == a ? [a] + corners + [b] : [b] + corners.reversed() + [a], key)
+        }
+    }
+
+    func testEveryBendBelongsToAnAdjacentPair() {
+        // 생성 자료의 꺾이는 점이 실제로 이웃한 두 역 사이에 걸려 있는지. 이름이 틀리면 선이 곧게 그려져 버린다.
+        var pairs: Set<String> = []
+        for line in SubwayLine.all {
+            for (a, b) in zip(line.stations, line.stations.dropFirst()) { pairs.insert("\(a)|\(b)"); pairs.insert("\(b)|\(a)") }
+        }
+        for key in StationLayout.bends.keys { XCTAssertTrue(pairs.contains(key), key) }
+        XCTAssertTrue(map.tracks.contains { $0.segments.contains { !$0.via.isEmpty } })
     }
 
     func testFindsTheNearestStation() throws {

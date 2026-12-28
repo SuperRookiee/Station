@@ -1,15 +1,15 @@
 import SwiftUI
 
-/// 전체 노선도. 역을 실제 위치에 놓고 노선 색으로 이어 그린다.
+/// 전체 노선도. 2호선을 원으로 두고 나머지 노선을 가로·세로·대각선으로 이은 도식이다 (실제 위치가 아니다).
 /// 끌어서 옮기고, 두 손가락이나 단추로 확대하며, 역을 누르면 그 역까지 안내를 시작할 수 있다.
 struct NetworkMapView: View {
     @Environment(AppModel.self) private var model
     /// 테마나 화면 모드가 바뀌면 다시 그리도록 읽어 둔다.
     @Environment(\.themeStyle) private var themeStyle
     @Environment(\.colorScheme) private var colorScheme
-    /// 1킬로미터가 화면에서 몇 포인트인지. 0이면 아직 처음 위치를 잡지 않은 것이다.
+    /// 노선도 좌표 1(이웃한 역 사이쯤)이 화면에서 몇 포인트인지. 0이면 아직 처음 위치를 잡지 않은 것이다.
     @State private var scale: CGFloat = 0
-    /// 화면 가운데에 놓인 곳 (킬로미터)
+    /// 화면 가운데에 놓인 곳 (노선도 좌표)
     @State private var focus: CGPoint = .zero
     @State private var drag: (focus: CGPoint, translation: CGSize)?
     @State private var pinch: (scale: CGFloat, focus: CGPoint)?
@@ -19,10 +19,12 @@ struct NetworkMapView: View {
     @State private var selected: String?
     private let map = NetworkMap.shared
 
-    private static let startScale: CGFloat = 16   // 화면 너비에 25킬로미터쯤
-    private static let maxScale: CGFloat = 110
-    private static let allStopsScale: CGFloat = 7
+    private static let startScale: CGFloat = 30   // 화면 너비에 역 열세 개쯤
+    private static let maxScale: CGFloat = 90
+    private static let allStopsScale: CGFloat = 9
     private static let mainStopsScale: CGFloat = 3
+    /// 이 배율부터 환승역과 종점이 아닌 역에도 이름을 적는다.
+    private static let allLabelsScale: CGFloat = 20
 
     var body: some View {
         let departure = model.departure
@@ -57,7 +59,8 @@ struct NetworkMapView: View {
             CGPoint(x: size.width / 2 + (p.x - focus.x) * scale, y: size.height / 2 + (p.y - focus.y) * scale)
         }
         let visible = CGRect(origin: .zero, size: size).insetBy(dx: -30, dy: -30)
-        let width = min(max(scale * 0.16, 2), 6.5)
+        // 전체를 한 화면에 볼 때는 역이 촘촘하므로 선과 점을 가늘게 해서 뭉치지 않게 한다.
+        let width = min(max(scale * 0.16, 1.2), 6.5)
 
         // 노선. 강조한 노선이 있으면 나머지를 먼저 흐리게 깔고 그 위에 그린다.
         for pass in 0..<2 {
@@ -66,28 +69,34 @@ struct NetworkMapView: View {
                 guard highlighted == nil ? pass == 0 : (pass == 1) == isOn else { continue }
                 var path = Path()
                 for segment in track.segments {
-                    var a = at(segment.a), b = at(segment.b)
-                    let box = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x) + 1, height: abs(a.y - b.y) + 1)
+                    let points = segment.points.map(at)
+                    let xs = points.map(\.x), ys = points.map(\.y)
+                    let box = CGRect(x: xs.min() ?? 0, y: ys.min() ?? 0,
+                                     width: (xs.max() ?? 0) - (xs.min() ?? 0) + 1, height: (ys.max() ?? 0) - (ys.min() ?? 0) + 1)
                     guard visible.intersects(box) else { continue }
                     if segment.of > 1 {
-                        // 같은 구간을 지나는 노선끼리 나란히 보이도록 옆으로 비킨다.
-                        let dx = b.x - a.x, dy = b.y - a.y, length = max(hypot(dx, dy), 0.001)
+                        // 같은 구간을 지나는 노선끼리 나란히 보이도록 옆으로 비킨다. 꺾이는 구간은 토막마다 따로 비킨다.
                         let shift = (CGFloat(segment.slot) - CGFloat(segment.of - 1) / 2) * (width + 1)
-                        let ox = -dy / length * shift, oy = dx / length * shift
-                        a.x += ox; a.y += oy; b.x += ox; b.y += oy
+                        for (p, q) in zip(points, points.dropFirst()) {
+                            let dx = q.x - p.x, dy = q.y - p.y, length = max(hypot(dx, dy), 0.001)
+                            let ox = -dy / length * shift, oy = dx / length * shift
+                            path.move(to: CGPoint(x: p.x + ox, y: p.y + oy))
+                            path.addLine(to: CGPoint(x: q.x + ox, y: q.y + oy))
+                        }
+                    } else {
+                        path.move(to: points[0])
+                        for point in points.dropFirst() { path.addLine(to: point) }
                     }
-                    path.move(to: a)
-                    path.addLine(to: b)
                 }
                 context.stroke(path, with: .color(track.line.color.opacity(isOn ? 1 : 0.16)),
-                               style: StrokeStyle(lineWidth: width, lineCap: .round))
+                               style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
             }
         }
 
         // 역. 눌렀거나 출발역인 곳을 먼저 놓아 이름표가 밀리지 않게 한다.
         let leadNames = [selected, departure].compactMap { $0 }
         let lead = leadNames.compactMap(map.stop(named:))
-        let base = min(max(scale * 0.1, 2.2), 4.5)
+        let base = min(max(scale * 0.11, 1.1), 4.5)
         var shown: [(stop: NetworkMap.Stop, at: CGPoint, radius: CGFloat, isLead: Bool)] = []
         var blocked: [CGRect] = []
         for (stop, isLead) in lead.map({ ($0, true) }) + map.stops.map({ ($0, false) }) {
@@ -96,7 +105,7 @@ struct NetworkMapView: View {
             }
             let p = at(stop.point)
             guard visible.contains(p) else { continue }
-            let radius = stop.isTransfer ? base + 1.5 : base
+            let radius = stop.isTransfer ? base + min(1.5, base * 0.5) : base
             shown.append((stop, p, radius, isLead))
             blocked.append(CGRect(x: p.x - radius - 1, y: p.y - radius - 1, width: radius * 2 + 2, height: radius * 2 + 2))
         }
@@ -106,7 +115,7 @@ struct NetworkMapView: View {
             let lineColor = (stop.lines.first { $0.name == highlighted } ?? stop.lines.first)?.color ?? Theme.ink
             context.fill(dot, with: .color(stop.name == selected ? Theme.ink : Theme.canvas))
             context.stroke(dot, with: .color(stop.isTransfer || stop.name == selected ? Theme.ink : lineColor),
-                           lineWidth: stop.isTransfer ? 1.8 : 1.6)
+                           lineWidth: min(stop.isTransfer ? 1.8 : 1.6, base * 0.6))
             if stop.name == departure {
                 let ring = r + 4
                 context.stroke(Path(ellipseIn: CGRect(x: item.at.x - ring, y: item.at.y - ring, width: ring * 2, height: ring * 2)),
@@ -118,7 +127,7 @@ struct NetworkMapView: View {
         var placed: [CGRect] = []
         for (index, item) in shown.enumerated() {
             let stop = item.stop
-            guard item.isLead || stop.isTransfer || stop.isTerminal || scale >= 11 else { continue }
+            guard item.isLead || stop.isTransfer || stop.isTerminal || scale >= Self.allLabelsScale else { continue }
             let labelSize = Self.labelSize(stop.name)
             let gap = item.radius + (stop.name == departure ? 7 : 3)
             let p = item.at
@@ -225,7 +234,7 @@ struct NetworkMapView: View {
         CGPoint(x: min(max(point.x, map.bounds.minX), map.bounds.maxX), y: min(max(point.y, map.bounds.minY), map.bounds.maxY))
     }
 
-    /// 출발역을 가운데에 놓는다. 출발역이 없으면 서울시청 근처를 보여 준다.
+    /// 출발역을 가운데에 놓는다. 출발역이 없으면 2호선 원의 가운데(서울 도심)를 보여 준다.
     private func showDeparture(in size: CGSize) {
         focus = model.departure.flatMap(map.stop(named:))?.point ?? .zero
         scale = clamped(scale: max(scale, Self.startScale), in: size)
@@ -329,7 +338,7 @@ struct NetworkMapView: View {
             .padding(.vertical, 8)
             .background(Theme.canvas)
         } else {
-            Text("역을 누르면 출발역으로 정하거나 그 역까지 안내를 시작할 수 있습니다. 역 위치는 © OpenStreetMap contributors이고, 역 사이는 곧게 이어 그려 실제 선로와 다릅니다.")
+            Text("역을 누르면 출발역으로 정하거나 그 역까지 안내를 시작할 수 있습니다. 보기 쉽게 다시 놓은 노선도라 역의 위치와 거리는 실제와 다릅니다.")
                 .note()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 20)

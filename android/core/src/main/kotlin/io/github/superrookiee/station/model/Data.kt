@@ -87,3 +87,17 @@ object StationCoordinates {
     // 역 이름 → 위도·경도. 좌표 원본: © OpenStreetMap contributors (ODbL)
     val all: Map<String, LatLon> = DataFiles.read<Map<String, List<Double>>>("coordinates.json").mapValues { LatLon(it.value[0], it.value[1]) }
 }
+
+// 노선도의 도식 좌표. 실제 위치가 아니라 읽기 좋게 놓은 자리다. 원본은 `Config/map_layout.json`.
+object StationLayout {
+    @Serializable
+    private class File(val points: Map<String, List<Double>>, val bends: Map<String, List<List<Double>>>)
+
+    private val file: File = DataFiles.read("layout.json")
+
+    // 역 이름 → 노선도 위의 자리. 동쪽이 +x, 남쪽이 +y이고 2호선 원의 가운데가 원점이다.
+    val points: Map<String, NetworkMap.Point> = file.points.mapValues { NetworkMap.Point(it.value[0], it.value[1]) }
+
+    // "가|나" → 가에서 나로 가는 선이 꺾이는 점들. 여기에 없는 구간은 곧은 선이다.
+    val bends: Map<String, List<NetworkMap.Point>> = file.bends.mapValues { bend -> bend.value.map { NetworkMap.Point(it[0], it[1]) } }
+}

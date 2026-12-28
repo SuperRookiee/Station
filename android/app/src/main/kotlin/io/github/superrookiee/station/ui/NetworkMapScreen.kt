@@ -64,18 +64,18 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
-// 처음 보일 때의 배율. 화면 너비에 25킬로미터쯤 들어온다.
-private const val START_SCALE = 16f
-private const val MAX_SCALE = 110f
+// 처음 보일 때의 배율. 화면 너비에 역 열세 개쯤 들어온다.
+private const val START_SCALE = 30f
+private const val MAX_SCALE = 90f
 
 // 이 배율부터 모든 역의 점을 그린다. 그 아래에서는 환승역과 종점만 그리고, 더 아래에서는 점을 그리지 않는다.
-private const val ALL_STOPS_SCALE = 7f
+private const val ALL_STOPS_SCALE = 9f
 private const val MAIN_STOPS_SCALE = 3f
 
 // 이 배율부터 모든 역에 이름표를 붙인다. 그 아래에서는 환승역과 종점에만 붙인다.
-private const val ALL_LABELS_SCALE = 11f
+private const val ALL_LABELS_SCALE = 20f
 
-// 전체 노선도. 역을 실제 위치에 놓고 노선 색으로 이어 그린다.
+// 전체 노선도. 2호선을 원으로 두고 나머지 노선을 가로·세로·대각선으로 이은 도식이다 (실제 위치가 아니다).
 // 끌어서 옮기고, 두 손가락이나 단추로 확대하며, 역을 누르면 그 역까지 안내를 시작할 수 있다.
 @Composable
 fun NetworkMapScreen(
@@ -145,11 +145,11 @@ private class MapViewState(
     highlighted: String? = null,
     selected: String? = null,
 ) {
-    // 1킬로미터가 화면에서 몇 dp인지. 0이면 아직 처음 위치를 잡지 않은 것이다.
+    // 노선도 좌표 1(이웃한 역 사이쯤)이 화면에서 몇 dp인지. 0이면 아직 처음 위치를 잡지 않은 것이다.
     var scale by mutableFloatStateOf(scale)
         private set
 
-    // 화면 가운데에 놓인 곳 (킬로미터)
+    // 화면 가운데에 놓인 곳 (노선도 좌표)
     var focusX by mutableFloatStateOf(focusX)
         private set
     var focusY by mutableFloatStateOf(focusY)
@@ -210,7 +210,7 @@ private class MapViewState(
         if (stop != null && !isOn && !stop.serves(line)) selected = null
     }
 
-    // 출발역을 가운데에 놓는다. 출발역이 없으면 서울시청 근처를 보여 준다.
+    // 출발역을 가운데에 놓는다. 출발역이 없으면 2호선 원의 가운데(서울 도심)를 보여 준다.
     fun showDeparture(departure: String?) {
         val point = departure?.let(map::stop)?.point
         focusX = point?.x?.toFloat() ?: 0f
@@ -291,24 +291,19 @@ private class MapPainter(
     // 역마다 그 역의 첫 노선이 `tracks`의 몇 번째인지
     private val firstTrack = IntArray(stops.size) { stops[it].lines.firstOrNull()?.let { line -> trackIndex[line.name] } ?: 0 }
 
-    // 노선마다 선분의 양 끝(킬로미터)을 x1, y1, x2, y2 순서로 늘어놓은 것
+    // 노선마다 곧은 토막의 양 끝(노선도 좌표)을 x1, y1, x2, y2 순서로 늘어놓은 것. 꺾이는 구간은 토막 여럿으로 나뉜다.
     private val segments = tracks.map { track ->
-        FloatArray(track.segments.size * 4).also { out ->
-            track.segments.forEachIndexed { i, segment ->
-                out[i * 4] = segment.a.x.toFloat()
-                out[i * 4 + 1] = segment.a.y.toFloat()
-                out[i * 4 + 2] = segment.b.x.toFloat()
-                out[i * 4 + 3] = segment.b.y.toFloat()
-            }
-        }
+        track.segments.flatMap { segment ->
+            segment.points.zipWithNext().flatMap { (p, q) -> listOf(p.x.toFloat(), p.y.toFloat(), q.x.toFloat(), q.y.toFloat()) }
+        }.toFloatArray()
     }
 
-    // 선분마다 옆으로 비킬 칸 수. 같은 구간을 지나는 노선끼리 나란히 보이게 하는 데 쓴다.
+    // 토막마다 옆으로 비킬 칸 수. 같은 구간을 지나는 노선끼리 나란히 보이게 하는 데 쓴다.
     private val shifts = tracks.map { track ->
-        FloatArray(track.segments.size) { i ->
-            val segment = track.segments[i]
-            if (segment.of > 1) segment.slot - (segment.of - 1) / 2f else 0f
-        }
+        track.segments.flatMap { segment ->
+            val shift = if (segment.of > 1) segment.slot - (segment.of - 1) / 2f else 0f
+            List(segment.points.size - 1) { shift }
+        }.toFloatArray()
     }
 
     private val path = Path()
@@ -349,7 +344,7 @@ private class MapPainter(
             trackColors = tracks.map { palette.lineColor(it.line) }
         }
         val d = density
-        // 1킬로미터가 몇 픽셀인지
+        // 노선도 좌표 1이 몇 픽셀인지
         val s = scale * d
         val cx = size.width / 2f
         val cy = size.height / 2f
@@ -357,7 +352,8 @@ private class MapPainter(
         val margin = 30f * d
         val right = size.width + margin
         val bottom = size.height + margin
-        val lineWidth = min(max(scale * 0.16f, 2f), 6.5f) * d
+        // 전체를 한 화면에 볼 때는 역이 촘촘하므로 선과 점을 가늘게 해서 뭉치지 않게 한다.
+        val lineWidth = min(max(scale * 0.16f, 1.2f), 6.5f) * d
 
         // 노선. 강조한 노선이 있으면 나머지를 먼저 흐리게 깔고 그 위에 그린다.
         val stroke = Stroke(lineWidth, cap = StrokeCap.Round)
@@ -395,8 +391,8 @@ private class MapPainter(
         }
 
         // 역. 눌렀거나 출발역인 곳을 먼저 놓아 이름표가 밀리지 않게 한다.
-        val base = min(max(scale * 0.1f, 2.2f), 4.5f) * d
-        val transferExtra = 1.5f * d
+        val base = min(max(scale * 0.11f, 1.1f), 4.5f) * d
+        val transferExtra = min(1.5f * d, base * 0.5f)
         val selectedIndex = selected?.let { stopIndex[it] } ?: -1
         val departureIndex = departure?.let { stopIndex[it] } ?: -1
         shownCount = 0
@@ -426,8 +422,8 @@ private class MapPainter(
             shownCount++
         }
 
-        val thin = Stroke(1.6f * d)
-        val thick = Stroke(1.8f * d)
+        val thin = Stroke(min(1.6f * d, base * 0.6f))
+        val thick = Stroke(min(1.8f * d, base * 0.6f))
         val ring = Stroke(2.5f * d)
         for (k in 0 until shownCount) {
             val i = shownStop[k]
@@ -596,7 +592,7 @@ private fun MapFooter(
     val stop = view.selected?.let(map::stop)
     if (stop == null) {
         Note(
-            "역을 누르면 출발역으로 정하거나 그 역까지 안내를 시작할 수 있습니다. 역 위치는 © OpenStreetMap contributors이고, 역 사이는 곧게 이어 그려 실제 선로와 다릅니다.",
+            "역을 누르면 출발역으로 정하거나 그 역까지 안내를 시작할 수 있습니다. 보기 쉽게 다시 놓은 노선도라 역의 위치와 거리는 실제와 다릅니다.",
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
         )
         return
