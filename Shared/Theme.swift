@@ -159,7 +159,7 @@ struct ThemeSpec {
             name: "기본", summary: "iOS 기본 화면",
             canvas: Tone(0xF2F2F7, 0x000000), ink: Tone(0x000000, 0xFFFFFF), onInk: Tone(0xFFFFFF, 0x000000),
             card: Tone(0xFFFFFF, 0x1C1C1E), row: Tone(0xFFFFFF, 0x1C1C1E), surfaceSoft: Tone(0xE4E4EA, 0x2C2C2E), hairline: Tone(0xD1D1D6, 0x38383A), tint: Tone(0x007AFF, 0x0A84FF),
-            blockRoute: Tone(0xFFFFFF, 0x1C1C1E), blockArrival: Tone(0xDCEBFF, 0x0B2A4A), blockNotice: Tone(0xFFF3CF, 0x3A2E08),
+            blockRoute: Tone(0xE3EFFF, 0x0E2440), blockArrival: Tone(0xDCEBFF, 0x0B2A4A), blockNotice: Tone(0xFFF3CF, 0x3A2E08),
             blockDone: Tone(0xDDF5E3, 0x0F3019), blockAlert: Tone(0xFFE1DB, 0x3D1611), blockExtra: Tone(0xECE3FF, 0x2A1B45),
             onBlock: Tone(0x000000, 0xFFFFFF), blocksFollowScheme: true,
             accent: Tone(0x007AFF, 0x0A84FF), onAccent: Tone(0xFFFFFF), success: Tone(0x34C759, 0x30D158),

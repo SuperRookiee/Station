@@ -54,8 +54,8 @@ struct FavoriteRoute: Codable, Identifiable, Equatable {
     }
 
     /// 홈 맨 위의 승차권으로 올릴 경로.
-    /// 지금 있는 역에서 떠나는 길을 먼저 보고, 그 안에서는 오늘 알림 시각이 지금과 가장 가까운 길을 고른다.
-    /// 새로 기록하는 것 없이 이미 저장된 것만으로 "지금 탈 길"을 짐작하려는 것이다. 비기면 목록의 순서를 따른다.
+    /// 지금 있는 역에서 떠나는 경로를 먼저 보고, 그 안에서는 오늘 알림 시각이 지금과 가장 가까운 경로를 고른다.
+    /// 새로 기록하는 것 없이 이미 저장된 것만으로 "지금 탈 경로"을 짐작하려는 것이다. 비기면 목록의 순서를 따른다.
     static func featured(among routes: [FavoriteRoute], departure: String?, now: Date, calendar: Calendar = .current) -> FavoriteRoute? {
         let here = departure.map(SubwayLine.transferKey)
         return routes.enumerated().min { a, b in

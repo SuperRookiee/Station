@@ -122,7 +122,7 @@ final class AppModel {
     var departureIsAuto = false
     private(set) var isLocating = false
     private var lastAutoDetect: Date?
-    /// 즐겨찾기에 둔 경로들. 누르면 그 길로 바로 안내를 시작한다.
+    /// 즐겨찾기에 둔 경로들. 누르면 그 경로로 바로 안내를 시작한다.
     private(set) var favorites: [FavoriteRoute] = []
     private(set) var recents: [String]
     /// 지금 있는 곳에서 가까운 역들. 위치 접근을 허용한 경우에만 채워진다.
@@ -325,7 +325,7 @@ final class AppModel {
         favoritesChanged(askPermission: false)
     }
 
-    /// 그 길이 즐겨찾기에 있으면 빼고, 없으면 넣는다.
+    /// 그 경로가 즐겨찾기에 있으면 빼고, 없으면 넣는다.
     func toggleFavorite(from: String, to: String, via: String?) {
         if let saved = favorite(from: from, to: to, via: via) {
             deleteFavorite(saved)

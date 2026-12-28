@@ -6,64 +6,37 @@ extension RouteOption {
     var transferText: String { transfers == 0 ? "환승 없음" : "환승 \(transfers)회" }
 }
 
-/// 홈 맨 위의 승차권: 지금 탈 만한 즐겨찾기 경로 하나를 크게 보여 준다. 이 화면의 색 판이다.
-///
-/// 항공권의 문법을 빌렸다. 출발과 도착을 양 끝에 같은 크기로 적고, 그 사이에 소요 시간과 환승을 놓고,
-/// 역 이름 아래에는 떠나는 때와 닿는 때를 적는다. 점선 아래의 떼어 내는 쪽에는 출발 버튼을 둔다.
-/// 시각은 역 사이 운행 시간으로 어림한 것이라 조회 횟수를 쓰지 않는다.
-struct TicketView: View {
-    let route: FavoriteRoute
-    /// 이 길로 떠나면 고르게 될 경로. 찾지 못했으면 nil.
-    let option: RouteOption?
-    let now: Date
-    let start: () -> Void
-    let edit: () -> Void
+/// 승차권 모양의 색 판. 점선 위쪽(`top`)과 떼어 내는 쪽(`stub`)으로 나뉘고, 점선 양 끝은 반원으로 파여 있다.
+/// 홈의 즐겨찾기와 안내 화면의 맨 위 카드가 같은 모양을 쓴다.
+struct TicketCard<Top: View, Stub: View>: View {
+    var color: Color = Theme.blockRoute
+    @ViewBuilder var top: Top
+    @ViewBuilder var stub: Stub
     @Environment(\.colorScheme) private var scheme
 
     /// 점선 양 끝을 파낸 반원의 반지름
-    private static let notch: CGFloat = 9
+    private static var notch: CGFloat { 9 }
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 16) {
-                header
-                ViewThatFits(in: .horizontal) {
-                    wide
-                    // 역 이름이 길거나 글씨를 키워 나란히 놓을 수 없으면 위아래로 쌓는다.
-                    tall
+            top
+                .padding(.horizontal, CardSlice.padding)
+                .padding(.top, 18)
+                .padding(.bottom, 20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background { piece(notchOnTop: false) }
+                .overlay(alignment: .bottom) {
+                    TearLine()
+                        .stroke(Theme.onBlock.opacity(0.55), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [5, 6]))
+                        .frame(height: 1.5)
+                        .padding(.horizontal, Self.notch + 6)
+                        .offset(y: 0.75)
                 }
-            }
-            .padding(.horizontal, CardSlice.padding)
-            .padding(.top, 18)
-            .padding(.bottom, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background { piece(notchOnTop: false) }
-            .overlay(alignment: .bottom) {
-                TearLine()
-                    .stroke(Theme.onBlock.opacity(0.55), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [5, 6]))
-                    .frame(height: 1.5)
-                    .padding(.horizontal, Self.notch + 6)
-                    .offset(y: 0.75)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(spoken)
-
-            HStack(spacing: 10) {
-                Button(action: start) {
-                    Text("이 길로 출발").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(TicketButtonStyle())
-                .disabled(option == nil)
-                .accessibilityHint("이 경로로 안내를 시작합니다")
-                Button(action: edit) {
-                    Image(systemName: "pencil")
-                }
-                .buttonStyle(CircleIconButtonStyle(size: 44, onBlock: true))
-                .accessibilityLabel("이 경로 편집")
-            }
-            .padding(.horizontal, CardSlice.padding)
-            .padding(.vertical, 16)
-            .background { piece(notchOnTop: true) }
+            stub
+                .padding(.horizontal, CardSlice.padding)
+                .padding(.vertical, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background { piece(notchOnTop: true) }
         }
         .onBlock()
         // 두 조각이 승차권 한 장으로 그림자를 내게 묶는다.
@@ -73,7 +46,7 @@ struct TicketView: View {
 
     private func piece(notchOnTop: Bool) -> some View {
         let shape = TicketPiece(notchOnTop: notchOnTop, radius: Theme.radiusLarge, notch: Self.notch)
-        return shape.fill(Theme.blockRoute)
+        return shape.fill(color)
             .overlay {
                 // 색 판이 화면 모드를 따르는 테마는 어두운 화면에서 바탕과 붙어 보이므로 가는 선을 두른다.
                 if Theme.spec.blocksFollowScheme && scheme == .dark {
@@ -81,48 +54,46 @@ struct TicketView: View {
                 }
             }
     }
+}
 
-    /// 항공권의 편명 줄에 해당한다: 타는 노선들과, 경유역·알림 시각.
-    private var header: some View {
-        HStack(spacing: 4) {
-            ForEach(lines) { LineBadge(line: $0, compact: true) }
-            Spacer(minLength: 8)
-            if let detail = route.detail {
-                Text(detail).eyebrow().lineLimit(1).minimumScaleFactor(0.8)
-            }
-        }
-    }
+/// 승차권의 가운데 줄. 항공권의 문법을 빌려, 출발과 도착을 양 끝에 같은 크기로 적고
+/// 그 사이의 선로 위아래에 소요 시간과 환승을, 역 이름 아래에는 떠나는 때와 닿는 때를 적는다.
+struct TicketEndpoints: View {
+    let from: String
+    let to: String
+    /// 역 이름 아래에 적는 글 (시각 등)
+    var fromNote: String?
+    var toNote: String?
+    /// 선로 위아래에 적는 글 (소요 시간과 환승)
+    var above: String?
+    var below: String?
 
-    private var wide: some View {
-        HStack(alignment: .center, spacing: 12) {
-            endpoint(title: "출발", name: route.from, time: "지금", alignment: .leading)
-            VStack(spacing: 6) {
-                if let option {
-                    Text("약 \(option.minutes)분").eyebrow().contentTransition(.numericText())
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 12) {
+                endpoint(title: "출발", name: from, note: fromNote, alignment: .leading)
+                VStack(spacing: 6) {
+                    if let above { Text(above).eyebrow().contentTransition(.numericText()) }
                     track
-                    Text(option.transferText).eyebrow()
-                } else {
-                    track
+                    if let below { Text(below).eyebrow() }
                 }
+                .frame(minWidth: 72)
+                endpoint(title: "도착", name: to, note: toNote, alignment: .trailing)
             }
-            .frame(minWidth: 72)
-            endpoint(title: "도착", name: route.to, time: arrival, alignment: .trailing)
-        }
-    }
-
-    private var tall: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            endpoint(title: "출발", name: route.from, time: "지금", alignment: .leading, scales: true)
-            if let option {
-                Text("약 \(option.minutes)분 · \(option.transferText)").eyebrow()
+            // 역 이름이 길거나 글씨를 키워 나란히 놓을 수 없으면 위아래로 쌓는다.
+            VStack(alignment: .leading, spacing: 12) {
+                endpoint(title: "출발", name: from, note: fromNote, alignment: .leading, scales: true)
+                if above != nil || below != nil {
+                    Text([above, below].compactMap { $0 }.joined(separator: " · ")).eyebrow()
+                }
+                endpoint(title: "도착", name: to, note: toNote, alignment: .leading, scales: true)
             }
-            endpoint(title: "도착", name: route.to, time: arrival, alignment: .leading, scales: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// 한쪽 끝: 이름표, 큰 역 이름, 그 아래 시각.
-    private func endpoint(title: String, name: String, time: String?, alignment: HorizontalAlignment, scales: Bool = false) -> some View {
+    private func endpoint(title: String, name: String, note: String?, alignment: HorizontalAlignment, scales: Bool = false) -> some View {
         VStack(alignment: alignment, spacing: 3) {
             Text(title).eyebrow()
             Text(name)
@@ -130,8 +101,8 @@ struct TicketView: View {
                 .tracking(-0.6)
                 .lineLimit(1)
                 .minimumScaleFactor(scales ? 0.6 : 1)
-            if let time {
-                Text(time)
+            if let note {
+                Text(note)
                     .font(Theme.font(.subheadline).weight(.medium).monospacedDigit())
                     .contentTransition(.numericText())
             }
@@ -157,6 +128,50 @@ struct TicketView: View {
             .stroke(Theme.onBlock, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 5]))
             .frame(height: 2)
     }
+}
+
+/// 홈의 승차권: 즐겨찾기 경로 하나. 이 화면의 색 판이다.
+/// 점선 아래의 떼어 내는 쪽에는 출발 버튼을 둔다. 시각은 역 사이 운행 시간으로 어림한 것이라 조회 횟수를 쓰지 않는다.
+struct TicketView: View {
+    let route: FavoriteRoute
+    /// 이 경로로 떠나면 고르게 될 경로. 찾지 못했으면 nil.
+    let option: RouteOption?
+    let now: Date
+    let start: () -> Void
+    let edit: () -> Void
+
+    var body: some View {
+        TicketCard {
+            VStack(alignment: .leading, spacing: 16) {
+                // 항공권의 편명 줄에 해당한다: 타는 노선들과, 경유역·알림 시각.
+                HStack(spacing: 4) {
+                    ForEach(lines) { LineBadge(line: $0, compact: true) }
+                    Spacer(minLength: 8)
+                    if let detail = route.detail {
+                        Text(detail).eyebrow().lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                }
+                TicketEndpoints(from: route.from, to: route.to, fromNote: "지금", toNote: arrival,
+                                above: option.map { "약 \($0.minutes)분" }, below: option?.transferText)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken)
+        } stub: {
+            HStack(spacing: 10) {
+                Button(action: start) {
+                    Text("이 경로로 출발").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(TicketButtonStyle())
+                .disabled(option == nil)
+                .accessibilityHint("이 경로로 안내를 시작합니다")
+                Button(action: edit) {
+                    Image(systemName: "pencil")
+                }
+                .buttonStyle(CircleIconButtonStyle(size: 44, onBlock: true))
+                .accessibilityLabel("이 경로 편집")
+            }
+        }
+    }
 
     private var lines: [SubwayLine] {
         var seen = Set<String>()
@@ -172,42 +187,6 @@ struct TicketView: View {
         guard let option, let arrival else { return "\(route.from)에서 \(route.to), 경로를 찾지 못했습니다" }
         return "\(route.from)에서 \(route.to), 약 \(option.minutes)분, \(option.transferText), 지금 떠나면 \(arrival) 도착"
             + (route.detail.map { ", \($0)" } ?? "")
-    }
-}
-
-/// 즐겨찾기 목록의 한 줄: 출발역과 도착역을 같은 굵기로 나란히 적고, 끝에 소요 시간을 둔다.
-struct FavoriteRow: View {
-    let route: FavoriteRoute
-    let option: RouteOption?
-
-    var body: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(route.from)
-                    Image(systemName: "arrow.right")
-                        .font(Theme.font(.footnote).weight(.semibold))
-                        .accessibilityHidden(true)
-                    Text(route.to)
-                }
-                .font(Theme.font(.body).weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                if let detail = route.detail {
-                    Text(detail).finePrint().lineLimit(1)
-                }
-            }
-            Spacer(minLength: 8)
-            if let option {
-                Text("\(option.minutes)분")
-                    .font(Theme.font(.subheadline).weight(.medium).monospacedDigit())
-            }
-        }
-        .foregroundStyle(Theme.ink)
-        .padding(.vertical, 4)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(route.from)에서 \(route.to)" + (option.map { ", 약 \($0.minutes)분" } ?? "") + (route.detail.map { ", \($0)" } ?? ""))
     }
 }
 

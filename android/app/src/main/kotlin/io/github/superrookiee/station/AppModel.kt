@@ -94,7 +94,7 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
     // 거쳐 갈 역. 이번 경로에만 쓰고, 경로 화면을 닫으면 지운다.
     override var via by mutableStateOf<String?>(null)
 
-    // 즐겨찾기에 둔 경로들. 누르면 그 길로 바로 안내를 시작한다.
+    // 즐겨찾기에 둔 경로들. 누르면 그 경로로 바로 안내를 시작한다.
     var favorites by mutableStateOf(readFavorites())
         private set
 
@@ -231,7 +231,7 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
 
     override fun isFavorite(from: String, to: String, via: String?): Boolean = favorite(from, to, via) != null
 
-    // 그 길이 즐겨찾기에 있으면 빼고, 없으면 넣는다.
+    // 그 경로가 즐겨찾기에 있으면 빼고, 없으면 넣는다.
     override fun toggleFavorite(from: String, to: String, via: String?) {
         val saved = favorite(from, to, via)
         if (saved != null) {

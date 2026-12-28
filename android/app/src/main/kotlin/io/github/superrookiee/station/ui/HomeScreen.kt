@@ -31,6 +31,14 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -236,13 +244,73 @@ private fun HomeList(model: AppModel, onSearchDestination: () -> Unit) {
 
         val featured = FavoriteRoute.featured(model.favorites, model.departure, now.dayOfWeek.value % 7 + 1, now.hour * 60 + now.minute)
         if (featured != null) {
-            // 지금 탈 만한 길 하나. 이 화면의 색 판이다.
-            item(key = "ticket") {
-                Ticket(
-                    featured, model.previewRoute(featured), now,
-                    onStart = { model.startFavorite(featured) },
-                    onEdit = { model.stack.add(Screen.FavoriteEdit(featured.id)) },
-                )
+            // 즐겨찾기 경로를 승차권 한 장씩으로 놓고 옆으로 넘긴다. 지금 탈 만한 경로가 맨 앞이다.
+            // 줄로 늘어놓으면 출발과 도착이 작아져 한눈에 읽히지 않으므로, 한 번에 한 장만 크게 보인다.
+            item(key = "tickets") {
+                val tickets = listOf(featured) + model.favorites.filter { it.id != featured.id }
+                val pager = rememberPagerState { tickets.size }
+                // 장이 넘어간 것을 손끝으로도 알 수 있게 한다. 자주 넘기는 것이라 가장 약한 진동을 쓴다.
+                val haptics = LocalHapticFeedback.current
+                var settled by remember { mutableIntStateOf(pager.currentPage) }
+                LaunchedEffect(pager.currentPage) {
+                    if (pager.currentPage != settled) {
+                        settled = pager.currentPage
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                }
+                HorizontalPager(
+                    pager,
+                    // 목록의 양옆 여백 밖으로 내밀어, 승차권이 화면 끝에서 끝까지 넘어가게 한다.
+                    Modifier.layout { measurable, constraints ->
+                        val extra = CardMetrics.margin.roundToPx()
+                        val placeable = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + extra * 2, maxWidth = constraints.maxWidth + extra * 2))
+                        layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
+                    },
+                    // 다음 장이 있으면 그 끝이 살짝 보이게 해서 넘길 수 있다는 것을 알린다.
+                    contentPadding = PaddingValues(start = CardMetrics.margin, end = if (tickets.size > 1) CardMetrics.margin + 22.dp else CardMetrics.margin, top = 2.dp, bottom = 6.dp),
+                    pageSpacing = 10.dp,
+                    verticalAlignment = Alignment.Top,
+                    key = { tickets[it].id },
+                ) { page ->
+                    val route = tickets[page]
+                    Ticket(
+                        route, model.previewRoute(route), now,
+                        onStart = { model.startFavorite(route) },
+                        onEdit = { model.stack.add(Screen.FavoriteEdit(route.id)) },
+                        onDelete = { model.deleteFavorite(route) },
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(start = CardMetrics.padding, top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (tickets.size > 1) {
+                        Row(
+                            Modifier.clearAndSetSemantics {
+                                contentDescription = "즐겨찾기 ${tickets.size}개 가운데 ${pager.currentPage + 1}번째. 옆으로 밀면 다른 경로가 나옵니다"
+                            },
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            repeat(tickets.size) { i ->
+                                val on = i == pager.currentPage
+                                val width by animateDpAsState(if (on) 18.dp else 6.dp, label = "ticket-dot")
+                                Box(Modifier.size(width, 6.dp).clip(CircleShape).background(p.ink.copy(alpha = if (on) 1f else 0.3f)))
+                            }
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    HeaderPill(
+                        "경로 추가",
+                        Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "즐겨찾기에 경로 추가") { model.stack.add(Screen.FavoriteEdit(null)) },
+                        icon = Icons.Add,
+                    )
+                }
+                if (tickets.size > 1) {
+                    FinePrint(
+                        "옆으로 밀면 다른 경로가 나옵니다. 길게 누르면 고치거나 뺄 수 있습니다.",
+                        Modifier.padding(start = CardMetrics.padding, end = CardMetrics.padding, top = 10.dp),
+                    )
+                }
             }
         } else {
             // 즐겨찾기가 아직 없으면 어디서 어디로 갈지가 색 판이다.
@@ -250,47 +318,28 @@ private fun HomeList(model: AppModel, onSearchDestination: () -> Unit) {
                 PlaceRows(model, onBlock = true, onSearchDestination)
                 if (model.departure == null) GroupNote("처음이라면 출발역부터 정해 주세요. 한 번 정하면 기억해 둡니다.")
             }
-        }
-
-        item(key = "favorites") {
-            SectionTitle(
-                if (featured == null) "즐겨찾기" else "다른 길",
-                Modifier.padding(start = CardMetrics.padding, top = 26.dp, bottom = 10.dp).semantics { heading() },
-            )
-            CardRows {
-                for (route in model.favorites) {
-                    if (route.id == featured?.id) continue
+            item(key = "favorites") {
+                SectionTitle("즐겨찾기", Modifier.padding(start = CardMetrics.padding, top = 26.dp, bottom = 10.dp).semantics { heading() })
+                CardRows {
                     row {
-                        FavoriteRow(
-                            route, model.previewRoute(route),
-                            onStart = { model.startFavorite(route) },
-                            onEdit = { model.stack.add(Screen.FavoriteEdit(route.id)) },
-                            onDelete = { model.deleteFavorite(route) },
-                        )
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable(role = Role.Button, onClickLabel = "즐겨찾기에 경로 추가") { model.stack.add(Screen.FavoriteEdit(null)) }
+                                .padding(horizontal = CardMetrics.padding, vertical = 15.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Add, contentDescription = null, tint = p.ink, modifier = Modifier.size(22.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Label("경로 추가", TextSize.body, FontWeight.Medium)
+                        }
                     }
                 }
-                row {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable(role = Role.Button, onClickLabel = "즐겨찾기에 경로 추가") { model.stack.add(Screen.FavoriteEdit(null)) }
-                            .padding(horizontal = CardMetrics.padding, vertical = 15.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Add, contentDescription = null, tint = p.ink, modifier = Modifier.size(22.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Label("경로 추가", TextSize.body, FontWeight.Medium)
-                    }
-                }
+                FinePrint(
+                    "늘 타는 경로를 넣어 두면 출발역과 도착역이 적힌 승차권으로 맨 위에 올라옵니다.",
+                    Modifier.padding(start = CardMetrics.padding, end = CardMetrics.padding, top = 8.dp),
+                )
             }
-            FinePrint(
-                if (featured == null) {
-                    "늘 타는 길을 넣어 두면 출발역과 도착역이 적힌 승차권으로 맨 위에 올라옵니다."
-                } else {
-                    "누르면 그 경로로 바로 안내를 시작합니다. 길게 누르면 고치거나 뺄 수 있습니다."
-                },
-                Modifier.padding(start = CardMetrics.padding, end = CardMetrics.padding, top = 8.dp),
-            )
         }
 
         if (featured != null) {

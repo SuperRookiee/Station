@@ -22,7 +22,7 @@ struct TripView: View {
     enum Stage: Equatable {
         /// 탈 열차를 고르는 중: 경로 기준, 노선 그림, 오는 열차 목록
         case picking
-        /// 열차를 골랐거나 타고 있다: 도착 예상, 고른 열차, 노선 그림
+        /// 열차를 골랐거나 타고 있다: 고른 열차, 노선 그림
         case onTrain
         /// 간편 알림: 열차를 조회하지 않으므로 남은 시간과 출발 단추만
         case simple
@@ -66,12 +66,8 @@ struct TripView: View {
                     VStack(spacing: 20) {
                         if tracker.quotaExceeded && tracker.phase != .arrived { quotaBanner }
                         if model.notificationsDenied && tracker.phase != .arrived { notificationBanner }
-                        if tracker.phase == .arrived {
-                            // 도착은 이 안내의 끝이므로 색 판이 커지며 나타나 한눈에 끝난 것을 알린다.
-                            arrivedCard.transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.92)))
-                        } else {
-                            header
-                        }
+                        // 홈에서 누른 승차권이 그대로 이어지는 것처럼, 안내 내내 같은 승차권이 맨 위에 놓인다.
+                        ticket
                         if !tracker.recovering && !tracker.simple { sign }
                     }
                     .id(tracker.id)
@@ -91,8 +87,6 @@ struct TripView: View {
                                     .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
                             }
                             if !tracker.simple {
-                                // 열차를 고르고 나면 언제 도착하는지가 가장 먼저 보이게 맨 위에 둔다.
-                                if stage == .onTrain { arrivalCard.transition(rise) }
                                 trackCard
                                 trainSection
                                 warnings
@@ -211,55 +205,74 @@ struct TripView: View {
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 
-    // MARK: - 맨 위: 제목과 역 이름판
+    // MARK: - 맨 위: 승차권과 역 이름판
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // 큰 제목은 가늘게 쓰고, 지금 역 이름만 굵게 해서 굵기로 눈에 띄게 한다.
-            Group {
-                if case .riding(let n) = tracker.phase, n > 0, !tracker.recovering {
-                    Text("이번 정거장은 ") + Text(tracker.currentStationName).fontWeight(.semibold) + Text("입니다")
-                } else {
-                    Text(tracker.headline)
+    /// 이 안내의 승차권. 이 화면의 색 판이다.
+    /// 위쪽에는 어디서 어디로 가는지와 남은 시간·도착 예상 시각을, 점선 아래에는 지금 할 일을 적는다.
+    /// 단계가 바뀌면 판을 갈아 끼우지 않고 색과 글만 바꿔서, 같은 승차권을 계속 들고 있는 것처럼 보이게 한다.
+    private var ticket: some View {
+        let arrived = tracker.phase == .arrived
+        let transfers = tracker.legs.count - 1
+        return TicketCard(color: arrived ? Theme.blockDone : stage == .onTrain ? Theme.blockArrival : Theme.blockRoute) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 4) {
+                    ForEach(ticketLines) { LineBadge(line: $0, compact: true) }
+                    Spacer(minLength: 8)
+                    if arrived {
+                        Label("안내 완료", systemImage: "checkmark").eyebrow()
+                    } else if let via = tracker.via {
+                        Text("\(via) 경유").eyebrow().lineLimit(1)
+                    }
+                }
+                // 시각이 바뀔 때 숫자가 굴러 넘어가게 해서, 갱신된 것이 눈에 띄되 깜빡이지 않게 한다.
+                TicketEndpoints(from: tracker.originName, to: tracker.destName,
+                                fromNote: arrived ? nil : tracker.boarded ? "이동 중" : "승차 전",
+                                toNote: arrived ? nil : clock(tracker.secondsToFinal),
+                                above: arrived ? nil : "약 \(minutes(tracker.secondsToFinal))분",
+                                below: arrived ? nil : transfers == 0 ? "환승 없음" : "환승 \(transfers)회")
+                    .animation(reduceMotion ? nil : .snappy, value: minutes(tracker.secondsToFinal))
+            }
+        } stub: {
+            VStack(alignment: .leading, spacing: 6) {
+                // 지금 역 이름만 굵게 해서 굵기로 눈에 띄게 한다.
+                Group {
+                    if case .riding(let n) = tracker.phase, n > 0, !tracker.recovering {
+                        Text("이번 정거장은 ") + Text(tracker.currentStationName).fontWeight(.bold) + Text("입니다")
+                    } else {
+                        Text(tracker.headline)
+                    }
+                }
+                .font(Theme.font(.title3).weight(Theme.displayWeight))
+                .tracking(-0.3)
+                .fixedSize(horizontal: false, vertical: true)
+                Text(tracker.subheadline)
+                    .font(Theme.font(.footnote))
+                    .fixedSize(horizontal: false, vertical: true)
+                // 갈아타는 경로면 환승역에 닿는 시각도 함께 적는다.
+                if stage == .onTrain && !tracker.isLastLeg {
+                    HStack {
+                        Label("\(tracker.leg.destName) 환승", systemImage: "arrow.triangle.swap")
+                        Spacer()
+                        Text(clock(tracker.secondsToLegEnd))
+                            .fontWeight(.medium)
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                    }
+                    .font(Theme.font(.subheadline))
+                    .padding(.top, 6)
                 }
             }
-            .font(Theme.font(.title).weight(Theme.displayWeight))
-            .tracking(-0.6)
-            .fixedSize(horizontal: false, vertical: true)
-            Text(tracker.subheadline)
-                .font(Theme.font(.subheadline))
-                .fixedSize(horizontal: false, vertical: true)
-            if let via = tracker.via {
-                Label("\(via) 경유", systemImage: "arrow.triangle.turn.up.right.circle")
-                    .eyebrow()
-                    .padding(.top, 2)
-            }
+            .foregroundStyle(Theme.onBlock)
         }
-        .foregroundStyle(Theme.ink)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 20)
+        .padding(.horizontal)
         .accessibilityElement(children: .combine)
         .animation(.default, value: tracker.phase)
     }
 
-    /// 도착했을 때 제목 자리에 놓는 색 판. 이 화면에서 색 판은 이것 하나다.
-    private var arrivedCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label("안내 완료", systemImage: "checkmark")
-                .eyebrow()
-            Text(tracker.headline)
-                .font(Theme.font(.largeTitle).weight(Theme.displayWeight))
-                .tracking(-0.8)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(tracker.subheadline)
-                .font(Theme.font(.subheadline))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(22)
-        .colorBlock(Theme.blockDone)
-        .padding(.horizontal)
-        .accessibilityElement(children: .combine)
+    /// 이 경로에서 타는 노선들. 같은 노선을 두 번 타도 배지는 하나만 둔다.
+    private var ticketLines: [SubwayLine] {
+        var seen = Set<String>()
+        return tracker.legs.map(\.line).filter { seen.insert($0.name).inserted }
     }
 
     /// 이전 역 · 이번 역 · 다음 역. 열차를 골랐으면 열차가 있는 역이, 아니면 타는 역이 가운데에 온다.
@@ -388,51 +401,6 @@ struct TripView: View {
             .background(Theme.surfaceSoft, in: Capsule())
             .fixedSize()
         }
-    }
-
-    /// 도착 예상 시각. 이 화면의 색 판이다. 갈아타는 경로면 환승역 도착 시각도 함께 보인다.
-    private var arrivalCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("도착 예상")
-                    .eyebrow()
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    // 시각이 바뀔 때 숫자가 굴러 넘어가게 해서, 갱신된 것이 눈에 띄되 깜빡이지 않게 한다.
-                    Text(clock(tracker.secondsToFinal))
-                        .font(Theme.font(.largeTitle).weight(Theme.displayWeight))
-                        .tracking(-1)
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                    Text("약 \(minutes(tracker.secondsToFinal))분")
-                        .font(Theme.font(.title3).weight(Theme.detailWeight))
-                        .contentTransition(.numericText())
-                }
-                .animation(reduceMotion ? nil : .snappy, value: minutes(tracker.secondsToFinal))
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            }
-            .padding(20)
-            if !tracker.isLastLeg {
-                Rectangle()
-                    .fill(Theme.blockRule)
-                    .frame(height: 1)
-                    .padding(.horizontal, 20)
-                HStack {
-                    Label("\(tracker.leg.destName) 환승", systemImage: "arrow.triangle.swap")
-                    Spacer()
-                    Text(clock(tracker.secondsToLegEnd))
-                        .fontWeight(.medium)
-                        .monospacedDigit()
-                }
-                .font(Theme.font(.subheadline))
-                .padding(.horizontal, 20)
-                .padding(.vertical, 14)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .colorBlock(Theme.blockArrival)
-        .padding(.horizontal)
-        .accessibilityElement(children: .combine)
     }
 
     private func clock(_ seconds: TimeInterval) -> String {

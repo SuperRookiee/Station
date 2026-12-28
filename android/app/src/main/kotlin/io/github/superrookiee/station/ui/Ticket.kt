@@ -75,90 +75,32 @@ private fun clock(time: ZonedDateTime): String {
 // 점선 양 끝을 파낸 반원의 반지름
 private val NOTCH = 9.dp
 
-// 홈 맨 위의 승차권: 지금 탈 만한 즐겨찾기 경로 하나를 크게 보여 준다. 이 화면의 색 판이다.
-//
-// 항공권의 문법을 빌렸다. 출발과 도착을 양 끝에 같은 크기로 적고, 그 사이에 소요 시간과 환승을 놓고,
-// 역 이름 아래에는 떠나는 때와 닿는 때를 적는다. 점선 아래의 떼어 내는 쪽에는 출발 버튼을 둔다.
-// 시각은 역 사이 운행 시간으로 어림한 것이라 조회 횟수를 쓰지 않는다.
+// 승차권 모양의 색 판. 점선 위쪽(`top`)과 떼어 내는 쪽(`stub`)으로 나뉘고, 점선 양 끝은 반원으로 파여 있다.
+// 홈의 즐겨찾기와 안내 화면의 맨 위 카드가 같은 모양을 쓴다.
 @Composable
-fun Ticket(
-    route: FavoriteRoute,
-    // 이 길로 떠나면 고르게 될 경로. 찾지 못했으면 null.
-    option: RouteOption?,
-    now: ZonedDateTime,
+fun TicketCard(
     modifier: Modifier = Modifier,
-    onStart: () -> Unit,
-    onEdit: () -> Unit,
+    color: Color = LocalPalette.current.blockRoute,
+    top: @Composable () -> Unit,
+    stub: @Composable () -> Unit,
 ) {
     val p = LocalPalette.current
     val density = LocalDensity.current
     // 떼어 내는 쪽의 높이. 이것을 알아야 홈을 점선 자리에 팔 수 있다.
-    var stub by remember { mutableIntStateOf(0) }
-    val shape = remember(stub, p.radiusLarge, density) {
-        with(density) { TicketShape(p.radiusLarge.toPx(), NOTCH.toPx(), stub.toFloat()) }
+    var stubHeight by remember { mutableIntStateOf(0) }
+    val shape = remember(stubHeight, p.radiusLarge, density) {
+        with(density) { TicketShape(p.radiusLarge.toPx(), NOTCH.toPx(), stubHeight.toFloat()) }
     }
-    // 지금 떠나면 닿는 시각. 열차를 기다리는 시간이 빠진 어림이라 "쯤"을 붙인다.
-    val arrival = option?.let { "${clock(now.plusSeconds(it.seconds.toLong()))}쯤" }
-    val spoken = if (option != null) {
-        "${route.from}에서 ${route.to}, 약 ${option.minutes}분, ${option.transferText}, 지금 떠나면 $arrival 도착" + (route.detail?.let { ", $it" } ?: "")
-    } else {
-        "${route.from}에서 ${route.to}, 경로를 찾지 못했습니다"
-    }
-
     Column(
         modifier
             .fillMaxWidth()
             .shadow(if (p.dark) 0.dp else 3.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.35f))
             .clip(shape)
-            .background(p.blockRoute)
+            .background(color)
             // 색 판이 화면 모드를 따르는 테마는 어두운 화면에서 바탕과 붙어 보이므로 가는 선을 두른다.
             .then(if (p.blocksFollowScheme && p.dark) Modifier.border(1.dp, p.hairline, shape) else Modifier),
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = CardMetrics.padding, end = CardMetrics.padding, top = 18.dp, bottom = 20.dp)
-                .clearAndSetSemantics { contentDescription = spoken },
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            // 항공권의 편명 줄에 해당한다: 타는 노선들과, 경유역·알림 시각.
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                option?.legs?.map { it.line }?.distinctBy { it.name }?.forEach { LineBadge(it, compact = true) }
-                Spacer(Modifier.weight(1f))
-                route.detail?.let { Eyebrow(it, color = p.onBlock) }
-            }
-
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val measurer = rememberTextMeasurer()
-                val style = textStyle(TextSize.title, p.displayWeight, p.onBlock)
-                val names = with(density) {
-                    (measurer.measure(route.from, style).size.width + measurer.measure(route.to, style).size.width).toDp()
-                }
-                if (names + 72.dp + 24.dp <= maxWidth) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Endpoint("출발", route.from, "지금", Alignment.Start)
-                        Column(
-                            Modifier.weight(1f).padding(horizontal = 12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            if (option != null) Eyebrow("약 ${option.minutes}분", color = p.onBlock)
-                            Track()
-                            if (option != null) Eyebrow(option.transferText, color = p.onBlock)
-                        }
-                        Endpoint("도착", route.to, arrival, Alignment.End)
-                    }
-                } else {
-                    // 역 이름이 길거나 글씨를 키워 나란히 놓을 수 없으면 위아래로 쌓는다.
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Endpoint("출발", route.from, "지금", Alignment.Start)
-                        if (option != null) Eyebrow("약 ${option.minutes}분 · ${option.transferText}", color = p.onBlock)
-                        Endpoint("도착", route.to, arrival, Alignment.Start)
-                    }
-                }
-            }
-        }
-
+        Box(Modifier.fillMaxWidth().padding(start = CardMetrics.padding, end = CardMetrics.padding, top = 18.dp, bottom = 20.dp)) { top() }
         // 떼어 내는 자리의 점선. 자리를 차지하지 않고 두 쪽의 경계 위에 긋는다.
         Box(
             Modifier.fillMaxWidth().height(0.dp).padding(horizontal = NOTCH + 6.dp).drawBehind {
@@ -168,27 +110,120 @@ fun Ticket(
                 )
             },
         )
+        Box(
+            Modifier.fillMaxWidth().onSizeChanged { stubHeight = it.height }.padding(horizontal = CardMetrics.padding, vertical = 16.dp),
+        ) { stub() }
+    }
+}
 
-        Row(
-            Modifier.fillMaxWidth().onSizeChanged { stub = it.height }.padding(horizontal = CardMetrics.padding, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            // 색 판 위에서는 글씨 색 바탕의 알약이 어느 테마에서나 가장 또렷하다.
-            Box(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 46.dp)
-                    .clip(CircleShape)
-                    .background(p.onBlock)
-                    .pressClickable(wash = p.blockRoute, enabled = option != null, onClickLabel = "이 경로로 안내를 시작합니다", onClick = onStart)
-                    .alpha(if (option != null) 1f else 0.4f)
-                    .padding(horizontal = 20.dp, vertical = 11.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Label("이 길로 출발", TextSize.body, FontWeight.SemiBold, p.blockRoute, maxLines = 1)
+// 승차권의 가운데 줄. 항공권의 문법을 빌려, 출발과 도착을 양 끝에 같은 크기로 적고
+// 그 사이의 선로 위아래에 소요 시간과 환승을, 역 이름 아래에는 떠나는 때와 닿는 때를 적는다.
+@Composable
+fun TicketEndpoints(
+    from: String,
+    to: String,
+    // 역 이름 아래에 적는 글 (시각 등)
+    fromNote: String? = null,
+    toNote: String? = null,
+    // 선로 위아래에 적는 글 (소요 시간과 환승)
+    above: String? = null,
+    below: String? = null,
+) {
+    val p = LocalPalette.current
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val measurer = rememberTextMeasurer()
+        val style = textStyle(TextSize.title, p.displayWeight, p.onBlock)
+        val names = with(density) { (measurer.measure(from, style).size.width + measurer.measure(to, style).size.width).toDp() }
+        if (names + 72.dp + 24.dp <= maxWidth) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Endpoint("출발", from, fromNote, Alignment.Start)
+                Column(
+                    Modifier.weight(1f).padding(horizontal = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (above != null) Eyebrow(above, color = p.onBlock)
+                    Track()
+                    if (below != null) Eyebrow(below, color = p.onBlock)
+                }
+                Endpoint("도착", to, toNote, Alignment.End)
             }
-            CircleIconButton(Icons.Edit, "이 경로 편집", size = 44.dp, onBlock = true, onClick = onEdit)
+        } else {
+            // 역 이름이 길거나 글씨를 키워 나란히 놓을 수 없으면 위아래로 쌓는다.
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Endpoint("출발", from, fromNote, Alignment.Start)
+                if (above != null || below != null) Eyebrow(listOfNotNull(above, below).joinToString(" · "), color = p.onBlock)
+                Endpoint("도착", to, toNote, Alignment.Start)
+            }
+        }
+    }
+}
+
+// 홈의 승차권: 즐겨찾기 경로 하나. 이 화면의 색 판이다.
+// 점선 아래의 떼어 내는 쪽에는 출발 버튼을 둔다. 시각은 역 사이 운행 시간으로 어림한 것이라 조회 횟수를 쓰지 않는다.
+// 길게 누르면 고치거나 뺄 수 있다.
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun Ticket(
+    route: FavoriteRoute,
+    // 이 경로로 떠나면 고르게 될 경로. 찾지 못했으면 null.
+    option: RouteOption?,
+    now: ZonedDateTime,
+    modifier: Modifier = Modifier,
+    onStart: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val p = LocalPalette.current
+    var menu by remember { mutableStateOf(false) }
+    // 지금 떠나면 닿는 시각. 열차를 기다리는 시간이 빠진 어림이라 "쯤"을 붙인다.
+    val arrival = option?.let { "${clock(now.plusSeconds(it.seconds.toLong()))}쯤" }
+    val spoken = if (option != null) {
+        "${route.from}에서 ${route.to}, 약 ${option.minutes}분, ${option.transferText}, 지금 떠나면 $arrival 도착" + (route.detail?.let { ", $it" } ?: "")
+    } else {
+        "${route.from}에서 ${route.to}, 경로를 찾지 못했습니다"
+    }
+    Box(modifier) {
+        TicketCard(
+            Modifier.combinedClickable(
+                interactionSource = null, indication = null,
+                onLongClickLabel = "더 보기", onLongClick = { menu = true }, onClick = {},
+            ),
+            top = {
+                Column(Modifier.clearAndSetSemantics { contentDescription = spoken }, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    // 항공권의 편명 줄에 해당한다: 타는 노선들과, 경유역·알림 시각.
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        option?.legs?.map { it.line }?.distinctBy { it.name }?.forEach { LineBadge(it, compact = true) }
+                        Spacer(Modifier.weight(1f))
+                        route.detail?.let { Eyebrow(it, color = p.onBlock) }
+                    }
+                    TicketEndpoints(route.from, route.to, "지금", arrival, option?.let { "약 ${it.minutes}분" }, option?.transferText)
+                }
+            },
+            stub = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // 색 판 위에서는 글씨 색 바탕의 알약이 어느 테마에서나 가장 또렷하다.
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 46.dp)
+                            .clip(CircleShape)
+                            .background(p.onBlock)
+                            .pressClickable(wash = p.blockRoute, enabled = option != null, onClickLabel = "이 경로로 안내를 시작합니다", onClick = onStart)
+                            .alpha(if (option != null) 1f else 0.4f)
+                            .padding(horizontal = 20.dp, vertical = 11.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Label("이 경로로 출발", TextSize.body, FontWeight.SemiBold, p.blockRoute, maxLines = 1)
+                    }
+                    CircleIconButton(Icons.Edit, "이 경로 편집", size = 44.dp, onBlock = true, onClick = onEdit)
+                }
+            },
+        )
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Label("편집") }, onClick = { menu = false; onEdit() })
+            DropdownMenuItem(text = { Label("즐겨찾기에서 빼기") }, onClick = { menu = false; onDelete() })
         }
     }
 }
@@ -226,45 +261,6 @@ private fun RowScope.Dots() {
             )
         },
     )
-}
-
-// 즐겨찾기 목록의 한 줄: 출발역과 도착역을 같은 굵기로 나란히 적고, 끝에 소요 시간을 둔다.
-// 누르면 그 길로 떠나고, 길게 누르면 고치거나 뺄 수 있다.
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun FavoriteRow(route: FavoriteRoute, option: RouteOption?, onStart: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
-    var menu by remember { mutableStateOf(false) }
-    Box {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .combinedClickable(
-                    role = Role.Button,
-                    onClickLabel = "이 경로로 안내를 시작합니다",
-                    onLongClickLabel = "더 보기",
-                    onLongClick = { menu = true },
-                    onClick = onStart,
-                )
-                .padding(horizontal = CardMetrics.padding, vertical = 15.dp)
-                .semantics(mergeDescendants = true) {
-                    contentDescription = "${route.from}에서 ${route.to}" + (option?.let { ", 약 ${it.minutes}분" } ?: "") + (route.detail?.let { ", $it" } ?: "")
-                },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Label(route.title, TextSize.body, FontWeight.SemiBold, maxLines = 1)
-                route.detail?.let { Label(it, TextSize.caption, maxLines = 1) }
-            }
-            if (option != null) {
-                Spacer(Modifier.width(8.dp))
-                Label("${option.minutes}분", TextSize.subheadline, FontWeight.Medium, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
-            }
-        }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Label("편집") }, onClick = { menu = false; onEdit() })
-            DropdownMenuItem(text = { Label("즐겨찾기에서 빼기") }, onClick = { menu = false; onDelete() })
-        }
-    }
 }
 
 // 승차권의 모양: 모서리가 둥근 네모에서, 떼어 내는 쪽(`stub`)이 시작하는 높이의 양옆을 반원으로 파낸다.

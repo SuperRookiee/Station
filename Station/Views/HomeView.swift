@@ -27,6 +27,8 @@ struct HomeView: View {
     @Namespace private var favoriteSpace
     /// 승차권에 적는 시각과, 어느 경로를 승차권으로 올릴지를 정하는 지금 시각
     @State private var now = Date()
+    /// 지금 보이는 승차권의 경로. 아직 넘긴 적이 없으면 nil이고 맨 앞 장이 보인다.
+    @State private var shownTicket: String?
 
     private struct Preparing: Identifiable {
         let station: String
@@ -169,22 +171,78 @@ struct HomeView: View {
                 }
             }
 
-let featured = FavoriteRoute.featured(among: model.favorites, departure: model.departure, now: now)
+            let featured = FavoriteRoute.featured(among: model.favorites, departure: model.departure, now: now)
             if let featured {
-                // 지금 탈 만한 길 하나. 이 화면의 색 판이다.
+                // 즐겨찾기 경로를 승차권 한 장씩으로 놓고 옆으로 넘긴다. 지금 탈 만한 경로가 맨 앞이다.
+                // 줄로 늘어놓으면 출발과 도착이 작아져 한눈에 읽히지 않으므로, 한 번에 한 장만 크게 보인다.
+                let tickets = [featured] + model.favorites.filter { $0.id != featured.id }
                 Section {
-                    TicketView(route: featured, option: model.previewRoute(for: featured), now: now) {
-                        model.startFavorite(featured)
-                    } edit: {
-                        editingFavorite = featured
+                    VStack(spacing: 14) {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(alignment: .top, spacing: 10) {
+                                ForEach(tickets) { route in
+                                    TicketView(route: route, option: model.previewRoute(for: route), now: now) {
+                                        model.startFavorite(route)
+                                    } edit: {
+                                        editingFavorite = route
+                                    }
+                                    .zoomSource(route.id, in: favoriteSpace)
+                                    .contextMenu { favoriteMenu(route) }
+                                    // 다음 장이 있으면 그 끝이 살짝 보이게 해서 넘길 수 있다는 것을 알린다.
+                                    .containerRelativeFrame(.horizontal) { width, _ in tickets.count > 1 ? width - 22 : width }
+                                    .id(route.id)
+                                }
+                            }
+                            .scrollTargetLayout()
+                        }
+                        .contentMargins(.horizontal, CardSlice.margin, for: .scrollContent)
+                        .scrollTargetBehavior(.viewAligned)
+                        .scrollPosition(id: $shownTicket)
+                        // 승차권의 그림자가 잘리지 않게 한다.
+                        .scrollClipDisabled()
+                        // 장이 넘어간 것을 손끝으로도 알 수 있게 한다. 자주 넘기는 것이라 약하게 울린다.
+                        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.5), trigger: shownTicket) { old, new in
+                            old != nil && new != nil
+                        }
+
+                        HStack(spacing: 12) {
+                            if tickets.count > 1 {
+                                let shown = shownTicket ?? featured.id
+                                HStack(spacing: 6) {
+                                    ForEach(tickets) { route in
+                                        Capsule()
+                                            .fill(Theme.ink)
+                                            .frame(width: route.id == shown ? 18 : 6, height: 6)
+                                            .opacity(route.id == shown ? 1 : 0.3)
+                                    }
+                                }
+                                .animation(.snappy, value: shown)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("즐겨찾기 \(tickets.count)개 가운데 \((tickets.firstIndex { $0.id == shown } ?? 0) + 1)번째. 옆으로 밀면 다른 경로가 나옵니다")
+                            }
+                            Spacer(minLength: 8)
+                            Button {
+                                editingFavorite = FavoriteRoute(from: "", to: "")
+                            } label: {
+                                Label("경로 추가", systemImage: "plus")
+                                    .labelStyle(.titleAndIcon)
+                                    .headerPill()
+                            }
+                            .buttonStyle(PressableButtonStyle())
+                            .accessibilityLabel("즐겨찾기에 경로 추가")
+                        }
+                        .padding(.leading, CardSlice.margin + CardSlice.padding)
+                        .padding(.trailing, CardSlice.margin)
                     }
-                    .zoomSource(featured.id, in: favoriteSpace)
-                    .contextMenu { favoriteMenu(featured) }
-                    .padding(.horizontal, -CardSlice.overhang)
+                    // 목록의 양옆 여백 밖으로 내밀어, 승차권이 화면 끝에서 끝까지 넘어가게 한다.
+                    .padding(.horizontal, -(CardSlice.margin + CardSlice.overhang))
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-                    .animation(.snappy, value: featured.id)
+                } footer: {
+                    if tickets.count > 1 {
+                        Text("옆으로 밀면 다른 경로가 나옵니다. 길게 누르면 고치거나 뺄 수 있습니다.").finePrint()
+                    }
                 }
             } else {
                 // 즐겨찾기가 아직 없으면 어디서 어디로 갈지가 색 판이다.
@@ -197,43 +255,27 @@ let featured = FavoriteRoute.featured(among: model.favorites, departure: model.d
                         Text("처음이라면 출발역부터 정해 주세요. 한 번 정하면 기억해 둡니다.").note()
                     }
                 }
-            }
 
-            Section {
-                CardRows {
-                    ForEach(model.favorites.filter { $0.id != featured?.id }) { route in
+                Section {
+                    CardRows {
                         Button {
-                            model.startFavorite(route)
+                            editingFavorite = FavoriteRoute(from: "", to: "")
                         } label: {
-                            FavoriteRow(route: route, option: model.previewRoute(for: route))
+                            Label("경로 추가", systemImage: "plus")
+                                .font(Theme.font(.body).weight(.medium))
+                                .foregroundStyle(Theme.ink)
+                                .padding(.vertical, 4)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
                         }
-                        .zoomSource(route.id, in: favoriteSpace)
-                        .contextMenu { favoriteMenu(route) }
-                        .swipeActions(edge: .trailing) {
-                            Button("빼기", systemImage: "star.slash", role: .destructive) { model.deleteFavorite(route) }
-                            Button("편집", systemImage: "pencil") { editingFavorite = route }
-                        }
-                        .accessibilityHint("이 경로로 안내를 시작합니다")
+                        .accessibilityLabel("즐겨찾기에 경로 추가")
                     }
-                    Button {
-                        editingFavorite = FavoriteRoute(from: "", to: "")
-                    } label: {
-                        Label("경로 추가", systemImage: "plus")
-                            .font(Theme.font(.body).weight(.medium))
-                            .foregroundStyle(Theme.ink)
-                            .padding(.vertical, 4)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("즐겨찾기에 경로 추가")
+                } header: {
+                    Text("즐겨찾기").sectionTitle()
+                        .padding(.bottom, 4)
+                } footer: {
+                    Text("늘 타는 경로를 넣어 두면 출발역과 도착역이 적힌 승차권으로 맨 위에 올라옵니다.").finePrint()
                 }
-            } header: {
-                Text(featured == nil ? "즐겨찾기" : "다른 길").sectionTitle()
-                    .padding(.bottom, 4)
-            } footer: {
-                Text(featured == nil
-                     ? "늘 타는 길을 넣어 두면 출발역과 도착역이 적힌 승차권으로 맨 위에 올라옵니다."
-                     : "누르면 그 경로로 바로 안내를 시작합니다. 옆으로 밀거나 길게 눌러 고치거나 뺄 수 있습니다.").finePrint()
             }
 
             if featured != nil {

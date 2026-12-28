@@ -45,7 +45,7 @@ interface TripHost {
     // 안내를 끝내고 화면을 닫는다.
     fun endTrip()
 
-    // 그 길이 즐겨찾기에 있는지, 그리고 넣거나 빼기.
+    // 그 경로가 즐겨찾기에 있는지, 그리고 넣거나 빼기.
     fun isFavorite(from: String, to: String, via: String?): Boolean
 
     fun toggleFavorite(from: String, to: String, via: String?)
