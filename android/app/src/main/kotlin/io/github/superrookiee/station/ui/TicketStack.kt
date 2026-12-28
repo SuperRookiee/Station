@@ -5,6 +5,8 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -24,6 +26,8 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -33,8 +37,12 @@ import androidx.compose.ui.zIndex
 import io.github.superrookiee.station.model.FavoriteRoute
 import kotlin.math.roundToInt
 
-// 겹쳐 둔 장이 내미는 높이. 노선 줄과 큰 역 이름까지 보이는 만큼이다.
-private val PEEK = 112.dp
+// 겹쳐 둔 장이 내미는 높이를 아직 재지 못했을 때 쓰는 어림값
+private val ROUGH_PEEK = 112.dp
+
+// 승차권이 출발역의 큰 이름이 그려진 자리를 알리는 길. 겹쳐 둔 묶음이 장을 어디까지 내밀지 정하는 데 쓴다.
+// 테마마다 글꼴이 달라 이 높이가 달라지므로, 정해 둔 값 대신 그린 자리를 잰다.
+val LocalTicketPeek = compositionLocalOf<((LayoutCoordinates) -> Unit)?> { null }
 // 아래로 내려간 묶음에서 장마다 어긋나는 높이
 private val PILE_STEP = 12.dp
 // 묶음의 맨 앞 장이 보이는 높이
@@ -59,8 +67,11 @@ fun TicketStack(
 ) {
     val p = LocalPalette.current
     val density = LocalDensity.current
-    // 글씨를 키우면 내미는 높이도 함께 커지게 한다.
-    val peek = with(density) { (PEEK * fontScale).toPx() }
+    // 장마다 잰, 큰 역 이름이 끝나는 높이
+    val nameEnds = remember { mutableStateMapOf<String, Float>() }
+    // 겹쳐 둔 장은 노선 줄과 큰 역 이름까지만 내민다. 장마다 어긋나지 않게 가장 큰 값 하나로 맞춘다.
+    val peek = routes.mapNotNull { nameEnds[it.id] }.maxOrNull()?.let { it + with(density) { 1.dp.toPx() } }
+        ?: with(density) { (ROUGH_PEEK * fontScale).toPx() }
     val pileStep = with(density) { PILE_STEP.toPx() }
     val pileShown = with(density) { PILE_SHOWN.toPx() }
     val gap = with(density) { GAP.toPx() }
@@ -107,6 +118,13 @@ fun TicketStack(
                     val y by animateFloatAsState(targetY, if (measured) spring(0.82f, stiffness) else snap(), label = "stack-y")
                     val scale by animateFloatAsState(targetScale, spring(0.82f, stiffness), label = "stack-scale")
                     val radius = p.radiusLarge
+                    // 장과 그 안의 역 이름이 놓인 자리. 둘을 다 알아야 이름이 장의 어디에서 끝나는지 잴 수 있다.
+                    val placed = remember { arrayOfNulls<LayoutCoordinates>(2) }
+                    fun measureName() {
+                        val box = placed[0]?.takeIf { it.isAttached } ?: return
+                        val name = placed[1]?.takeIf { it.isAttached } ?: return
+                        nameEnds[route.id] = box.localPositionOf(name, Offset(0f, name.size.height.toFloat())).y
+                    }
                     Box(
                         Modifier
                             .zIndex(index.toFloat())
@@ -126,14 +144,18 @@ fun TicketStack(
                                 for (step in 1..8) {
                                     drawRoundRect(Color.Black.copy(alpha = 0.03f), Offset(0f, -step.dp.toPx()), band, corner)
                                 }
-                            },
+                            }
+                            // 장을 옮기고 줄이는 것보다 안쪽에서 자리를 받아야, 옮긴 거리가 이름의 높이에 섞이지 않는다.
+                            .onGloballyPositioned { placed[0] = it; measureName() },
                     ) {
                         val toggle = { onPull(if (piled || route.id == active) null else route.id) }
-                        card(
-                            route, full,
-                            if (routes.size > 1) toggle else null,
-                            if (piled) "승차권을 모두 다시 펼쳐 놓기" else if (route.id == active) "다른 승차권과 다시 겹쳐 두기" else "이 승차권을 꺼내 펼치기",
-                        )
+                        CompositionLocalProvider(LocalTicketPeek provides { placed[1] = it; measureName() }) {
+                            card(
+                                route, full,
+                                if (routes.size > 1) toggle else null,
+                                if (piled) "승차권을 모두 다시 펼쳐 놓기" else if (route.id == active) "다른 승차권과 다시 겹쳐 두기" else "이 승차권을 꺼내 펼치기",
+                            )
+                        }
                     }
                 }
             }

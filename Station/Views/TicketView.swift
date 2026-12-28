@@ -6,10 +6,22 @@ extension RouteOption {
     var transferText: String { transfers == 0 ? "환승 없음" : "환승 \(transfers)회" }
 }
 
+/// 승차권 안의 자리를 잴 때 기준으로 삼는 좌표 공간의 이름
+let ticketSpace = "ticket"
+
+/// 승차권에서 출발역의 큰 이름이 끝나는 높이. 겹쳐 둔 묶음이 장을 어디까지 내밀지 정하는 데 쓴다.
+/// 테마마다 글꼴이 달라 이 높이가 달라지므로, 정해 둔 값 대신 그린 자리를 잰다.
+struct TicketPeekKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 /// 승차권 모양의 색 판. 점선 위쪽(`top`)과 떼어 내는 쪽(`stub`)으로 나뉘고, 점선 양 끝은 반원으로 파여 있다.
 /// 홈의 즐겨찾기와 안내 화면의 맨 위 카드가 같은 모양을 쓴다.
 struct TicketCard<Top: View, Stub: View>: View {
     var color: Color = Theme.blockRoute
+    /// 둘레에 두르는 색. 타는 노선의 색을 탄 순서대로 넣으면 왼쪽(출발)에서 오른쪽(도착)으로 이어진다. 비면 두르지 않는다.
+    var border: [Color] = []
     @ViewBuilder var top: Top
     @ViewBuilder var stub: Stub
     @Environment(\.colorScheme) private var scheme
@@ -38,18 +50,33 @@ struct TicketCard<Top: View, Stub: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background { piece(notchOnTop: true) }
         }
+        .coordinateSpace(name: ticketSpace)
         .onBlock()
         // 두 조각이 승차권 한 장으로 그림자를 내게 묶는다.
         .compositingGroup()
         .cardShadow()
     }
 
+    /// 색을 고르게 나눠 놓되, 양 끝 모서리에서는 섞이지 않은 제 색이 보이게 안쪽으로 조금 들여 놓는다.
+    private static func stops(_ colors: [Color]) -> [Gradient.Stop] {
+        guard colors.count > 1 else { return colors.map { Gradient.Stop(color: $0, location: 0) } }
+        return colors.enumerated().map { index, color in
+            Gradient.Stop(color: color, location: 0.15 + 0.7 * CGFloat(index) / CGFloat(colors.count - 1))
+        }
+    }
+
     private func piece(notchOnTop: Bool) -> some View {
         let shape = TicketPiece(notchOnTop: notchOnTop, radius: Theme.radiusLarge, notch: Self.notch)
         return shape.fill(color)
             .overlay {
-                // 색 판이 화면 모드를 따르는 테마는 어두운 화면에서 바탕과 붙어 보이므로 가는 선을 두른다.
-                if Theme.spec.blocksFollowScheme && scheme == .dark {
+                if !border.isEmpty {
+                    // 승차권이 모두 같은 색이라 겹쳐 두면 가려내기 어려우므로, 타는 노선의 색을 둘레에 가늘게 두른다.
+                    // 선을 두 배로 그은 뒤 모양대로 잘라 안쪽 절반만 남긴다. 두 조각이 맞닿는 점선 자리에는 긋지 않는다.
+                    TicketPiece(notchOnTop: notchOnTop, radius: Theme.radiusLarge, notch: Self.notch, open: true)
+                        .stroke(LinearGradient(stops: Self.stops(border), startPoint: .leading, endPoint: .trailing), lineWidth: 5)
+                        .clipShape(shape)
+                } else if Theme.spec.blocksFollowScheme && scheme == .dark {
+                    // 색 판이 화면 모드를 따르는 테마는 어두운 화면에서 바탕과 붙어 보이므로 가는 선을 두른다.
                     shape.stroke(Theme.hairline, lineWidth: 1)
                 }
             }
@@ -71,7 +98,7 @@ struct TicketEndpoints: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: 12) {
-                endpoint(title: "출발", name: from, note: fromNote, alignment: .leading)
+                endpoint(title: "출발", name: from, note: fromNote, alignment: .leading, reports: true)
                 VStack(spacing: 6) {
                     if let above { Text(above).eyebrow().contentTransition(.numericText()) }
                     track
@@ -82,7 +109,7 @@ struct TicketEndpoints: View {
             }
             // 역 이름이 길거나 글씨를 키워 나란히 놓을 수 없으면 위아래로 쌓는다.
             VStack(alignment: .leading, spacing: 12) {
-                endpoint(title: "출발", name: from, note: fromNote, alignment: .leading, scales: true)
+                endpoint(title: "출발", name: from, note: fromNote, alignment: .leading, scales: true, reports: true)
                 if above != nil || below != nil {
                     Text([above, below].compactMap { $0 }.joined(separator: " · ")).eyebrow()
                 }
@@ -93,7 +120,7 @@ struct TicketEndpoints: View {
     }
 
     /// 한쪽 끝: 이름표, 큰 역 이름, 그 아래 시각.
-    private func endpoint(title: String, name: String, note: String?, alignment: HorizontalAlignment, scales: Bool = false) -> some View {
+    private func endpoint(title: String, name: String, note: String?, alignment: HorizontalAlignment, scales: Bool = false, reports: Bool = false) -> some View {
         VStack(alignment: alignment, spacing: 3) {
             Text(title).eyebrow()
             Text(name)
@@ -101,6 +128,13 @@ struct TicketEndpoints: View {
                 .tracking(-0.6)
                 .lineLimit(1)
                 .minimumScaleFactor(scales ? 0.6 : 1)
+                .background {
+                    if reports {
+                        GeometryReader { proxy in
+                            Color.clear.preference(key: TicketPeekKey.self, value: proxy.frame(in: .named(ticketSpace)).maxY)
+                        }
+                    }
+                }
             if let note {
                 Text(note)
                     .font(Theme.font(.subheadline).weight(.medium).monospacedDigit())
@@ -143,7 +177,7 @@ struct TicketView: View {
     let edit: () -> Void
 
     var body: some View {
-        TicketCard {
+        TicketCard(border: lines.map(\.badgeColor)) {
             VStack(alignment: .leading, spacing: 16) {
                 // 항공권의 편명 줄에 해당한다: 타는 노선들과, 경유역·알림 시각.
                 HStack(spacing: 4) {
@@ -280,6 +314,8 @@ private struct TicketPiece: Shape {
     let notchOnTop: Bool
     let radius: CGFloat
     let notch: CGFloat
+    /// 다른 조각과 맞닿는 변을 긋지 않는다. 테두리를 그을 때 쓴다.
+    var open = false
 
     func path(in rect: CGRect) -> Path {
         let r = min(radius, rect.height / 2, rect.width / 2)
@@ -289,10 +325,14 @@ private struct TicketPiece: Shape {
         path.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.minY), tangent2End: CGPoint(x: rect.maxX, y: rect.minY + r), radius: r)
         path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - notch))
         path.addArc(center: CGPoint(x: rect.maxX, y: rect.maxY), radius: notch, startAngle: .degrees(270), endAngle: .degrees(180), clockwise: true)
-        path.addLine(to: CGPoint(x: rect.minX + notch, y: rect.maxY))
+        if open {
+            path.move(to: CGPoint(x: rect.minX + notch, y: rect.maxY))
+        } else {
+            path.addLine(to: CGPoint(x: rect.minX + notch, y: rect.maxY))
+        }
         path.addArc(center: CGPoint(x: rect.minX, y: rect.maxY), radius: notch, startAngle: .degrees(0), endAngle: .degrees(270), clockwise: true)
         path.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.minY), tangent2End: CGPoint(x: rect.minX + r, y: rect.minY), radius: r)
-        path.closeSubpath()
+        if !open { path.closeSubpath() }
         guard notchOnTop else { return path }
         return path.applying(CGAffineTransform(translationX: 0, y: rect.minY + rect.maxY).scaledBy(x: 1, y: -1))
     }

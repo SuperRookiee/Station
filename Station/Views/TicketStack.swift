@@ -12,8 +12,10 @@ struct TicketStack<Card: View>: View {
     @ViewBuilder var card: (FavoriteRoute) -> Card
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// 겹쳐 둔 장이 내미는 높이. 노선 줄과 큰 역 이름까지 보이는 만큼이고, 글씨를 키우면 함께 커진다.
-    @ScaledMetric(relativeTo: .title) private var peek: CGFloat = 118
+    /// 겹쳐 둔 장이 내미는 높이를 아직 재지 못했을 때 쓰는 어림값
+    @ScaledMetric(relativeTo: .title) private var roughPeek: CGFloat = 112
+    /// 장마다 잰, 큰 역 이름이 끝나는 높이
+    @State private var nameEnds: [String: CGFloat] = [:]
     /// 장마다 잰 높이. 역 이름이 길어 위아래로 쌓인 장은 더 높다.
     @State private var heights: [String: CGFloat] = [:]
 
@@ -28,6 +30,8 @@ struct TicketStack<Card: View>: View {
 
     var body: some View {
         // 꺼낸 경로가 그사이 지워졌으면 겹쳐 둔 상태로 본다.
+        // 겹쳐 둔 장은 노선 줄과 큰 역 이름까지만 내민다. 장마다 어긋나지 않게 가장 큰 값 하나로 맞춘다.
+        let peek = routes.compactMap { nameEnds[$0.id] }.filter { $0 > 0 }.max().map { $0 + 1 } ?? roughPeek
         let active = routes.count > 1 ? routes.first { $0.id == pulled }?.id : nil
         let rest = routes.filter { $0.id != active }
         let activeHeight = height(of: active)
@@ -50,9 +54,10 @@ struct TicketStack<Card: View>: View {
                     .allowsHitTesting(full)
                     .accessibilityHidden(!full)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[route.id] = $0 }
+                    .onPreferenceChange(TicketPeekKey.self) { nameEnds[route.id] = $0 }
                     .overlay(alignment: .top) {
                         if routes.count > 1 {
-                            handle(route, piled: piled, isActive: route.id == active)
+                            handle(route, piled: piled, isActive: route.id == active, peek: peek)
                         }
                     }
                     // 승차권이 모두 같은 색이라, 뒤 장 위로 그림자를 드리워 장과 장의 경계를 가른다.
@@ -82,7 +87,7 @@ struct TicketStack<Card: View>: View {
     }
 
     /// 장의 윗부분에 덮는 누르는 자리. 겹쳐 둔 장은 꺼내고, 꺼낸 장이나 묶음은 다시 겹쳐 둔다.
-    private func handle(_ route: FavoriteRoute, piled: Bool, isActive: Bool) -> some View {
+    private func handle(_ route: FavoriteRoute, piled: Bool, isActive: Bool, peek: CGFloat) -> some View {
         Color.clear
             .frame(height: piled ? Self.pileShown : peek)
             .contentShape(Rectangle())

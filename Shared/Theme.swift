@@ -154,15 +154,16 @@ struct ThemeSpec {
     }
 
     static let all: [ThemeStyle: ThemeSpec] = [
-        // iOS의 묶음 목록 화면: 옅은 회색 바탕에 흰 칸, 파랑 강조, 굵은 제목.
+        // shadcn/ui를 닮은 무채색 화면: 흰색·검은색 바탕에 회색 칸과 가는 테두리, 굵은 제목.
+        // 색 판도 회색으로 두어, 이 테마에서 색을 띠는 것은 노선 색과 켜짐 표시뿐이다.
         .standard: ThemeSpec(
-            name: "기본", summary: "iOS 기본 화면",
-            canvas: Tone(0xF2F2F7, 0x000000), ink: Tone(0x000000, 0xFFFFFF), onInk: Tone(0xFFFFFF, 0x000000),
-            card: Tone(0xFFFFFF, 0x1C1C1E), row: Tone(0xFFFFFF, 0x1C1C1E), surfaceSoft: Tone(0xE4E4EA, 0x2C2C2E), hairline: Tone(0xD1D1D6, 0x38383A), tint: Tone(0x007AFF, 0x0A84FF),
-            blockRoute: Tone(0xE3EFFF, 0x0E2440), blockArrival: Tone(0xDCEBFF, 0x0B2A4A), blockNotice: Tone(0xFFF3CF, 0x3A2E08),
-            blockDone: Tone(0xDDF5E3, 0x0F3019), blockAlert: Tone(0xFFE1DB, 0x3D1611), blockExtra: Tone(0xECE3FF, 0x2A1B45),
-            onBlock: Tone(0x000000, 0xFFFFFF), blocksFollowScheme: true,
-            accent: Tone(0x007AFF, 0x0A84FF), onAccent: Tone(0xFFFFFF), success: Tone(0x34C759, 0x30D158),
+            name: "기본", summary: "무채색 바탕과 회색 칸",
+            canvas: Tone(0xFFFFFF, 0x0A0A0A), ink: Tone(0x0A0A0A, 0xFAFAFA), onInk: Tone(0xFAFAFA, 0x171717),
+            card: Tone(0xFFFFFF, 0x171717), row: Tone(0xFFFFFF, 0x171717), surfaceSoft: Tone(0xF5F5F5, 0x262626), hairline: Tone(0xE5E5E5, 0x2E2E2E), tint: Tone(0x171717, 0xE5E5E5),
+            blockRoute: Tone(0xF5F5F5, 0x171717), blockArrival: Tone(0xEDEDED, 0x1F1F1F), blockNotice: Tone(0xF5F5F5, 0x1C1C1C),
+            blockDone: Tone(0xEDEDED, 0x222222), blockAlert: Tone(0xE8E8E8, 0x262626), blockExtra: Tone(0xF0F0F0, 0x1F1F1F),
+            onBlock: Tone(0x0A0A0A, 0xFAFAFA), blocksFollowScheme: true,
+            accent: Tone(0x171717, 0xE5E5E5), onAccent: Tone(0xFAFAFA, 0x171717), success: Tone(0x34C759, 0x30D158),
             radiusLarge: 20, radiusSmall: 8, displayWeight: .bold, fontDesign: .default, fontFamily: nil),
 
         // 흑백 바탕, 파스텔 색 판, 가는 제목. 색 판은 두 모드에서 같은 색이고 그 위의 글씨는 늘 검다.

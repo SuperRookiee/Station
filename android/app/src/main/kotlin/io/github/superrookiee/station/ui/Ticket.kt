@@ -39,6 +39,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -81,6 +83,8 @@ private val NOTCH = 9.dp
 fun TicketCard(
     modifier: Modifier = Modifier,
     color: Color = LocalPalette.current.blockRoute,
+    // 둘레에 두르는 색. 타는 노선의 색을 탄 순서대로 넣으면 왼쪽(출발)에서 오른쪽(도착)으로 이어진다. 비면 두르지 않는다.
+    border: List<Color> = emptyList(),
     top: @Composable () -> Unit,
     stub: @Composable () -> Unit,
 ) {
@@ -97,8 +101,21 @@ fun TicketCard(
             .shadow(if (p.dark) 0.dp else 3.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.35f))
             .clip(shape)
             .background(color)
-            // 색 판이 화면 모드를 따르는 테마는 어두운 화면에서 바탕과 붙어 보이므로 가는 선을 두른다.
-            .then(if (p.blocksFollowScheme && p.dark) Modifier.border(1.dp, p.hairline, shape) else Modifier),
+            .then(
+                when {
+                    // 승차권이 모두 같은 색이라 겹쳐 두면 가려내기 어려우므로, 타는 노선의 색을 둘레에 가늘게 두른다.
+                    // 양 끝 모서리에서는 섞이지 않은 제 색이 보이게 안쪽으로 조금 들여 놓는다.
+                    border.size > 1 -> Modifier.border(
+                        2.5.dp,
+                        Brush.horizontalGradient(*border.mapIndexed { i, c -> (0.15f + 0.7f * i / (border.size - 1)) to c }.toTypedArray()),
+                        shape,
+                    )
+                    border.size == 1 -> Modifier.border(2.5.dp, border[0], shape)
+                    // 색 판이 화면 모드를 따르는 테마는 어두운 화면에서 바탕과 붙어 보이므로 가는 선을 두른다.
+                    p.blocksFollowScheme && p.dark -> Modifier.border(1.dp, p.hairline, shape)
+                    else -> Modifier
+                },
+            ),
     ) {
         Box(Modifier.fillMaxWidth().padding(start = CardMetrics.padding, end = CardMetrics.padding, top = 18.dp, bottom = 20.dp)) { top() }
         // 떼어 내는 자리의 점선. 자리를 차지하지 않고 두 쪽의 경계 위에 긋는다.
@@ -198,6 +215,7 @@ fun Ticket(
                 onLongClickLabel = "더 보기", onLongClick = { menu = true },
                 onClickLabel = onClickLabel, onClick = { onClick?.invoke() },
             ),
+            border = option?.legs?.map { it.line }?.distinctBy { it.name }?.map { rgb(it.hex) } ?: emptyList(),
             top = {
                 Column(Modifier.clearAndSetSemantics { contentDescription = spoken }, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     // 항공권의 편명 줄에 해당한다: 타는 노선들과, 경유역·알림 시각.
@@ -246,9 +264,14 @@ fun Ticket(
 @Composable
 private fun Endpoint(title: String, name: String, time: String?, alignment: Alignment.Horizontal) {
     val p = LocalPalette.current
+    // 겹쳐 둔 묶음 안이면, 출발역 이름이 그려진 자리를 알려 장을 어디까지 내밀지 정하게 한다.
+    val report = LocalTicketPeek.current.takeIf { title == "출발" }
     Column(horizontalAlignment = alignment, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Eyebrow(title, color = p.onBlock)
-        Label(name, TextSize.title, p.displayWeight, p.onBlock, maxLines = 1)
+        Label(
+            name, TextSize.title, p.displayWeight, p.onBlock, maxLines = 1,
+            modifier = if (report != null) Modifier.onGloballyPositioned { report(it) } else Modifier,
+        )
         if (time != null) Label(time, TextSize.subheadline, FontWeight.Medium, p.onBlock, maxLines = 1)
     }
 }
