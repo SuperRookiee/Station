@@ -9,8 +9,47 @@ struct TripView: View {
     @State private var confirmingEnd = false
     /// 승차역으로 오는 열차를 전부 펼쳐 보는지. 평소에는 먼저 올 것만 보인다.
     @State private var showsAllTrains = false
+    /// 덜 쓰는 기능을 모아 둔 시트를 올렸는지
+    @State private var showsMore = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// 고른 열차의 줄이 ‘타고 있는 열차’ 카드로 이어지며 바뀌게 묶는 이름 공간
+    @Namespace private var trainSpace
     /// 접어 두었을 때 보이는 열차 수
     private static let shownTrains = 2
+
+    /// 화면의 단계. 한 화면에 모든 것을 늘어놓지 않고, 단계마다 그때 필요한 것만 놓는다.
+    /// 화면은 그대로 두고 카드만 나타나고 사라지며 바뀌므로 다른 화면으로 넘어간 느낌이 들지 않는다.
+    enum Stage: Equatable {
+        /// 탈 열차를 고르는 중: 경로 기준, 노선 그림, 오는 열차 목록
+        case picking
+        /// 열차를 골랐거나 타고 있다: 도착 예상, 고른 열차, 노선 그림
+        case onTrain
+        /// 간편 알림: 열차를 조회하지 않으므로 남은 시간과 출발 단추만
+        case simple
+        case arrived
+    }
+
+    static func stage(phase: TripTracker.Phase, simple: Bool, hasTrain: Bool) -> Stage {
+        if phase == .arrived { return .arrived }
+        if simple { return .simple }
+        return hasTrain ? .onTrain : .picking
+    }
+
+    private var stage: Stage {
+        Self.stage(phase: tracker.phase, simple: tracker.simple, hasTrain: tracker.trainNo != nil && tracker.train != nil)
+    }
+
+    /// 단계가 바뀔 때의 움직임. 움직임 줄이기를 켰으면 흐려지며 바뀌기만 한다.
+    private var stageAnimation: Animation {
+        reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.45, bounce: 0.12)
+    }
+
+    /// 카드가 새로 놓일 때: 살짝 아래에서 떠오르며 나타나고, 사라질 때는 제자리에서 흐려진다.
+    private var rise: AnyTransition {
+        reduceMotion ? .opacity
+            : .asymmetric(insertion: .opacity.combined(with: .offset(y: 14)).combined(with: .scale(scale: 0.97, anchor: .top)),
+                          removal: .opacity)
+    }
 
     /// 안내 중에 바꿀 수 있는 것
     private enum RouteChange: String, Identifiable {
@@ -27,7 +66,12 @@ struct TripView: View {
                     VStack(spacing: 20) {
                         if tracker.quotaExceeded && tracker.phase != .arrived { quotaBanner }
                         if model.notificationsDenied && tracker.phase != .arrived { notificationBanner }
-                        if tracker.phase == .arrived { arrivedCard } else { header }
+                        if tracker.phase == .arrived {
+                            // 도착은 이 안내의 끝이므로 색 판이 커지며 나타나 한눈에 끝난 것을 알린다.
+                            arrivedCard.transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.92)))
+                        } else {
+                            header
+                        }
                         if !tracker.recovering && !tracker.simple { sign }
                     }
                     .id(tracker.id)
@@ -35,25 +79,23 @@ struct TripView: View {
                     if tracker.phase == .arrived {
                         arrivedActions
                     } else {
-                        if canChooseRoute { routeChooser }
+                        // 경로 기준은 열차를 고르기 전에만 묻는다. 고른 뒤에는 ‘다시 고르기’로 돌아와 바꾼다.
+                        if canChooseRoute && stage == .picking { routeChooser.transition(rise) }
                         VStack(spacing: 20) {
-                            TripTools(tracker: tracker).id(tracker.legIndex)
+                            // 남은 시간과 간편 알림의 단추. 보일 것이 없을 때는 빈 자리도 두지 않는다.
+                            if tracker.simple || tracker.sleeping {
+                                TripTools(tracker: tracker).id(tracker.legIndex).transition(rise)
+                            }
                             if tracker.recovering {
                                 Button("\(tracker.leg.destName)역에 도착했어요") { tracker.confirmArrival() }
                                     .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
                             }
-                            if let next = tracker.nextTrain(now: Date()) {
-                                Button("다음 열차로 변경 · \(next.train.terminus)행 \(next.id)") {
-                                    if tracker.nextTrain(now: Date())?.id == next.id { tracker.selectTrain(next.id) }
-                                }
-                                .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
-                            }
                             if !tracker.simple {
+                                // 열차를 고르고 나면 언제 도착하는지가 가장 먼저 보이게 맨 위에 둔다.
+                                if stage == .onTrain { arrivalCard.transition(rise) }
                                 trackCard
-                                // 언제 도착하는지가 먼저 보이도록 열차 목록보다 위에 둔다.
-                                arrivalCard
                                 trainSection
-                                status
+                                warnings
                             }
                         }
                         .id(tracker.id)
@@ -62,8 +104,31 @@ struct TripView: View {
                 }
                 .padding(.vertical)
                 .animation(.easeInOut(duration: 0.3), value: tracker.id)
+                .animation(stageAnimation, value: stage)
+                .animation(stageAnimation, value: tracker.sleeping)
             }
             .background(Theme.canvas)
+            // 덜 쓰는 기능은 화면에 늘어놓지 않고, 아래의 단추로 올리는 시트에 모아 둔다.
+            .safeAreaInset(edge: .bottom) {
+                if stage != .arrived {
+                    Button {
+                        showsMore = true
+                    } label: {
+                        Label("더 보기", systemImage: "ellipsis")
+                    }
+                    .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+                    // 단추가 카드의 글씨 위에 겹쳐 떠 있지 않게, 바탕을 깐 띠 위에 놓는다.
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 10)
+                    .padding(.bottom, 8)
+                    .background(Theme.canvas)
+                    .transition(.opacity)
+                }
+            }
+            .sheet(isPresented: $showsMore) {
+                TripMoreSheet(tracker: tracker)
+                    .preferredColorScheme(model.settings.colorScheme)
+            }
             .navigationTitle("\(tracker.originName) → \(tracker.destName)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -332,13 +397,17 @@ struct TripView: View {
                 Text("도착 예상")
                     .eyebrow()
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    // 시각이 바뀔 때 숫자가 굴러 넘어가게 해서, 갱신된 것이 눈에 띄되 깜빡이지 않게 한다.
                     Text(clock(tracker.secondsToFinal))
                         .font(Theme.font(.largeTitle).weight(Theme.displayWeight))
                         .tracking(-1)
                         .monospacedDigit()
+                        .contentTransition(.numericText())
                     Text("약 \(minutes(tracker.secondsToFinal))분")
                         .font(Theme.font(.title3).weight(Theme.detailWeight))
+                        .contentTransition(.numericText())
                 }
+                .animation(reduceMotion ? nil : .snappy, value: minutes(tracker.secondsToFinal))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             }
@@ -514,10 +583,10 @@ struct TripView: View {
         VStack(alignment: .leading, spacing: 10) {
             if tracker.phase == .arrived {
                 EmptyView()
-            } else if tracker.boarded, let train = tracker.train {
-                sectionHeader(tracker.recovering ? "마지막으로 확인한 열차" : "타고 있는 열차")
+            } else if stage == .onTrain, let train = tracker.train {
+                sectionHeader(tracker.recovering ? "마지막으로 확인한 열차" : tracker.boarded ? "타고 있는 열차" : "기다리는 열차")
                 // 열차를 잘못 골랐을 때, 타기 전 상태로 돌아가 다시 고르는 버튼.
-                let reselect = Button("다시 고르기") { tracker.clearTrain() }
+                let reselect = Button("다시 고르기") { withAnimation(stageAnimation) { tracker.clearTrain() } }
                     .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
                     .fixedSize()
                 // 한 줄에 들어가면 버튼을 오른쪽에, 글씨가 커서 넘치면 아래에 둔다.
@@ -537,6 +606,8 @@ struct TripView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 14)
                 .hairlineCard()
+                // 목록에서 고른 줄이 이 카드로 이어지며 커진다.
+                .matchedGeometryEffect(id: train.id, in: trainSpace)
             } else {
                 sectionHeader("\(tracker.leg.boardName)역으로 오는 \(line.name) \(line.label(increasing: tracker.leg.increasing, from: tracker.leg.board)) 열차")
                 if tracker.candidates.isEmpty {
@@ -560,11 +631,12 @@ struct TripView: View {
                         ForEach(visible) { candidate in
                             if candidate.id != visible.first?.id { rowRule }
                             Button {
-                                tracker.selectTrain(candidate.id)
+                                withAnimation(stageAnimation) { tracker.selectTrain(candidate.id) }
                             } label: {
                                 candidateRow(candidate)
                             }
                             .buttonStyle(PressableButtonStyle())
+                            .matchedGeometryEffect(id: candidate.id, in: trainSpace)
                         }
                         if all.count > visible.count || (showsAllTrains && all.count > Self.shownTrains) {
                             rowRule
@@ -687,48 +759,23 @@ struct TripView: View {
         .accessibilityHint("이 열차로 안내를 시작합니다")
     }
 
-    private var status: some View {
-        VStack(spacing: 12) {
-            if tracker.quotaExceeded {
-                // 화면 맨 위의 경고가 대신 알린다.
-            } else if let message = tracker.errorMessage {
-                Label(message, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.red)
-                    .multilineTextAlignment(.leading)
-            } else if let age = tracker.dataAge, age >= 120 {
-                Label("열차 위치가 \(Int(age / 60))분 전 정보입니다. 실제 위치는 더 앞일 수 있습니다.", systemImage: "clock.badge.exclamationmark")
-                    .fontWeight(.medium)
-            }
-
-            HStack(spacing: 10) {
-                if let updated = tracker.lastUpdated {
-                    Text("\(updated.formatted(date: .omitted, time: .standard)) 갱신")
-                        .font(Theme.font(.caption))
-                        .monospacedDigit()
-                }
-                Button {
-                    tracker.start()
-                } label: {
-                    if tracker.isRefreshing {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                }
-                .buttonStyle(CircleIconButtonStyle(size: 34))
-                .disabled(!tracker.canRefreshManually)
-                .accessibilityLabel("지금 다시 확인")
-            }
-
-            Text("“약”이 붙은 시각은 역 사이 평균 운행 시간으로 어림한 값입니다.")
-                .font(Theme.font(.caption2))
-
-            favoriteButton
-                .padding(.top, 4)
+    /// 놓치면 안 되는 경고만 화면에 남긴다. 갱신 시각과 다시 확인 단추는 ‘더 보기’ 시트에 있다.
+    @ViewBuilder
+    private var warnings: some View {
+        if tracker.quotaExceeded {
+            // 화면 맨 위의 경고가 대신 알린다.
+        } else if let message = tracker.errorMessage {
+            Label(message, systemImage: "exclamationmark.triangle.fill")
+                .font(Theme.font(.footnote))
+                .foregroundStyle(.red)
+                .multilineTextAlignment(.leading)
+                .padding(.horizontal)
+        } else if let age = tracker.dataAge, age >= 120 {
+            Label("열차 위치가 \(Int(age / 60))분 전 정보입니다. 실제 위치는 더 앞일 수 있습니다.", systemImage: "clock.badge.exclamationmark")
+                .font(Theme.font(.footnote).weight(.medium))
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal)
         }
-        .font(Theme.font(.footnote))
-        .foregroundStyle(Theme.ink)
-        .padding(.horizontal)
     }
 
     private var favoriteButton: some View {
@@ -753,6 +800,89 @@ struct TripView: View {
             .padding(.horizontal)
             favoriteButton
         }
+    }
+}
+
+/// 안내 중에 덜 쓰는 기능을 모아 둔 시트. 화면에 늘 놓아 두지 않고 필요할 때만 올린다.
+private struct TripMoreSheet: View {
+    let tracker: TripTracker
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("더 보기").sectionTitle()
+
+                if let next = tracker.nextTrain(now: Date()) {
+                    action("다음 열차로 변경 · \(next.train.terminus)행 \(next.id)", symbol: "arrow.forward.to.line") {
+                        if tracker.nextTrain(now: Date())?.id == next.id { tracker.selectTrain(next.id) }
+                    }
+                }
+                if tracker.sleeping || tracker.canStartSleep(now: Date()) {
+                    action(tracker.sleeping ? "깨어 있어요 · 수면 모드 끄기" : "수면 모드 켜기", symbol: tracker.sleeping ? "sun.max" : "moon.zzz") {
+                        tracker.setSleeping(!tracker.sleeping, now: Date())
+                    }
+                    if !tracker.sleeping {
+                        Text("매 역 알림은 쉬고, 내릴 역이 가까워질 때만 알립니다.").finePrint()
+                    }
+                }
+                let saved = model.favorite(from: tracker.originName, to: tracker.destName, via: tracker.via) != nil
+                action(saved ? "즐겨찾기에서 이 경로 빼기" : "이 경로를 즐겨찾기에 추가", symbol: saved ? "star.fill" : "star", closes: false) {
+                    model.toggleFavorite(from: tracker.originName, to: tracker.destName, via: tracker.via)
+                }
+
+                if !tracker.simple {
+                    HStack(spacing: 10) {
+                        if let updated = tracker.lastUpdated {
+                            Text("\(updated.formatted(date: .omitted, time: .standard)) 갱신")
+                                .font(Theme.font(.footnote))
+                                .monospacedDigit()
+                        } else {
+                            Text("아직 열차 위치를 받지 못했습니다").font(Theme.font(.footnote))
+                        }
+                        Spacer(minLength: 8)
+                        Button {
+                            tracker.start()
+                        } label: {
+                            if tracker.isRefreshing {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Image(systemName: "arrow.clockwise")
+                            }
+                        }
+                        .buttonStyle(CircleIconButtonStyle(size: 34))
+                        .disabled(!tracker.canRefreshManually)
+                        .accessibilityLabel("지금 다시 확인")
+                    }
+                    .foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .hairlineCard()
+                    .padding(.top, 6)
+
+                    Text("“약”이 붙은 시각은 역 사이 평균 운행 시간으로 어림한 값입니다.").finePrint()
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(20)
+        }
+        .background(Theme.canvas)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .tint(Theme.tint)
+    }
+
+    /// 시트의 단추 하나. 누르면 한 일이 화면에 바로 보이도록 시트를 내린다.
+    private func action(_ title: String, symbol: String, closes: Bool = true, perform: @escaping () -> Void) -> some View {
+        Button {
+            perform()
+            if closes { dismiss() }
+        } label: {
+            Label(title, systemImage: symbol)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(PillButtonStyle(kind: .secondary))
     }
 }
 

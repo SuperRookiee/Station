@@ -8,14 +8,22 @@ import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +32,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,8 +58,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -129,6 +140,48 @@ private enum class RouteChange { DEPARTURE, VIA }
 //
 // `stationPicker`는 안내 중에 출발역·경유역을 바꿀 때 띄우는 역 검색 화면이다. 화면 전체를 덮어 그린다.
 // 넘기지 않으면 이름으로만 찾는 간단한 것을 쓴다.
+// 화면의 단계. 한 화면에 모든 것을 늘어놓지 않고, 단계마다 그때 필요한 것만 놓는다.
+// 화면은 그대로 두고 카드만 나타나고 사라지며 바뀌므로 다른 화면으로 넘어간 느낌이 들지 않는다.
+internal enum class TripStage {
+    // 탈 열차를 고르는 중: 경로 기준, 노선 그림, 오는 열차 목록
+    PICKING,
+
+    // 열차를 골랐거나 타고 있다: 도착 예상, 고른 열차, 노선 그림
+    ON_TRAIN,
+
+    // 간편 알림: 열차를 조회하지 않으므로 남은 시간과 출발 단추만
+    SIMPLE,
+    ARRIVED,
+}
+
+internal fun tripStage(phase: Phase, simple: Boolean, hasTrain: Boolean): TripStage = when {
+    phase == Phase.Arrived -> TripStage.ARRIVED
+    simple -> TripStage.SIMPLE
+    hasTrain -> TripStage.ON_TRAIN
+    else -> TripStage.PICKING
+}
+
+private fun stageOf(state: TripState): TripStage =
+    tripStage(state.phase, state.simple, hasTrain = state.trainNo != null && state.train != null)
+
+// 카드 사이의 간격. 사라진 카드가 빈 간격을 남기지 않도록, 줄 간격으로 띄우지 않고 카드마다 아래에 붙인다.
+private val GAP = 20.dp
+
+// 단계에 따라 나타나고 사라지는 카드 한 장. 살짝 아래에서 떠오르며 자리를 벌리고, 사라질 때는 흐려지며 자리를 좁힌다.
+// 기기에서 애니메이션을 껐으면 시스템이 길이를 0으로 만들어 곧바로 바뀐다.
+@Composable
+private fun ColumnScope.StageCard(visible: Boolean, content: @Composable () -> Unit) {
+    val soft = spring<Float>(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+    AnimatedVisibility(
+        visible,
+        enter = fadeIn(soft) + expandVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow), expandFrom = Alignment.Top) +
+            slideInVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) { it / 8 },
+        exit = fadeOut(tween(180)) + shrinkVertically(tween(260), shrinkTowards = Alignment.Top),
+    ) {
+        Box(Modifier.padding(bottom = GAP)) { content() }
+    }
+}
+
 @Composable
 fun TripScreen(
     tracker: TripTracker,
@@ -145,6 +198,8 @@ fun TripScreen(
     // 승차역으로 오는 열차를 전부 펼쳐 보는지. 평소에는 먼저 올 것만 보인다.
     var showsAllTrains by remember { mutableStateOf(false) }
     LaunchedEffect(tracker, state.legIndex) { showsAllTrains = false }
+    // 덜 쓰는 기능을 모아 둔 시트를 올렸는지
+    var showsMore by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
 
     TripEffects(tracker, state, host)
@@ -185,24 +240,35 @@ fun TripScreen(
             // 경로를 바꾸면 안내가 새것으로 바뀐다. 경로를 고르는 단추는 제자리에 두고,
             // 그 위아래의 내용만 옛것이 흐려지며 새것으로 바뀌게 한다.
             Column(
-                Modifier.fillMaxSize().verticalScroll(scroll).padding(top = 8.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+                // 맨 아래에는 ‘더 보기’ 단추가 떠 있으므로 그만큼 비워 둔다.
+                Modifier.fillMaxSize().verticalScroll(scroll).padding(top = 8.dp, bottom = 64.dp),
             ) {
                 Crossfade(tracker, animationSpec = tween(300), label = "trip-top") { shown ->
                     val s = observe(shown)
                     val done = s.phase == Phase.Arrived
-                    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Column(Modifier.padding(bottom = GAP), verticalArrangement = Arrangement.spacedBy(GAP)) {
                         if (s.quotaExceeded && !done) QuotaBanner(s)
                         if (host.notificationsDenied && !done) NotificationBanner()
-                        if (done) ArrivedCard(s) else Header(s)
+                        // 도착은 이 안내의 끝이므로 색 판이 커지며 나타나 한눈에 끝난 것을 알린다.
+                        AnimatedContent(
+                            done,
+                            transitionSpec = {
+                                (fadeIn(tween(260)) + scaleIn(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.92f))
+                                    .togetherWith(fadeOut(tween(160)))
+                                    .using(SizeTransform(clip = false))
+                            },
+                            label = "trip-headline",
+                        ) { isDone -> if (isDone) ArrivedCard(s) else Header(s) }
                         if (!s.recovering && !s.simple) Sign(s)
                     }
                 }
                 if (arrived) {
                     ArrivedActions(host, state)
                 } else {
-                    // 첫 열차를 타기 전까지만 경로를 바꿀 수 있다.
-                    if (host.routeOptions.size > 1 && state.legIndex == 0 && !state.boarded) RouteChooser(host)
+                    // 경로 기준은 열차를 고르기 전에만 묻는다. 고른 뒤에는 ‘다시 고르기’로 돌아와 바꾼다.
+                    StageCard(host.routeOptions.size > 1 && state.legIndex == 0 && !state.boarded && stageOf(state) == TripStage.PICKING) {
+                        RouteChooser(host)
+                    }
                     Crossfade(tracker, animationSpec = tween(300), label = "trip-body") { shown ->
                         val s = observe(shown)
                         // 사라지는 중인 옛 안내를 눌러도 아무 일도 일어나지 않게 한다. (끝낸 안내가 다시 돌면 안 된다)
@@ -210,31 +276,29 @@ fun TripScreen(
                             if (shown === current) action()
                         }
                         if (s.phase != Phase.Arrived) {
-                            Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                                TripTools(s, shown, ::live)
+                            val stage = stageOf(s)
+                            Column {
+                                // 남은 시간과 간편 알림의 단추. 보일 것이 없을 때는 빈 자리도 두지 않는다.
+                                StageCard(s.simple || s.sleeping) { TripTools(s, shown, ::live) }
                                 if (s.recovering) {
                                     Pill("${s.leg.destName}역에 도착했어요", PillKind.SECONDARY, compact = true,
-                                        modifier = Modifier.padding(horizontal = 16.dp), onClick = { live { shown.confirmArrival() } })
-                                }
-                                s.nextTrain(Instant.now())?.let { next ->
-                                    Pill("다음 열차로 변경 · ${next.train.terminus}행 ${next.id}", PillKind.SECONDARY, compact = true,
-                                        modifier = Modifier.padding(horizontal = 16.dp), onClick = {
-                                            live {
-                                                if (shown.state.value.nextTrain(Instant.now())?.id == next.id) shown.selectTrain(next.id)
-                                            }
-                                        })
+                                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = GAP), onClick = { live { shown.confirmArrival() } })
                                 }
                                 if (!s.simple) {
-                                    TrackCard(s, onPreview = { live { shown.preview(it) } }, onSelect = { live { shown.selectTrain(it) } })
-                                    // 언제 도착하는지가 먼저 보이도록 열차 목록보다 위에 둔다.
-                                    ArrivalCard(s)
-                                    TrainSection(
-                                        s, host.usesSampleKey, showsAllTrains,
-                                        onToggleAll = { showsAllTrains = !showsAllTrains },
-                                        onSelect = { live { shown.selectTrain(it) } },
-                                        onReselect = { live { shown.clearTrain() } },
-                                    )
-                                    Status(s, host, onRefresh = { live { if (s.canRefreshManually()) shown.start() } })
+                                    // 열차를 고르고 나면 언제 도착하는지가 가장 먼저 보이게 맨 위에 둔다.
+                                    StageCard(stage == TripStage.ON_TRAIN) { ArrivalCard(s) }
+                                    Box(Modifier.padding(bottom = GAP)) {
+                                        TrackCard(s, onPreview = { live { shown.preview(it) } }, onSelect = { live { shown.selectTrain(it) } })
+                                    }
+                                    Box(Modifier.padding(bottom = GAP)) {
+                                        TrainSection(
+                                            s, stage == TripStage.ON_TRAIN, host.usesSampleKey, showsAllTrains,
+                                            onToggleAll = { showsAllTrains = !showsAllTrains },
+                                            onSelect = { live { shown.selectTrain(it) } },
+                                            onReselect = { live { shown.clearTrain() } },
+                                        )
+                                    }
+                                    Warnings(s)
                                 }
                             }
                         }
@@ -242,7 +306,24 @@ fun TripScreen(
                 }
             }
         }
+        // 덜 쓰는 기능은 화면에 늘어놓지 않고, 아래의 단추로 올리는 시트에 모아 둔다.
+        AnimatedVisibility(!arrived, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
+            // 단추가 카드의 글씨 위에 겹쳐 떠 있지 않게, 바탕을 깐 띠 위에 놓는다.
+            Box(Modifier.fillMaxWidth().background(p.canvas).padding(top = 10.dp, bottom = 12.dp), contentAlignment = Alignment.Center) {
+                Pill("더 보기", PillKind.SECONDARY, compact = true, icon = TripIcons.More) { showsMore = true }
+            }
+        }
         BannerOverlay(host, Modifier.align(Alignment.TopCenter))
+    }
+
+    if (showsMore && !arrived) {
+        TripMoreSheet(
+            state, host,
+            onDismiss = { showsMore = false },
+            onNextTrain = { id -> if (tracker.state.value.nextTrain(Instant.now())?.id == id) tracker.selectTrain(id) },
+            onSleep = { tracker.setSleeping(!state.sleeping, Instant.now()) },
+            onRefresh = { if (state.canRefreshManually()) tracker.start() },
+        )
     }
 
     if (confirmingEnd) {
@@ -646,11 +727,12 @@ private fun TripTools(state: TripState, tracker: TripTracker, live: (() -> Unit)
                 }
             }
         }
-        if (state.sleeping || state.canStartSleep(Instant.now())) {
-            Pill(if (state.sleeping) "깨어 있어요 · 수면 모드 끄기" else "수면 모드 켜기", PillKind.SECONDARY, compact = true) {
-                live { tracker.setSleeping(!state.sleeping, Instant.now()) }
+        // 켜는 단추는 ‘더 보기’ 시트에 있다. 끄는 단추는 깨자마자 바로 누를 수 있게 화면에 둔다.
+        if (state.sleeping) {
+            Pill("깨어 있어요 · 수면 모드 끄기", PillKind.SECONDARY, compact = true) {
+                live { tracker.setSleeping(false, Instant.now()) }
             }
-            if (state.sleeping) {
+            run {
                 Label("매 역 알림은 잠시 쉽니다. 예상 도착 3정거장 전과 1정거장 전, 45초 전과 20초 전에 알립니다. 기본 알림과 겹치는 정거장은 건너뜁니다. 무음·방해 금지 모드에서는 소리가 나지 않을 수 있어요.", TextSize.footnote)
             }
         }
@@ -707,19 +789,11 @@ private fun ArrivalCard(state: TripState) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Eyebrow("도착 예상", color = p.onBlock)
             Row(verticalAlignment = Alignment.Bottom) {
-                BasicText(
-                    clock(context, toFinal),
-                    Modifier.alignByBaseline(),
-                    style = textStyle(LARGE_TITLE, p.displayWeight, p.onBlock).copy(letterSpacing = (-1).sp, fontFeatureSettings = "tnum"),
-                    maxLines = 1,
-                )
+                // 시각이 바뀔 때 새 숫자가 아래에서 올라오게 해서, 갱신된 것이 눈에 띄되 깜빡이지 않게 한다.
+                RollingText(clock(context, toFinal), Modifier.alignByBaseline(),
+                    textStyle(LARGE_TITLE, p.displayWeight, p.onBlock).copy(letterSpacing = (-1).sp, fontFeatureSettings = "tnum"))
                 Spacer(Modifier.width(10.dp))
-                BasicText(
-                    "약 ${minutes(toFinal)}분",
-                    Modifier.alignByBaseline(),
-                    style = textStyle(TextSize.title3, p.detailWeight, p.onBlock),
-                    maxLines = 1,
-                )
+                RollingText("약 ${minutes(toFinal)}분", Modifier.alignByBaseline(), textStyle(TextSize.title3, p.detailWeight, p.onBlock))
             }
         }
         if (!state.isLastLeg) {
@@ -737,6 +811,21 @@ private fun ArrivalCard(state: TripState) {
             }
         }
     }
+}
+
+// 값이 바뀌면 옛 글자가 위로 빠지고 새 글자가 아래에서 올라오는 글씨
+@Composable
+private fun RollingText(text: String, modifier: Modifier, style: androidx.compose.ui.text.TextStyle) {
+    AnimatedContent(
+        text,
+        modifier,
+        transitionSpec = {
+            (slideInVertically(tween(240)) { it / 2 } + fadeIn(tween(240)))
+                .togetherWith(slideOutVertically(tween(200)) { -it / 2 } + fadeOut(tween(160)))
+                .using(SizeTransform(clip = false))
+        },
+        label = "rolling-text",
+    ) { shown -> BasicText(shown, style = style, maxLines = 1) }
 }
 
 // 지금부터 `seconds`초 뒤의 시각. 기기의 12·24시간 설정을 따른다. ("오후 11:31")
@@ -843,6 +932,7 @@ private fun RouteChooser(host: TripHost) {
 @Composable
 private fun TrainSection(
     state: TripState,
+    onTrain: Boolean,
     usesSampleKey: Boolean,
     showsAll: Boolean,
     onToggleAll: () -> Unit,
@@ -853,9 +943,19 @@ private fun TrainSection(
     val leg = state.leg
     val line = leg.line
     val train = state.train
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (state.boarded && train != null) {
-            SectionHeader(if (state.recovering) "마지막으로 확인한 열차" else "타고 있는 열차")
+    // 목록이 고른 열차 한 장으로 줄어들고, ‘다시 고르기’를 누르면 다시 목록으로 펼쳐진다.
+    AnimatedContent(
+        onTrain,
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        transitionSpec = {
+            (fadeIn(tween(240, delayMillis = 60)) togetherWith fadeOut(tween(140)))
+                .using(SizeTransform(clip = false) { _, _ -> spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow) })
+        },
+        label = "train-section",
+    ) { showsTrain ->
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (showsTrain && train != null) {
+            SectionHeader(if (state.recovering) "마지막으로 확인한 열차" else if (state.boarded) "타고 있는 열차" else "기다리는 열차")
             Row(Modifier.fillMaxWidth().hairlineCard().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(36.dp).background(rgb(line.hex), CircleShape), contentAlignment = Alignment.Center) {
                     Icon(Icons.Train, contentDescription = null, tint = if (line.darkTextOnBadge) Color.Black else Color.White, modifier = Modifier.size(18.dp))
@@ -910,6 +1010,7 @@ private fun TrainSection(
                 }
             }
         }
+    }
     }
 }
 
@@ -1005,72 +1106,114 @@ private fun Tag(text: String, kind: TagKind) {
 
 // MARK: - 그 아래
 
+// 놓치면 안 되는 경고만 화면에 남긴다. 갱신 시각과 다시 확인 단추는 ‘더 보기’ 시트에 있다.
 @Composable
-private fun Status(state: TripState, host: TripHost, onRefresh: () -> Unit) {
+private fun Warnings(state: TripState) {
+    val p = LocalPalette.current
+    val message = state.errorMessage
+    val age = state.dataAge
+    if (state.quotaExceeded) {
+        // 화면 맨 위의 경고가 대신 알린다.
+    } else if (message != null) {
+        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Warning, contentDescription = null, tint = warningRed(), modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Label(message, TextSize.footnote, color = warningRed(), modifier = Modifier.weight(1f, fill = false))
+        }
+    } else if (age != null && age >= 120) {
+        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Clock, contentDescription = null, tint = p.ink, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Label(
+                "열차 위치가 ${(age / 60).toInt()}분 전 정보입니다. 실제 위치는 더 앞일 수 있습니다.",
+                TextSize.footnote, FontWeight.Medium, modifier = Modifier.weight(1f, fill = false),
+            )
+        }
+    }
+}
+
+// 마지막으로 갱신한 시각과 지금 다시 확인하는 단추
+@Composable
+private fun RefreshRow(state: TripState, onRefresh: () -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        val message = state.errorMessage
-        val age = state.dataAge
-        if (state.quotaExceeded) {
-            // 화면 맨 위의 경고가 대신 알린다.
-        } else if (message != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Warning, contentDescription = null, tint = warningRed(), modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Label(message, TextSize.footnote, color = warningRed(), modifier = Modifier.weight(1f, fill = false))
-            }
-        } else if (age != null && age >= 120) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Clock, contentDescription = null, tint = p.ink, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Label(
-                    "열차 위치가 ${(age / 60).toInt()}분 전 정보입니다. 실제 위치는 더 앞일 수 있습니다.",
-                    TextSize.footnote, FontWeight.Medium, modifier = Modifier.weight(1f, fill = false),
-                )
-            }
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            state.lastUpdated?.let {
-                BasicText("${clockWithSeconds(context, it)} 갱신", style = textStyle(TextSize.caption, color = p.ink).copy(fontFeatureSettings = "tnum"), maxLines = 1)
-            }
-            // 하루 호출 한도를 아끼려고 직전 갱신 뒤 잠시 막았다가 다시 누를 수 있게 한다.
-            val canRefresh by produceState(state.canRefreshManually(), state.lastUpdated, state.isRefreshing, state.phase) {
-                value = state.canRefreshManually()
-                val updated = state.lastUpdated
-                if (!value && updated != null && !state.isRefreshing && state.phase != Phase.Arrived) {
-                    delay((5100 - Duration.between(updated, Instant.now()).toMillis()).coerceAtLeast(0))
-                    value = state.canRefreshManually()
-                }
-            }
-            Box(
-                Modifier.size(34.dp)
-                    .clip(CircleShape)
-                    .background(p.surfaceSoft)
-                    .clickable(enabled = canRefresh, role = Role.Button, onClick = onRefresh)
-                    .alpha(if (canRefresh) 1f else 0.4f)
-                    .clearAndSetSemantics { contentDescription = "지금 다시 확인" },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (state.isRefreshing) {
-                    CircularProgressIndicator(Modifier.size(14.dp), color = p.ink, strokeWidth = 2.dp)
-                } else {
-                    Icon(TripIcons.Refresh, contentDescription = null, tint = p.ink, modifier = Modifier.size(17.dp))
-                }
-            }
-        }
-
+    Row(Modifier.fillMaxWidth().hairlineCard().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        val updated = state.lastUpdated
         BasicText(
-            keepWords("“약”이 붙은 시각은 역 사이 평균 운행 시간으로 어림한 값입니다."),
-            style = textStyle(TextSize.caption2, color = p.ink).copy(textAlign = TextAlign.Center),
+            if (updated != null) "${clockWithSeconds(context, updated)} 갱신" else "아직 열차 위치를 받지 못했습니다",
+            Modifier.weight(1f),
+            style = textStyle(TextSize.footnote, color = p.ink).copy(fontFeatureSettings = "tnum"), maxLines = 1,
         )
+        Spacer(Modifier.width(10.dp))
+        // 하루 호출 한도를 아끼려고 직전 갱신 뒤 잠시 막았다가 다시 누를 수 있게 한다.
+        val canRefresh by produceState(state.canRefreshManually(), state.lastUpdated, state.isRefreshing, state.phase) {
+            value = state.canRefreshManually()
+            val last = state.lastUpdated
+            if (!value && last != null && !state.isRefreshing && state.phase != Phase.Arrived) {
+                delay((5100 - Duration.between(last, Instant.now()).toMillis()).coerceAtLeast(0))
+                value = state.canRefreshManually()
+            }
+        }
+        Box(
+            Modifier.size(34.dp)
+                .clip(CircleShape)
+                .background(p.surfaceSoft)
+                .clickable(enabled = canRefresh, role = Role.Button, onClick = onRefresh)
+                .alpha(if (canRefresh) 1f else 0.4f)
+                .clearAndSetSemantics { contentDescription = "지금 다시 확인" },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (state.isRefreshing) {
+                CircularProgressIndicator(Modifier.size(14.dp), color = p.ink, strokeWidth = 2.dp)
+            } else {
+                Icon(TripIcons.Refresh, contentDescription = null, tint = p.ink, modifier = Modifier.size(17.dp))
+            }
+        }
+    }
+}
 
-        FavoriteButton(host, state, Modifier.padding(top = 4.dp))
+// 안내 중에 덜 쓰는 기능을 모아 둔 시트. 화면에 늘 놓아 두지 않고 필요할 때만 올린다.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TripMoreSheet(
+    state: TripState,
+    host: TripHost,
+    onDismiss: () -> Unit,
+    onNextTrain: (String) -> Unit,
+    onSleep: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    val p = LocalPalette.current
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = p.canvas, contentColor = p.ink) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Label("더 보기", TextSize.body, p.displayWeight, modifier = Modifier.semantics { heading() })
+            // 누르면 한 일이 화면에 바로 보이도록 시트를 내린다.
+            state.nextTrain(Instant.now())?.let { next ->
+                Pill("다음 열차로 변경 · ${next.train.terminus}행 ${next.id}", PillKind.SECONDARY, Modifier.fillMaxWidth()) {
+                    onNextTrain(next.id)
+                    onDismiss()
+                }
+            }
+            if (state.sleeping || state.canStartSleep(Instant.now())) {
+                Pill(if (state.sleeping) "깨어 있어요 · 수면 모드 끄기" else "수면 모드 켜기", PillKind.SECONDARY, Modifier.fillMaxWidth()) {
+                    onSleep()
+                    onDismiss()
+                }
+                if (!state.sleeping) Label("매 역 알림은 쉬고, 내릴 역이 가까워질 때만 알립니다.", TextSize.caption)
+            }
+            val saved = host.isFavorite(state.originName, state.destName, state.via)
+            Pill(
+                if (saved) "즐겨찾기에서 이 경로 빼기" else "이 경로를 즐겨찾기에 추가",
+                PillKind.SECONDARY, Modifier.fillMaxWidth(), icon = if (saved) Icons.Star else TripIcons.StarOutline,
+            ) { host.toggleFavorite(state.originName, state.destName, state.via) }
+            if (!state.simple) {
+                RefreshRow(state, onRefresh)
+                Label("“약”이 붙은 시각은 역 사이 평균 운행 시간으로 어림한 값입니다.", TextSize.caption)
+            }
+        }
     }
 }
 
@@ -1271,6 +1414,7 @@ private object TripIcons {
             .build()
 
     val Check = icon("check", "M9,16.17L4.83,12l-1.42,1.41L9,19 21,7l-1.41,-1.41z")
+    val More = icon("more", "M6,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM18,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z")
     val ChevronDown = icon("chevron-down", "M16.59,8.59L12,13.17 7.41,8.59 6,10l6,6 6,-6z")
     val ChevronUp = icon("chevron-up", "M12,8l-6,6 1.41,1.41L12,10.83l4.59,4.58L18,14z")
     val ArrowRight = icon("arrow-right", "M12,4l-1.41,1.41L16.17,11H4v2h12.17l-5.58,5.59L12,20l8,-8z")

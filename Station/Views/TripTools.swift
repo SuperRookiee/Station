@@ -14,13 +14,12 @@ struct TripTools: View {
             if tracker.simple {
                 simpleControls
             }
-            if tracker.sleeping || tracker.canStartSleep(now: Date()) {
-                Button(tracker.sleeping ? "깨어 있어요 · 수면 모드 끄기" : "수면 모드 켜기") {
-                    tracker.setSleeping(!tracker.sleeping, now: Date())
+            // 켜는 단추는 ‘더 보기’ 시트에 있다. 끄는 단추는 깨자마자 바로 누를 수 있게 화면에 둔다.
+            if tracker.sleeping {
+                Button("깨어 있어요 · 수면 모드 끄기") {
+                    tracker.setSleeping(false, now: Date())
                 }.buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
-                if tracker.sleeping {
-                    Text("매 역 알림은 잠시 쉽니다. 예상 도착 3정거장 전과 1정거장 전, 45초 전과 20초 전에 알립니다. 기본 알림과 겹치는 정거장은 건너뜁니다. 무음·집중 모드에서는 소리가 나지 않을 수 있어요.").note()
-                }
+                Text("매 역 알림은 잠시 쉽니다. 예상 도착 3정거장 전과 1정거장 전, 45초 전과 20초 전에 알립니다. 기본 알림과 겹치는 정거장은 건너뜁니다. 무음·집중 모드에서는 소리가 나지 않을 수 있어요.").note()
             }
         }
         .foregroundStyle(Theme.ink)
