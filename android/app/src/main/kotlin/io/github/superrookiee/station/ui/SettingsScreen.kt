@@ -9,7 +9,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -23,6 +26,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import java.time.format.DateTimeFormatter
+import java.time.ZoneId
+import java.time.Instant
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,10 +43,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.superrookiee.station.AppModel
 import io.github.superrookiee.station.BuildConfig
 import io.github.superrookiee.station.Screen
+import io.github.superrookiee.station.service.SeoulTrainService
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -54,6 +63,48 @@ fun SettingsScreen(model: AppModel, onBack: () -> Unit) {
     }
 
     CardScreen(bar = { TopBar("설정", onBack) }) {
+        // 지금까지 이 앱으로 다닌 것을 한 장에 적은 승차권. 이 화면의 색 판이다.
+        // 홈과 안내 화면의 승차권과 같은 모양에, 경로 대신 지나온 역과 도착·환승 횟수를 적는다.
+        // 설정은 바로 아래 목록에서 보이므로 되풀이하지 않고, 열어 볼 때마다 조금씩 늘어나는 숫자를 둔다.
+        val log = model.rideLog
+        TicketCard(
+            Modifier.padding(top = 8.dp),
+            top = {
+                Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AppMark(34.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Eyebrow("탑승 기록", color = p.onBlock)
+                            Label("스테이션", TextSize.title2, p.displayWeight, p.onBlock, maxLines = 1)
+                        }
+                        log.since?.let {
+                            val day = remember(it) { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy. MM. dd.")) }
+                            Eyebrow("${day}부터", color = p.onBlock)
+                        }
+                    }
+                    Column(Modifier.clearAndSetSemantics { contentDescription = "지나온 역 ${log.stations}역" }) {
+                        Eyebrow("지나온 역", color = p.onBlock)
+                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Label("%,d".format(log.stations), 34.sp, FontWeight.Bold, p.onBlock, maxLines = 1)
+                            Label("역", TextSize.title3, p.detailWeight, p.onBlock, Modifier.padding(bottom = 5.dp))
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TicketField("도착", "${"%,d".format(log.trips)}번", Modifier.weight(1f))
+                        TicketField("환승", "${"%,d".format(log.transfers)}번", Modifier.weight(1f))
+                        TicketField("탄 시간", log.durationText, Modifier.weight(1f))
+                    }
+                }
+            },
+            stub = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    TicketBarcode(Modifier.weight(1f).height(34.dp))
+                    Label(log.remark, TextSize.subheadline, FontWeight.SemiBold, p.onBlock, maxLines = 1)
+                }
+            },
+        )
+
         GroupTitle("즐겨찾기 경로")
         CardRows(ruleInset = CardMetrics.padding + 42.dp) {
             for (route in model.favorites) {

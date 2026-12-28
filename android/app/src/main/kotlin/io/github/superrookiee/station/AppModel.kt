@@ -15,6 +15,7 @@ import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.superrookiee.station.model.FavoriteRoute
+import io.github.superrookiee.station.model.RideLog
 import io.github.superrookiee.station.model.Leg
 import io.github.superrookiee.station.model.RouteOption
 import io.github.superrookiee.station.model.SeoulTime
@@ -100,6 +101,13 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
 
     // 저장된 이름 가운데 지금 역 목록에 없는 것은 버린다.
     var recents by mutableStateOf(readList("recentStations"))
+    // 지금까지 도착한 탑승의 합계. 설정의 승차권에 적는다.
+    var rideLog by mutableStateOf(
+        prefs.getString(RIDE_LOG_KEY, null)?.let { runCatching { Json.decodeFromString(RideLog.serializer(), it) }.getOrNull() } ?: RideLog(),
+    )
+        private set
+    // 기록에 이미 더한 안내. 도착한 뒤에도 안내가 화면에 남아 여러 번 갱신되므로 한 번만 세려고 둔다.
+    private var loggedTrip: TripTracker? = null
         private set
 
     // 지금 하고 있는 안내. 없으면 null.
@@ -126,6 +134,7 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
     val tripActive: Boolean get() = trip != null
 
     override val usesSampleKey: Boolean get() = keys.usesSampleKey
+    override val alightStopsBefore: Int get() = settings.alightStopsBefore
     override val keepAwake: Boolean get() = settings.keepAwake
 
     // 안내 화면에서 출발역을 바꿀 때
@@ -341,6 +350,7 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
     private companion object {
         const val QUOTA_KEY = "quotaHitAt"
         const val SAVED_TRIP_KEY = "activeTrip"
+        const val RIDE_LOG_KEY = "rideLog"
         const val RESTORE_LIMIT = 3 * 3600 * 1000L
     }
 
@@ -502,9 +512,18 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
     // 저장할 때의 경로도 함께 적어, 역 목록이나 경로 계산이 바뀌어 달라졌으면 복원하지 않는다.
     private fun signature(legs: List<Leg>): String = legs.joinToString("/") { "${it.line.id}|${it.boardName}|${it.destName}|${it.increasing}" }
 
+    // 도착한 안내를 탑승 기록에 한 번만 더한다. 중간에 그만둔 안내는 세지 않는다.
+    private fun logRide(tracker: TripTracker) {
+        if (loggedTrip === tracker) return
+        loggedTrip = tracker
+        rideLog = rideLog.adding(tracker.legs, System.currentTimeMillis())
+        prefs.edit { putString(RIDE_LOG_KEY, Json.encodeToString(RideLog.serializer(), rideLog)) }
+    }
+
     private fun saveTrip(tracker: TripTracker) {
         if (tracker.phase == TripTracker.Phase.Arrived) {
             prefs.edit { remove(SAVED_TRIP_KEY) }
+            logRide(tracker)
             return
         }
         val saved = JSONObject()

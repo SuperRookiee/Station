@@ -125,6 +125,11 @@ final class AppModel {
     /// 즐겨찾기에 둔 경로들. 누르면 그 경로로 바로 안내를 시작한다.
     private(set) var favorites: [FavoriteRoute] = []
     private(set) var recents: [String]
+    /// 지금까지 도착한 탑승의 합계. 설정의 승차권에 적는다.
+    private(set) var rideLog = RideLog()
+    private static let rideLogKey = "rideLog"
+    /// 기록에 이미 더한 안내. 도착한 뒤에도 안내가 화면에 남아 여러 번 갱신되므로 한 번만 세려고 둔다.
+    @ObservationIgnored private var loggedTrip: ObjectIdentifier?
     /// 지금 있는 곳에서 가까운 역들. 위치 접근을 허용한 경우에만 채워진다.
     private(set) var nearby: [String] = []
     var departure: String? { didSet { UserDefaults.standard.set(departure, forKey: "departure") } }
@@ -141,6 +146,7 @@ final class AppModel {
     private(set) var banner: InAppBanner?
     /// 사용자가 알림을 꺼 두어 하차 알림이 울리지 않는 상태
     private(set) var notificationsDenied = false
+    private(set) var notificationLabel = "확인 중"
     /// 처음 실행해서 권한을 안내하는 화면을 보여 줘야 하는지
     private(set) var needsWelcome = false
     private static let welcomedKey = "welcomed"
@@ -181,6 +187,9 @@ final class AppModel {
         let known = Set(StationDirectory.all.map(\.name))
         recents = (defaults.stringArray(forKey: "recentStations") ?? []).filter(known.contains)
         departure = defaults.string(forKey: "departure").flatMap { known.contains($0) ? $0 : nil }
+        if let data = defaults.data(forKey: Self.rideLogKey), let log = try? JSONDecoder().decode(RideLog.self, from: data) {
+            rideLog = log
+        }
         liveActivity.endLeftovers()
         if let data = defaults.data(forKey: Self.favoritesKey) {
             favorites = ((try? JSONDecoder().decode([FavoriteRoute].self, from: data)) ?? [])
@@ -241,11 +250,20 @@ final class AppModel {
     private func saveTrip(_ tracker: TripTracker) {
         guard tracker.phase != .arrived else {
             UserDefaults.standard.removeObject(forKey: Self.savedTripKey)
+            logRide(tracker)
             return
         }
         let saved = SavedTrip(from: tracker.originName, to: tracker.destName, via: tracker.via, kind: routeKind.rawValue, legs: Self.signature(tracker.legs),
                               savedAt: Date(), state: tracker.saved)
         UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: Self.savedTripKey)
+    }
+
+    /// 도착한 안내를 탑승 기록에 한 번만 더한다. 중간에 그만둔 안내는 세지 않는다.
+    private func logRide(_ tracker: TripTracker) {
+        guard loggedTrip != ObjectIdentifier(tracker) else { return }
+        loggedTrip = ObjectIdentifier(tracker)
+        rideLog.add(legs: tracker.legs, now: Date())
+        UserDefaults.standard.set(try? JSONEncoder().encode(rideLog), forKey: Self.rideLogKey)
     }
 
     private func restoreTrip() {
@@ -368,7 +386,15 @@ final class AppModel {
     }
 
     func refreshNotificationStatus() async {
-        notificationsDenied = await notifier.isDenied()
+        let status = await notifier.authorizationStatus()
+        notificationsDenied = status == .denied
+        notificationLabel = switch status {
+        case .notDetermined: "권한 설정 필요"
+        case .denied: "꺼짐"
+        case .authorized, .ephemeral: "켜짐"
+        case .provisional: "조용히 전달"
+        @unknown default: "확인 필요"
+        }
     }
 
     func removeRecent(_ station: String) {

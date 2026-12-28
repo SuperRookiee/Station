@@ -137,6 +137,8 @@ struct TicketView: View {
     /// 이 경로로 떠나면 고르게 될 경로. 찾지 못했으면 nil.
     let option: RouteOption?
     let now: Date
+    /// 홈 헤더에 적힌 지금 출발역에서 떠나는 경로인지. 그러면 딱지를 붙여, 헤더의 역과 승차권의 역이 같은 곳임을 알린다.
+    var here = false
     let start: () -> Void
     let edit: () -> Void
 
@@ -146,6 +148,17 @@ struct TicketView: View {
                 // 항공권의 편명 줄에 해당한다: 타는 노선들과, 경유역·알림 시각.
                 HStack(spacing: 4) {
                     ForEach(lines) { LineBadge(line: $0, compact: true) }
+                    if here {
+                        Text("여기서 출발")
+                            .transition(.opacity)
+                            .font(Theme.font(.caption2).weight(.semibold))
+                            .foregroundStyle(Theme.onBlock)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Theme.onBlock.opacity(0.12), in: Capsule())
+                            .padding(.leading, 2)
+                            .fixedSize()
+                    }
                     Spacer(minLength: 8)
                     if let detail = route.detail {
                         Text(detail).eyebrow().lineLimit(1).minimumScaleFactor(0.8)
@@ -159,7 +172,8 @@ struct TicketView: View {
         } stub: {
             HStack(spacing: 10) {
                 Button(action: start) {
-                    Text("이 경로로 출발").frame(maxWidth: .infinity)
+                    Text(here ? "이 경로로 출발" : "\(route.from)에서 출발")
+                        .minimumScaleFactor(0.8).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(TicketButtonStyle())
                 .disabled(option == nil)
@@ -185,8 +199,49 @@ struct TicketView: View {
 
     private var spoken: String {
         guard let option, let arrival else { return "\(route.from)에서 \(route.to), 경로를 찾지 못했습니다" }
-        return "\(route.from)에서 \(route.to), 약 \(option.minutes)분, \(option.transferText), 지금 떠나면 \(arrival) 도착"
+        return (here ? "여기서 출발, " : "") + "\(route.from)에서 \(route.to), 약 \(option.minutes)분, \(option.transferText), 지금 떠나면 \(arrival) 도착"
             + (route.detail.map { ", \($0)" } ?? "")
+    }
+}
+
+/// 승차권에 적는 항목 하나: 작은 이름표와 그 아래 값. 항공권의 탑승구·좌석 칸처럼 나란히 놓는다.
+struct TicketField: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).eyebrow()
+            Text(value)
+                .contentTransition(.opacity)
+                .animation(.easeInOut(duration: 0.2), value: value)
+                .font(Theme.font(.headline).weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        .foregroundStyle(Theme.onBlock)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// 승차권 끝에 찍는 바코드 모양. 뜻이 있는 부호가 아니라, 승차권이라는 것을 한눈에 알리는 꾸밈이다.
+struct TicketBarcode: View {
+    /// 굵기가 고르지 않은 막대와 틈의 폭. 막대부터 시작해 번갈아 놓는다.
+    private static let widths: [CGFloat] = [3, 1, 1, 2, 2, 1, 4, 1, 1, 1, 2, 3, 1, 2, 3, 1, 1, 1, 4, 2, 1, 1, 2, 1, 3, 2, 1, 3, 1, 1, 2]
+
+    var body: some View {
+        Canvas { context, size in
+            let unit = size.width / Self.widths.reduce(0, +)
+            var x: CGFloat = 0
+            for (index, width) in Self.widths.enumerated() {
+                if index.isMultiple(of: 2) {
+                    context.fill(Path(CGRect(x: x, y: 0, width: width * unit, height: size.height)), with: .color(Theme.onBlock))
+                }
+                x += width * unit
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

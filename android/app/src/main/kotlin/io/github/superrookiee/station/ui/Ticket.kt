@@ -171,6 +171,8 @@ fun Ticket(
     option: RouteOption?,
     now: ZonedDateTime,
     modifier: Modifier = Modifier,
+    // 홈 헤더에 적힌 지금 출발역에서 떠나는 경로인지. 그러면 딱지를 붙여, 헤더의 역과 승차권의 역이 같은 곳임을 알린다.
+    here: Boolean = false,
     onStart: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -180,7 +182,7 @@ fun Ticket(
     // 지금 떠나면 닿는 시각. 열차를 기다리는 시간이 빠진 어림이라 "쯤"을 붙인다.
     val arrival = option?.let { "${clock(now.plusSeconds(it.seconds.toLong()))}쯤" }
     val spoken = if (option != null) {
-        "${route.from}에서 ${route.to}, 약 ${option.minutes}분, ${option.transferText}, 지금 떠나면 $arrival 도착" + (route.detail?.let { ", $it" } ?: "")
+        (if (here) "여기서 출발, " else "") + "${route.from}에서 ${route.to}, 약 ${option.minutes}분, ${option.transferText}, 지금 떠나면 $arrival 도착" + (route.detail?.let { ", $it" } ?: "")
     } else {
         "${route.from}에서 ${route.to}, 경로를 찾지 못했습니다"
     }
@@ -195,6 +197,12 @@ fun Ticket(
                     // 항공권의 편명 줄에 해당한다: 타는 노선들과, 경유역·알림 시각.
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         option?.legs?.map { it.line }?.distinctBy { it.name }?.forEach { LineBadge(it, compact = true) }
+                        androidx.compose.animation.AnimatedVisibility(visible = here) {
+                            Label(
+                                "여기서 출발", TextSize.caption2, FontWeight.SemiBold, p.onBlock, maxLines = 1,
+                                modifier = Modifier.padding(start = 2.dp).clip(CircleShape).background(p.onBlock.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
                         Spacer(Modifier.weight(1f))
                         route.detail?.let { Eyebrow(it, color = p.onBlock) }
                     }
@@ -215,7 +223,7 @@ fun Ticket(
                             .padding(horizontal = 20.dp, vertical = 11.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Label("이 경로로 출발", TextSize.body, FontWeight.SemiBold, p.blockRoute, maxLines = 1)
+                        Label(if (here) "이 경로로 출발" else "${route.from}에서 출발", TextSize.body, FontWeight.SemiBold, p.blockRoute)
                     }
                     CircleIconButton(Icons.Edit, "이 경로 편집", size = 44.dp, onBlock = true, onClick = onEdit)
                 }
@@ -259,6 +267,37 @@ private fun RowScope.Dots() {
                 color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round,
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.1f, 5.dp.toPx())),
             )
+        },
+    )
+}
+
+// 승차권에 적는 항목 하나: 작은 이름표와 그 아래 값. 항공권의 탑승구·좌석 칸처럼 나란히 놓는다.
+@Composable
+fun TicketField(title: String, value: String, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Eyebrow(title, color = p.onBlock)
+        androidx.compose.animation.Crossfade(value, label = "ticket-field") {
+            Label(it, TextSize.body, FontWeight.SemiBold, p.onBlock)
+        }
+    }
+}
+
+// 굵기가 고르지 않은 막대와 틈의 폭. 막대부터 시작해 번갈아 놓는다.
+private val BARCODE = floatArrayOf(3f, 1f, 1f, 2f, 2f, 1f, 4f, 1f, 1f, 1f, 2f, 3f, 1f, 2f, 3f, 1f, 1f, 1f, 4f, 2f, 1f, 1f, 2f, 1f, 3f, 2f, 1f, 3f, 1f, 1f, 2f)
+
+// 승차권 끝에 찍는 바코드 모양. 뜻이 있는 부호가 아니라, 승차권이라는 것을 한눈에 알리는 꾸밈이다.
+@Composable
+fun TicketBarcode(modifier: Modifier = Modifier) {
+    val color = LocalPalette.current.onBlock
+    Box(
+        modifier.drawBehind {
+            val unit = size.width / BARCODE.sum()
+            var x = 0f
+            BARCODE.forEachIndexed { index, width ->
+                if (index % 2 == 0) drawRect(color, Offset(x, 0f), Size(width * unit, size.height))
+                x += width * unit
+            }
         },
     )
 }
