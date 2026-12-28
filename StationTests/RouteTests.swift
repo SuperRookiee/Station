@@ -11,6 +11,25 @@ final class RouteTests: XCTestCase {
         XCTAssertLessThanOrEqual(fewest.seconds - fastest.seconds, RoutePlanner.maxExtraSeconds)
     }
 
+    /// 고른 기준이 있으면 그 경로를, 없으면 권하는 경로를 쓴다. 그 기준의 경로가 없으면 가장 빠른 경로다.
+    func testPreferredFollowsThePreferenceThenTheSuggestion() {
+        let options = RoutePlanner.options(from: "강남", to: "혜화")
+        XCTAssertEqual(RoutePlanner.preferred(among: options, preference: .fewestTransfers)?.kind, .fewestTransfers)
+        XCTAssertEqual(RoutePlanner.preferred(among: options, preference: .fastest)?.kind, .fastest)
+        XCTAssertEqual(RoutePlanner.preferred(among: options, preference: nil)?.kind, RoutePlanner.suggestedKind(among: options))
+        XCTAssertEqual(RoutePlanner.preferred(among: Array(options.prefix(1)), preference: .fewestTransfers)?.kind, .fastest)
+        XCTAssertNil(RoutePlanner.preferred(among: [], preference: nil))
+    }
+
+    /// 한 번 찾은 경로는 적어 두고 다시 쓴다. 다시 물어도 같은 답이고, 경유역만 다른 물음과 섞이지 않는다.
+    func testAskingAgainGivesTheSameRoutes() {
+        let signature = { (options: [RouteOption]) in options.map { $0.legs.map { "\($0.line.id)|\($0.path)" } } }
+        let first = RoutePlanner.options(from: "서현", to: "강남", via: "수서")
+        XCTAssertFalse(first.isEmpty)
+        XCTAssertEqual(signature(RoutePlanner.options(from: "서현", to: "강남", via: "수서")), signature(first))
+        XCTAssertNotEqual(signature(RoutePlanner.options(from: "서현", to: "강남")), signature(first))
+    }
+
     // MARK: - 경유역
 
     /// 경유역이 같은 노선 위에 있으면 내리지 않고 그대로 타고 간다.

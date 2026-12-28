@@ -32,6 +32,7 @@ interface TripHost {
 
     // 안내 화면이 떠 있는 동안 화면이 꺼지지 않게 할지
     val keepAwake: Boolean
+    val alightStopsBefore: Int
 
     // 출발역을 바꾼다. 바꾼 뒤에 `startTrip`을 부르면 새 경로로 안내한다.
     fun changeDeparture(station: String)

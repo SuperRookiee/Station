@@ -153,7 +153,7 @@ fun HomeScreen(model: AppModel, onTicketStart: (Rect) -> Unit) {
         // 검색하는 동안에는 옆의 단추를 치워 검색 칸을 넓게 쓴다.
         if (pulledRoute != null) {
             // 승차권을 꺼낸 동안 검색 칸 자리에 두는 출발 버튼. 내용이 길어도 늘 손 닿는 아래쪽에 있다.
-            val here = model.departure?.let { SubwayLine.transferKey(it) == SubwayLine.transferKey(pulledRoute.from) } ?: false
+            val here = model.startsHere(pulledRoute)
             PillButton(
                 if (here) "이 경로로 출발" else "${pulledRoute.from}에서 출발",
                 Modifier.fillMaxWidth().padding(horizontal = CardMetrics.margin).padding(top = 8.dp, bottom = 10.dp),
@@ -302,7 +302,7 @@ private fun HomeList(model: AppModel, pulledRoute: FavoriteRoute?, onPull: (Stri
                     Ticket(
                         route, model.previewRoute(route), now,
                         modifier = Modifier.onGloballyPositioned { if (route.id == pulledRoute?.id) onPulledBounds(it.boundsInRoot()) },
-                        here = model.departure?.let { SubwayLine.transferKey(it) == SubwayLine.transferKey(route.from) } ?: false,
+                        here = model.startsHere(route),
                         onClick = onClick,
                         onClickLabel = clickLabel,
                         onEdit = { model.stack.add(Screen.FavoriteEdit(route.id)) },
@@ -498,3 +498,7 @@ private fun RecentRow(model: AppModel, station: String) {
         }
     }
 }
+
+// 홈 헤더에 적힌 지금 출발역에서 떠나는 경로인지
+private fun AppModel.startsHere(route: FavoriteRoute): Boolean =
+    departure?.let { SubwayLine.transferKey(it) == SubwayLine.transferKey(route.from) } ?: false

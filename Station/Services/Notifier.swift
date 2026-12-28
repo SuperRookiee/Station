@@ -34,8 +34,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate, TripNotifying 
     }
 
     /// 사용자가 알림을 꺼 두었는지. 아직 묻지 않은 상태는 꺼진 것으로 보지 않는다.
-    func isDenied() async -> Bool {
-        await center.notificationSettings().authorizationStatus == .denied
+    func authorizationStatus() async -> UNAuthorizationStatus {
+        await center.notificationSettings().authorizationStatus
     }
 
     /// `after`가 nil이면 즉시 보낸다. 같은 `id`로 다시 보내면 이전 예약을 대체한다.

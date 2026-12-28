@@ -29,6 +29,7 @@ data class TripState(
     val transferReadyAt: Instant? = null,
     // 승차역으로 먼저 들어올 열차를 스스로 고를지. 즐겨찾기 승차권으로 바로 떠날 때 켜고, 열차가 정해지면 꺼진다.
     val autoPick: Boolean = false,
+    val pickedAutomatically: Boolean = false,
     val estimatedEnd: Instant? = null,
     val lastUpdated: Instant? = null,
     val errorMessage: String? = null,
@@ -71,8 +72,8 @@ data class TripState(
 
     // `currentStation` 앞에 붙이는 말. 역에 들어서거나 서 있으면 "이번 정거장", 역을 떠나 달리는 중이면 "다음 정거장"이다.
     // 아직 닿지 않은 역을 "이번"이라고 하면 벌써 그 역에 온 것으로 읽힌다.
-    val currentStationLabel: String
-        get() = if (train?.let { it.stationIndex != currentStation } == true) "다음 정거장" else "이번 정거장"
+    val betweenStops: Boolean get() = train?.let { it.stationIndex != currentStation } == true
+    val currentStationLabel: String get() = if (betweenStops) "다음 정거장" else "이번 정거장"
 
     // 현재 구간의 끝까지 남은 정거장 수
     val stopsToLegEnd: Int
@@ -186,8 +187,8 @@ data class TripState(
 
     // 노선 그림에서 열차가 있는 곳. 정수는 역(그림에서의 순서), 소수는 역과 역 사이다. 그림에 없으면 null.
     // 서버가 주는 것은 "어느 역에 진입·도착·출발"뿐이라, 그 사이는 지난 시간과 역 사이 운행 시간으로 어림한다.
-    fun position(train: Train, index: Int, at: Instant = Instant.now()): Double? {
-        val strip = strip(index)
+    // 열차 여러 대를 한꺼번에 놓을 때는 `strip`(그 구간의 `strip(index)`)을 넘겨, 열차마다 띠를 다시 만들지 않게 한다.
+    fun position(train: Train, index: Int, at: Instant = Instant.now(), strip: List<Int> = strip(index)): Double? {
         val line = legs[index].line
         val i = strip.indexOf(train.stationIndex)
         if (i < 0) return null
@@ -285,6 +286,13 @@ data class TripState(
     }
 
     // MARK: - 화면과 알림에 함께 쓰는 문구
+
+    fun approachMessage(before: Int): String? {
+        val n = (phase as? Phase.Riding)?.stops ?: return null
+        if (recovering || simple || quotaExceeded || errorMessage != null || n !in 1..before) return null
+        val timing = if (n == 1) "다음 역에서" else "${n}정거장 뒤에"
+        return timing + if (isLastLeg) " 내리세요" else " 환승하세요"
+    }
 
     val headline: String
         get() = if (simple && phase != Phase.Arrived) {

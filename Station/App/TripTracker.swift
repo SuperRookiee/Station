@@ -63,6 +63,15 @@ final class TripTracker: Identifiable {
     /// 승차역으로 먼저 들어올 열차를 스스로 고를지. 즐겨찾기 승차권으로 바로 떠날 때 켜고, 열차가 정해지면 꺼진다.
     /// 늘 타는 경로에서는 역에 서서 누르므로, 목록에서 한 번 더 고르게 하지 않는다.
     private(set) var autoPick: Bool
+    private(set) var pickedAutomatically = false
+
+    /// 예상 시각만 아는 경우에는 실제로 역에 접근한다고 단정하지 않는다.
+    func approachMessage(before limit: Int) -> String? {
+        guard !recovering, !simple, !quotaExceeded, errorMessage == nil,
+              case .riding(let n) = phase, n > 0, n <= limit else { return nil }
+        let timing = n == 1 ? "다음 역에서" : "\(n)정거장 뒤에"
+        return timing + (isLastLeg ? " 내리세요" : " 환승하세요")
+    }
     private var estimatedEnd: Date?
     /// 고른 열차가 보이는 동안 함께 보였던 열차 번호
     @ObservationIgnored private var knownTrainIDs: Set<String> = []
@@ -177,9 +186,8 @@ final class TripTracker: Identifiable {
 
     /// `currentStation` 앞에 붙이는 말. 역에 들어서거나 서 있으면 "이번 정거장", 역을 떠나 달리는 중이면 "다음 정거장"이다.
     /// 아직 닿지 않은 역을 "이번"이라고 하면 벌써 그 역에 온 것으로 읽힌다.
-    var currentStationLabel: String {
-        train.map { $0.stationIndex != currentStation } == true ? "다음 정거장" : "이번 정거장"
-    }
+    var betweenStops: Bool { train.map { $0.stationIndex != currentStation } == true }
+    var currentStationLabel: String { betweenStops ? "다음 정거장" : "이번 정거장" }
 
     /// 현재 구간의 끝까지 남은 정거장 수
     var stopsToLegEnd: Int {
@@ -285,8 +293,9 @@ final class TripTracker: Identifiable {
 
     /// 노선 그림에서 열차가 있는 곳. 정수는 역(그림에서의 순서), 소수는 역과 역 사이다. 그림에 없으면 nil.
     /// 서버가 주는 것은 "어느 역에 진입·도착·출발"뿐이라, 그 사이는 지난 시간과 역 사이 운행 시간으로 어림한다.
-    func position(of train: Train, onLeg index: Int, at now: Date = Date()) -> Double? {
-        let strip = strip(forLeg: index), line = legs[index].line
+    /// 열차 여러 대를 한꺼번에 놓을 때는 `strip`(그 구간의 `strip(forLeg:)`)을 넘겨, 열차마다 띠를 다시 만들지 않게 한다.
+    func position(of train: Train, onLeg index: Int, in strip: [Int]? = nil, at now: Date = Date()) -> Double? {
+        let strip = strip ?? self.strip(forLeg: index), line = legs[index].line
         guard let i = strip.firstIndex(of: train.stationIndex) else { return nil }
         var elapsed = sightings[Self.key(train, on: line)].map { now.timeIntervalSince($0.since) } ?? 0
         var status = train.status
@@ -516,6 +525,7 @@ final class TripTracker: Identifiable {
     private func resetLegState() {
         cancelSleep()
         trainNo = nil
+        pickedAutomatically = false
         train = nil
         boarded = false
         missCount = 0
@@ -781,6 +791,7 @@ final class TripTracker: Identifiable {
               let pick = earliest(now: now, after: max(0, transferReadyAt?.timeIntervalSince(now) ?? 0)) else { return }
         transferReadyAt = nil
         autoPick = false
+        pickedAutomatically = true
         trainNo = pick.id
         apply(pick.train)
         onUpdate?()

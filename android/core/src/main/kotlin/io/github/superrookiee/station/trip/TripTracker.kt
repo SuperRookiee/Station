@@ -393,7 +393,7 @@ class TripTracker(
 
     private fun resetLegState() {
         cancelSleep()
-        s = s.copy(trainNo = null, train = null, boarded = false)
+        s = s.copy(trainNo = null, train = null, boarded = false, pickedAutomatically = false)
         missCount = 0
         lastAnnouncedStation = null
         soonSent = false
@@ -626,7 +626,7 @@ class TripTracker(
         if (ready == null && !s.autoPick) return
         if (trainNo != null || errorMessage != null) return
         val pick = s.earliest(now, ready?.let { maxOf(0.0, seconds(now, it)) } ?: 0.0) ?: return
-        s = s.copy(transferReadyAt = null, autoPick = false, trainNo = pick.id)
+        s = s.copy(transferReadyAt = null, autoPick = false, trainNo = pick.id, pickedAutomatically = true)
         apply(pick.train)
         onUpdate?.invoke()
     }

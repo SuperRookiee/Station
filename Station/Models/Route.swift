@@ -66,6 +66,9 @@ enum StationDirectory {
 
     static func lines(of station: String) -> [SubwayLine] { linesByName[station] ?? [] }
 
+    /// 내장된 역 목록에 있는 이름인지
+    static func contains(_ station: String) -> Bool { linesByName[station] != nil }
+
     static func search(_ query: String) -> [StationEntry] {
         let q = query.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "역", with: "", options: [.anchored, .backwards])
         guard !q.isEmpty else { return all }
@@ -122,6 +125,80 @@ enum RoutePlanner {
         return map
     }()
 
+    /// 한 노드에서 곧바로 갈 수 있는 곳 하나. 옆 역으로 가는 것과 같은 역의 다른 계통으로 갈아타는 것이 있다.
+    private struct Edge {
+        let to: Int
+        /// 드는 시간(초). 갈아타는 간선에는 경로를 찾을 때 `transferPenalty`를 더한다.
+        let cost: Int
+        let isTransfer: Bool
+    }
+
+    /// 노드마다 나가는 간선. 역 이름을 다듬고 구간 시간을 찾는 일을 경로를 찾을 때마다 되풀이하지 않게 미리 만들어 둔다.
+    /// 놓인 순서(뒤 역, 앞 역, 환승)는 비용이 같은 경로 가운데 어느 것이 뽑히는지를 정하므로 바꾸지 않는다.
+    private static let edges: [[Edge]] = {
+        let lines = SubwayLine.all
+        return nodes.enumerated().map { id, node in
+            let line = lines[node.line], n = line.stations.count
+            var out: [Edge] = []
+            for step in line.oneWay ? [1] : [1, -1] {
+                var s = node.station + step
+                if line.isLoop { s = (s + n) % n }
+                if s >= 0 && s < n {
+                    out.append(Edge(to: offsets[node.line] + s, cost: Int(line.seconds(between: node.station, and: s)), isTransfer: false))
+                }
+            }
+            for other in nodesByKey[SubwayLine.transferKey(line.stations[node.station])] ?? []
+            // 한 방향 계통에서는 같은 역의 반대편(들어가는 쪽 ↔ 나오는 쪽)으로 갈아탈 수 있다.
+            where nodes[other].line != node.line || (line.oneWay && other != id) {
+                out.append(Edge(to: other, cost: transferSeconds + line.extraTransferSeconds + lines[nodes[other].line].extraTransferSeconds,
+                                isTransfer: true))
+            }
+            return out
+        }
+    }()
+
+    /// 가장 작은 값부터 꺼내는 더미. 경로를 찾을 때 다음에 볼 노드를 고르는 데 쓴다.
+    private struct MinHeap {
+        private var items: [Int] = []
+
+        mutating func push(_ value: Int) {
+            items.append(value)
+            var child = items.count - 1
+            while child > 0 {
+                let parent = (child - 1) / 2
+                guard items[child] < items[parent] else { break }
+                items.swapAt(child, parent)
+                child = parent
+            }
+        }
+
+        mutating func pop() -> Int? {
+            guard let top = items.first else { return nil }
+            let last = items.removeLast()
+            guard !items.isEmpty else { return top }
+            items[0] = last
+            var parent = 0
+            while true {
+                let left = parent * 2 + 1, right = left + 1
+                var least = parent
+                if left < items.count && items[left] < items[least] { least = left }
+                if right < items.count && items[right] < items[least] { least = right }
+                guard least != parent else { break }
+                items.swapAt(parent, least)
+                parent = least
+            }
+            return top
+        }
+    }
+
+    /// 한 번 찾은 경로들. 경로는 내장 자료로만 정해지므로 같은 물음의 답은 바뀌지 않는다.
+    /// 화면은 다시 그릴 때마다 경로를 묻기 때문에, 그때마다 새로 찾지 않게 적어 둔다.
+    private static var found: [String: [RouteOption]] = [:]
+    /// 단축어나 테스트가 다른 스레드에서 물을 수 있어 잠근다.
+    private static let foundLock = NSLock()
+    /// 적어 두는 물음의 수. 넘으면 모두 비운다. 한 사람이 묻는 경로는 몇 가지뿐이라 넉넉한 값이다.
+    private static let foundLimit = 200
+
     /// 환승 적은 경로가 가장 빠른 경로보다 이만큼(초) 넘게 느리면 선택지로 내놓지 않는다.
     static let maxExtraSeconds = 20.0 * 60
 
@@ -139,6 +216,21 @@ enum RoutePlanner {
     /// 고를 수 있는 경로들. 맨 앞은 항상 가장 빠른 경로이고, 환승이 더 적으면서 많이 느리지 않은 경로가 있으면 뒤에 붙는다.
     /// `via`를 주면 그 역을 거쳐 가는 경로만 찾는다.
     static func options(from: String, to: String, via: String? = nil) -> [RouteOption] {
+        let key = "\(from)|\(to)" + (via.map { "|\($0)" } ?? "")
+        foundLock.lock()
+        let known = found[key]
+        foundLock.unlock()
+        if let known { return known }
+
+        let options = search(from: from, to: to, via: via)
+        foundLock.lock()
+        if found.count >= foundLimit { found.removeAll(keepingCapacity: true) }
+        found[key] = options
+        foundLock.unlock()
+        return options
+    }
+
+    private static func search(from: String, to: String, via: String?) -> [RouteOption] {
         guard let fast = plan(from: from, to: to, via: via) else { return [] }
         let fastest = RouteOption(kind: .fastest, legs: fast, seconds: seconds(for: fast))
         // 환승에 아주 큰 값을 매기면 환승 횟수가 가장 적은 경로 가운데 가장 빠른 것이 나온다.
@@ -153,6 +245,13 @@ enum RoutePlanner {
         let extra = options[1].seconds - options[0].seconds
         let saved = Double(options[0].transfers - options[1].transfers)
         return extra <= saved * 180 ? .fewestTransfers : .fastest
+    }
+
+    /// 고를 수 있는 경로 가운데 안내에 쓸 것. 사용자가 고른 기준(`preference`)이 있으면 그것을, 없으면 `suggestedKind`를 따른다.
+    /// 그 기준의 경로가 없으면 가장 빠른 경로다.
+    static func preferred(among options: [RouteOption], preference: RouteOption.Kind?) -> RouteOption? {
+        let kind = preference ?? suggestedKind(among: options)
+        return options.first { $0.kind == kind } ?? options.first
     }
 
     /// 경유역을 거치는 경로. 출발역→경유역, 경유역→도착역을 따로 찾아 잇는다.
@@ -178,36 +277,30 @@ enum RoutePlanner {
         let fromKey = SubwayLine.transferKey(from), toKey = SubwayLine.transferKey(to)
         guard fromKey != toKey, let starts = nodesByKey[fromKey], let goals = nodesByKey[toKey] else { return nil }
 
-        var dist = [Int](repeating: .max, count: nodes.count)
-        var prev = [Int](repeating: -1, count: nodes.count)
-        var done = [Bool](repeating: false, count: nodes.count)
-        for s in starts { dist[s] = 0 }
+        let count = nodes.count
+        var dist = [Int](repeating: .max, count: count)
+        var prev = [Int](repeating: -1, count: count)
         var reached = -1
+        // 더미에는 거리와 노드 번호를 한 수로 묶어 넣는다. 거리가 같으면 번호가 작은 노드가 먼저 나오므로
+        // 어느 경로가 뽑히는지가 늘 같다. (저장해 둔 안내를 되살릴 때 같은 경로가 다시 나와야 한다.)
+        var heap = MinHeap()
+        for s in starts {
+            dist[s] = 0
+            heap.push(s)
+        }
 
-        // 노드가 천 개 안팎이라 단순한 O(N²) 다익스트라로 충분하다.
-        while true {
-            var current = -1
-            for i in nodes.indices where !done[i] && dist[i] != .max && (current < 0 || dist[i] < dist[current]) { current = i }
-            guard current >= 0 else { break }
+        while let top = heap.pop() {
+            let current = top % count
+            // 더 짧은 길이 뒤에 들어와 낡은 항목은 버린다.
+            guard top / count == dist[current] else { continue }
             if goals.contains(current) { reached = current; break }
-            done[current] = true
-
-            let node = nodes[current], line = lines[node.line], n = line.stations.count
-            func relax(_ next: Int, _ cost: Int) {
-                if dist[current] + cost < dist[next] {
-                    dist[next] = dist[current] + cost
-                    prev[next] = current
+            for edge in edges[current] {
+                let cost = dist[current] + edge.cost + (edge.isTransfer ? transferPenalty : 0)
+                if cost < dist[edge.to] {
+                    dist[edge.to] = cost
+                    prev[edge.to] = current
+                    heap.push(cost * count + edge.to)
                 }
-            }
-            for step in line.oneWay ? [1] : [1, -1] {
-                var s = node.station + step
-                if line.isLoop { s = (s + n) % n }
-                if s >= 0 && s < n { relax(offsets[node.line] + s, Int(line.seconds(between: node.station, and: s))) }
-            }
-            for other in nodesByKey[SubwayLine.transferKey(line.stations[node.station])] ?? []
-            // 한 방향 계통에서는 같은 역의 반대편(들어가는 쪽 ↔ 나오는 쪽)으로 갈아탈 수 있다.
-            where nodes[other].line != node.line || (line.oneWay && other != current) {
-                relax(other, transferPenalty + transferSeconds + line.extraTransferSeconds + lines[nodes[other].line].extraTransferSeconds)
             }
         }
 

@@ -1,5 +1,17 @@
 package io.github.superrookiee.station.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -63,10 +75,14 @@ import kotlinx.coroutines.delay
 
 // 역 이름판. 가운데에 이번 역, 양옆에 이전 역과 다음 역을 둔다. 열차는 왼쪽에서 오른쪽으로 간다.
 @Composable
-fun StationSign(previous: String?, current: String, next: String?, line: SubwayLine, modifier: Modifier = Modifier) {
-    val badge = rgb(line.hex)
+fun StationSign(previous: String?, current: String, next: String?, line: SubwayLine, betweenStops: Boolean, modifier: Modifier = Modifier) {
+    val badge by animateColorAsState(rgb(line.hex), tween(300), label = "sign-line")
     val onBadge = if (line.darkTextOnBadge) Color.Black else Color.White
-    val spoken = listOfNotNull(previous?.let { "이전 역 $it" }, "이번 역 $current", next?.let { "다음 역 $it" }).joinToString(", ")
+    val spoken = listOfNotNull(
+        previous?.let { if (betweenStops) "출발한 역 $it" else "이전 역 $it" },
+        if (betweenStops) "다음 역 $current" else "이번 역 $current",
+        next?.let { if (betweenStops) "그다음 역 $it" else "다음 역 $it" },
+    ).joinToString(", ")
     Box(modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken }, contentAlignment = Alignment.Center) {
         Row(
             Modifier.fillMaxWidth().height(40.dp).background(badge, CircleShape).padding(horizontal = 14.dp),
@@ -80,14 +96,23 @@ fun StationSign(previous: String?, current: String, next: String?, line: SubwayL
             Modifier.size(width = 164.dp, height = 58.dp).background(Color.White, CircleShape).border(4.dp, badge, CircleShape).padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center,
         ) {
-            // 긴 역 이름은 글씨를 줄여서 한 줄에 넣는다.
-            val size = if (current.length <= 5) TextSize.title2 else if (current.length <= 7) TextSize.body else TextSize.footnote
-            BasicText(
+            AnimatedContent(
                 current,
-                style = textStyle(size, FontWeight.SemiBold, Color.Black).copy(letterSpacing = (-0.3).sp, textAlign = TextAlign.Center),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+                transitionSpec = {
+                    (slideInHorizontally(tween(260)) { it } + fadeIn()) togetherWith
+                        (slideOutHorizontally(tween(260)) { -it } + fadeOut())
+                },
+                contentAlignment = Alignment.Center,
+                label = "station-name",
+            ) { name ->
+                val size = if (name.length <= 5) TextSize.title2 else if (name.length <= 7) TextSize.body else TextSize.footnote
+                BasicText(
+                    name,
+                    style = textStyle(size, FontWeight.SemiBold, Color.Black).copy(letterSpacing = (-0.3).sp, textAlign = TextAlign.Center),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -153,9 +178,9 @@ private class Placed(
 )
 
 // 열차를 왼쪽부터 놓으면서, 딱지가 앞 열차와 겹치면 윗줄로 올린다.
-private fun place(state: TripState, legIndex: Int, trains: List<Train>, at: Instant): List<Placed> {
+private fun place(state: TripState, legIndex: Int, strip: List<Int>, trains: List<Train>, at: Instant): List<Placed> {
     val last = doubleArrayOf(-10.0, -10.0)   // 줄마다 마지막으로 놓은 딱지의 자리
-    return trains.mapNotNull { train -> state.position(train, legIndex, at)?.let { train to it } }
+    return trains.mapNotNull { train -> state.position(train, legIndex, at, strip)?.let { train to it } }
         .sortedBy { it.second }
         .map { (train, position) ->
             val lane = if (position - last[0] >= 0.95) 0 else if (position - last[1] >= 0.95) 1 else 0
@@ -195,7 +220,13 @@ fun TrainTrack(state: TripState, legIndex: Int, modifier: Modifier = Modifier, o
                     val focus = state.focusIndex(legIndex)
                     val viewport = constraints.maxWidth
                     val first = remember { booleanArrayOf(true) }
-                    LaunchedEffect(focus, strip.size, viewport) {
+                    var browsing by remember(state.trainNo) { mutableStateOf(false) }
+                    val dragging by scroll.interactionSource.collectIsDraggedAsState()
+                    LaunchedEffect(dragging) {
+                        if (dragging && legIndex == state.legIndex && state.train != null) browsing = true
+                    }
+                    LaunchedEffect(focus, strip.size, viewport, browsing) {
+                        if (browsing) return@LaunchedEffect
                         val center = with(capped) { (EDGE + x(focus.toDouble())).roundToPx() }
                         val target = (center - viewport / 2).coerceAtLeast(0)
                         if (first[0]) {
@@ -205,8 +236,13 @@ fun TrainTrack(state: TripState, legIndex: Int, modifier: Modifier = Modifier, o
                             scroll.animateScrollTo(target)
                         }
                     }
-                    Row(Modifier.horizontalScroll(scroll).padding(horizontal = EDGE)) {
-                        Diagram(state, legIndex, strip, now, onSelect)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(Modifier.horizontalScroll(scroll).padding(horizontal = EDGE)) {
+                            Diagram(state, legIndex, strip, now, onSelect)
+                        }
+                        if (browsing) {
+                            PillButton("현재 열차로", primary = false, modifier = Modifier.padding(top = 6.dp)) { browsing = false }
+                        }
                     }
                 }
             }
@@ -226,7 +262,22 @@ private fun Diagram(state: TripState, legIndex: Int, strip: List<Int>, now: Inst
     val selected = if (isCurrent) state.train else null
     val viaKey = state.via?.let(SubwayLine::transferKey)
 
-    val placed = place(state, legIndex, state.trains(legIndex), now)
+    // 이 그림은 1초마다 다시 그리므로, 그사이 바뀌지 않는 것(올릴 열차, 고를 수 있는 열차, 역마다 붙는 표시)은 상태가 바뀔 때만 다시 가린다.
+    val trains = remember(state, legIndex) { state.trains(legIndex) }
+    val selectableIds = remember(state, legIndex) {
+        if (isCurrent) trains.filter(state::canSelect).mapTo(HashSet()) { it.id } else emptySet()
+    }
+    val marks = remember(state, legIndex, strip) {
+        strip.mapIndexed { position, stationIndex ->
+            when {
+                position == destAt -> if (legIndex == state.legs.size - 1) "하차" else "환승"
+                position == boardAt && !(isCurrent && state.boarded) -> if (legIndex == 0) "승차" else "갈아타기"
+                position > boardAt && SubwayLine.transferKey(line.stations[stationIndex]) == viaKey -> "경유"
+                else -> null
+            }
+        }
+    }
+    val placed = place(state, legIndex, strip, trains, now)
     // 갈아타는 경로에서는 윗줄 자리를 늘 잡아 둔다. 보고 있지 않은 구간의 열차는 받아 두지 않으므로
     // 그 구간이 딱지를 쌓을지 미리 알 수 없고, 자리를 그때그때 잡으면 구간 탭을 바꿀 때 카드 높이가 달라진다.
     val stacked = state.legs.size > 1 || placed.any { it.raised }
@@ -238,7 +289,7 @@ private fun Diagram(state: TripState, legIndex: Int, strip: List<Int>, now: Inst
         tween(1000, easing = LinearEasing), label = "track-from",
     )
 
-    val count = state.trains(legIndex).size
+    val count = trains.size
     val where = if (!isCurrent) {
         "미리 보기"
     } else {
@@ -262,20 +313,21 @@ private fun Diagram(state: TripState, legIndex: Int, strip: List<Int>, now: Inst
             strip.forEachIndexed { position, stationIndex ->
                 val name = line.stations[stationIndex]
                 val passed = mine?.let { position < it - 0.01 } ?: (position < boardAt)
-                val mark = when {
-                    position == destAt -> if (legIndex == state.legs.size - 1) "하차" else "환승"
-                    position == boardAt && !(isCurrent && state.boarded) -> if (legIndex == 0) "승차" else "갈아타기"
-                    position > boardAt && SubwayLine.transferKey(name) == viaKey -> "경유"
-                    else -> null
-                }
-                Stop(name, color, passed, mark, trackY)
+                Stop(name, color, passed, marks[position], trackY)
             }
         }
 
         for (item in placed) {
             key(item.train.id) {
                 val isMine = item.train.id == selected?.id
-                val selectable = isCurrent && !isMine && state.canSelect(item.train)
+                val selection = remember { Animatable(1f) }
+                LaunchedEffect(isMine) {
+                    if (isMine) {
+                        selection.animateTo(1.12f, tween(140))
+                        selection.animateTo(1f, tween(180))
+                    } else selection.snapTo(1f)
+                }
+                val selectable = !isMine && item.train.id in selectableIds
                 val left by animateDpAsState(x(item.position) - CELL / 2, tween(1000, easing = LinearEasing), label = "train-x")
                 val spoken = "${item.train.terminus}행 열차, ${line.stations[item.train.stationIndex]} ${item.train.status.text}" +
                     if (isMine) ", 고른 열차" else ""
@@ -283,6 +335,7 @@ private fun Diagram(state: TripState, legIndex: Int, strip: List<Int>, now: Inst
                     item.train, line, color, selected = isMine, raised = item.raised, trackY = trackY,
                     modifier = Modifier
                         .offset { IntOffset(left.roundToPx(), 0) }
+                        .graphicsLayer { scaleX = selection.value; scaleY = selection.value }
                         .zIndex(if (isMine) 1f else 0f)
                         // 고를 수 없는 열차는 흐리게만 한다.
                         .alpha(if (isMine || selectable || !isCurrent) 1f else 0.4f)

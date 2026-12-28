@@ -164,11 +164,14 @@ class TripAlertTest {
         move(tracker, 3, Train.Status.DEPARTED)
         assertEquals("선릉", tracker.state.value.currentStationName)
         assertEquals("다음 정거장은 선릉", tracker.state.value.headline)
+        assertNull(tracker.state.value.approachMessage(2))
         assertEquals("남은 정거장 수는 그대로다", Phase.Riding(3), tracker.phase)
         move(tracker, 2, Train.Status.APPROACHING)
         assertEquals("이번 정거장은 선릉", tracker.state.value.headline)
+        assertEquals("2정거장 뒤에 내리세요", tracker.state.value.approachMessage(2))
         move(tracker, 1, Train.Status.DEPARTED)
         assertEquals("강남", tracker.state.value.currentStationName)
+        assertEquals("다음 역에서 내리세요", tracker.state.value.approachMessage(2))
         tracker.stop()
     }
 
@@ -283,6 +286,7 @@ class TripAlertTest {
         assertEquals(2, tracker.legs.size)
         move(tracker, remaining = 1, status = Train.Status.ARRIVED)
         assertEquals(listOf("곧 환승역입니다"), notifier.sent)
+        assertEquals("다음 역에서 환승하세요", tracker.state.value.approachMessage(1))
         move(tracker, remaining = 0, status = Train.Status.ARRIVED)
 
         assertEquals(listOf("곧 환승역입니다", "이번 역에서 환승하세요"), notifier.sent)
@@ -507,9 +511,11 @@ class TripLoopTest {
         assertEquals("가까운", tracker.trainNo)
         assertEquals(Phase.Waiting(1), tracker.phase)
         assertFalse(tracker.state.value.autoPick)
+        assertTrue(tracker.state.value.pickedAutomatically)
 
         // 사용자가 선택을 풀면 직접 고르겠다는 뜻이므로 다시 스스로 고르지 않는다.
         tracker.clearTrain()
+        assertFalse(tracker.state.value.pickedAutomatically)
         tracker.pickTransfer(Instant.now())
         assertNull(tracker.trainNo)
         tracker.stop()

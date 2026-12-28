@@ -6,6 +6,8 @@ struct StationSign: View {
     let current: String
     let next: String?
     let line: SubwayLine
+    let betweenStops: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -24,13 +26,20 @@ struct StationSign: View {
                 .foregroundStyle(.black)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
+                .id(current)
+                .transition(reduceMotion ? .opacity : .push(from: .trailing))
                 .padding(.horizontal, 22)
                 .frame(width: 164, height: 58)
+                .clipShape(Capsule())
                 .background(.white, in: Capsule())
                 .overlay { Capsule().strokeBorder(line.badgeColor, lineWidth: 4) }
         }
+        .animation(.easeInOut(duration: 0.26), value: current)
+        .animation(.easeInOut(duration: 0.3), value: line.name)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([previous.map { "이전 역 \($0)" }, "이번 역 \(current)", next.map { "다음 역 \($0)" }]
+        .accessibilityLabel([previous.map { (betweenStops ? "출발한 역 " : "이전 역 ") + $0 },
+                             (betweenStops ? "다음 역 " : "이번 역 ") + current,
+                             next.map { (betweenStops ? "그다음 역 " : "다음 역 ") + $0 }]
             .compactMap { $0 }.joined(separator: ", "))
     }
 
@@ -40,6 +49,7 @@ struct StationSign: View {
             if let name {
                 if leading { Image(systemName: "arrowtriangle.left.fill").font(.system(size: 8)) }
                 Text(name)
+                    .contentTransition(.opacity)
                     .font(Theme.font(.subheadline).weight(.semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -58,10 +68,12 @@ struct TrainTrack: View {
     /// 그릴 구간
     let legIndex: Int
 
+    @State private var browsing = false
     private static let cell: CGFloat = 66
     /// 선이 놓이는 높이. 딱지를 두 줄로 쌓아야 하면 `raise`만큼 더 내린다.
     private static let trackY: CGFloat = 62
     private static let raise: CGFloat = 34
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private static let below: CGFloat = 66
 
     private var isCurrent: Bool { legIndex == tracker.legIndex }
@@ -81,12 +93,29 @@ struct TrainTrack: View {
         ViewThatFits(in: .horizontal) {
             diagram(strip).frame(maxWidth: .infinity)
             ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    diagram(strip).padding(.horizontal, 30)
-                }
-                .onChange(of: tracker.focusIndex(forLeg: legIndex), initial: true) { _, index in
-                    guard strip.indices.contains(index) else { return }
-                    withAnimation { proxy.scrollTo(strip[index], anchor: .center) }
+                VStack(spacing: 6) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        diagram(strip).padding(.horizontal, 30)
+                    }
+                    .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { drag in
+                        if isCurrent, tracker.train != nil, abs(drag.translation.width) > abs(drag.translation.height) {
+                            browsing = true
+                        }
+                    })
+                    .onChange(of: tracker.trainNo) { browsing = false }
+                    .onChange(of: tracker.focusIndex(forLeg: legIndex), initial: true) { _, index in
+                        guard !browsing, strip.indices.contains(index) else { return }
+                        withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(strip[index], anchor: .center) }
+                    }
+                    if browsing && isCurrent && tracker.train != nil {
+                        Button("현재 열차로") {
+                            browsing = false
+                            let index = tracker.focusIndex
+                            guard strip.indices.contains(index) else { return }
+                            withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(strip[index], anchor: .center) }
+                        }
+                        .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+                    }
                 }
             }
         }
@@ -98,9 +127,9 @@ struct TrainTrack: View {
     private func x(_ position: Double) -> CGFloat { Self.cell * (CGFloat(position) + 0.5) }
 
     /// 열차를 왼쪽부터 놓으면서, 딱지가 앞 열차와 겹치면 윗줄로 올린다.
-    private func place(_ trains: [Train], at date: Date) -> [Placed] {
+    private func place(_ trains: [Train], on strip: [Int], at date: Date) -> [Placed] {
         var last = [-10.0, -10.0]   // 줄마다 마지막으로 놓은 딱지의 자리
-        return trains.compactMap { train in tracker.position(of: train, onLeg: legIndex, at: date).map { (train, $0) } }
+        return trains.compactMap { train in tracker.position(of: train, onLeg: legIndex, in: strip, at: date).map { (train, $0) } }
             .sorted { $0.1 < $1.1 }
             .map { train, position in
                 let lane = position - last[0] >= 0.95 ? 0 : position - last[1] >= 0.95 ? 1 : 0
@@ -116,8 +145,15 @@ struct TrainTrack: View {
         let selected = isCurrent ? tracker.train : nil
         let trains = tracker.trains(onLeg: legIndex)
         let viaKey = tracker.via.map(SubwayLine.transferKey)
+        // 아래는 1초마다 다시 그리므로, 그사이 바뀌지 않는 것(고를 수 있는 열차, 역마다 붙는 표시)은 여기서 한 번만 가린다.
+        let selectableIDs = isCurrent ? Set(trains.filter(tracker.canSelect).map(\.id)) : []
+        let marks: [String?] = strip.enumerated().map { position, stationIndex in
+            position == destAt ? (legIndex == tracker.legs.count - 1 ? "하차" : "환승")
+                : position == boardAt && !(isCurrent && tracker.boarded) ? (legIndex == 0 ? "승차" : "갈아타기")
+                : position > boardAt && SubwayLine.transferKey(line.stations[stationIndex]) == viaKey ? "경유" : nil
+        }
         return TimelineView(.periodic(from: .now, by: 1)) { context in
-            let placed = place(trains, at: context.date)
+            let placed = place(trains, on: strip, at: context.date)
             // 갈아타는 경로에서는 윗줄 자리를 늘 잡아 둔다. 보고 있지 않은 구간의 열차는 받아 두지 않으므로
             // 그 구간이 딱지를 쌓을지 미리 알 수 없고, 자리를 그때그때 잡으면 구간 탭을 바꿀 때 카드 높이가 달라진다.
             let stacked = tracker.legs.count > 1 || placed.contains { $0.raised }
@@ -140,10 +176,7 @@ struct TrainTrack: View {
                     ForEach(Array(strip.enumerated()), id: \.element) { position, stationIndex in
                         let name = line.stations[stationIndex]
                         let passed = mine.map { Double(position) < $0 - 0.01 } ?? (position < boardAt)
-                        let mark: String? = position == destAt ? (legIndex == tracker.legs.count - 1 ? "하차" : "환승")
-                            : position == boardAt && !(isCurrent && tracker.boarded) ? (legIndex == 0 ? "승차" : "갈아타기")
-                            : position > boardAt && SubwayLine.transferKey(name) == viaKey ? "경유" : nil
-                        stop(name: name, color: line.color, passed: passed, mark: mark, trackY: trackY)
+                        stop(name: name, color: line.color, passed: passed, mark: marks[position], trackY: trackY)
                             .frame(width: Self.cell)
                             .id(stationIndex)
                     }
@@ -151,7 +184,7 @@ struct TrainTrack: View {
 
                 ForEach(placed) { item in
                     let isMine = item.id == selected?.id
-                    let selectable = isCurrent && !isMine && tracker.canSelect(item.train)
+                    let selectable = !isMine && selectableIDs.contains(item.id)
                     Button {
                         tracker.selectTrain(item.id)
                     } label: {
@@ -161,8 +194,14 @@ struct TrainTrack: View {
                     // 고를 수 없는 열차는 흐리게만 한다. (비활성 버튼으로 두면 미리 보기의 열차까지 흐려진다.)
                     .allowsHitTesting(selectable)
                     .opacity(isMine || selectable || !isCurrent ? 1 : 0.4)
+                    .keyframeAnimator(initialValue: CGFloat(1), trigger: isMine) { content, size in
+                        content.scaleEffect(size, anchor: .bottom)
+                    } keyframes: { _ in
+                        CubicKeyframe(isMine && !reduceMotion ? 1.12 : 1, duration: 0.14)
+                        CubicKeyframe(1, duration: 0.18)
+                    }
                     .offset(x: x(item.position) - Self.cell / 2)
-                    .animation(.linear(duration: 1), value: item.position)
+                    .animation(reduceMotion ? nil : .linear(duration: 1), value: item.position)
                     .zIndex(isMine ? 1 : 0)
                     .accessibilityLabel("\(item.train.terminus)행 열차, \(line.stations[item.train.stationIndex]) \(item.train.status.text)\(isMine ? ", 고른 열차" : "")")
                     .accessibilityHint(selectable ? "이 열차로 바꿉니다" : "")

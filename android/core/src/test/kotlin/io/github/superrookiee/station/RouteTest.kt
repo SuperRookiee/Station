@@ -25,6 +25,26 @@ class RouteTest {
         assertTrue(fewest.seconds - fastest.seconds <= RoutePlanner.MAX_EXTRA_SECONDS)
     }
 
+    // 고른 기준이 있으면 그 경로를, 없으면 권하는 경로를 쓴다. 그 기준의 경로가 없으면 가장 빠른 경로다.
+    @Test
+    fun preferredFollowsThePreferenceThenTheSuggestion() {
+        val options = RoutePlanner.options("강남", "혜화")
+        assertEquals(Kind.FEWEST_TRANSFERS, RoutePlanner.preferred(options, Kind.FEWEST_TRANSFERS)?.kind)
+        assertEquals(Kind.FASTEST, RoutePlanner.preferred(options, Kind.FASTEST)?.kind)
+        assertEquals(RoutePlanner.suggestedKind(options), RoutePlanner.preferred(options, null)?.kind)
+        assertEquals(Kind.FASTEST, RoutePlanner.preferred(options.take(1), Kind.FEWEST_TRANSFERS)?.kind)
+        assertEquals(null, RoutePlanner.preferred(emptyList(), null))
+    }
+
+    // 한 번 찾은 경로는 적어 두고 다시 쓴다. 다시 물어도 같은 답이고, 경유역만 다른 물음과 섞이지 않는다.
+    @Test
+    fun askingAgainGivesTheSameRoutes() {
+        val first = RoutePlanner.options("서현", "강남", via = "수서")
+        assertFalse(first.isEmpty())
+        assertEquals(first, RoutePlanner.options("서현", "강남", via = "수서"))
+        assertFalse(first.map { it.legs } == RoutePlanner.options("서현", "강남").map { it.legs })
+    }
+
     // 경유역
 
     // 경유역이 같은 노선 위에 있으면 내리지 않고 그대로 타고 간다.

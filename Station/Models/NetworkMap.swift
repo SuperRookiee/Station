@@ -24,8 +24,22 @@ struct NetworkMap {
         let via: [CGPoint]
         let slot: Int
         let of: Int
-        /// 선을 그릴 때 차례로 이을 점
-        var points: [CGPoint] { [a] + via + [b] }
+        /// 선을 그릴 때 차례로 이을 점. 노선도는 손가락을 따라 계속 다시 그리므로 그때마다 만들지 않게 적어 둔다.
+        let points: [CGPoint]
+        /// 이 선을 담는 네모 (노선도 좌표). 화면 밖의 선을 그리지 않고 건너뛰는 데 쓴다.
+        let box: CGRect
+
+        init(a: CGPoint, b: CGPoint, via: [CGPoint], slot: Int, of: Int) {
+            self.a = a
+            self.b = b
+            self.via = via
+            self.slot = slot
+            self.of = of
+            points = [a] + via + [b]
+            let xs = points.map(\.x), ys = points.map(\.y)
+            let minX = xs.min() ?? a.x, minY = ys.min() ?? a.y
+            box = CGRect(x: minX, y: minY, width: (xs.max() ?? a.x) - minX, height: (ys.max() ?? a.y) - minY)
+        }
     }
 
     /// 노선 하나의 모든 선분. 지선끼리 겹치는 구간은 한 번만 들어 있다.

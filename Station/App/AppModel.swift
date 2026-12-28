@@ -411,8 +411,7 @@ final class AppModel {
         // 검색 칸을 여닫을 때마다 위치를 다시 잡지는 않는다.
         if let lastNearby, Date().timeIntervalSince(lastNearby) < 60 { return }
         lastNearby = Date()
-        let known = Set(StationDirectory.all.map(\.name))
-        let found = await location.nearbyStations(count: 3).filter(known.contains)
+        let found = await location.nearbyStations(count: 3).filter(StationDirectory.contains)
         if !found.isEmpty || nearby.isEmpty { nearby = found }
     }
 
@@ -428,22 +427,15 @@ final class AppModel {
         // `startTrip`과 같이, 출발역이나 도착역과 같은 경유역은 없는 것으로 본다.
         let key = SubwayLine.transferKey
         let stop = via.flatMap { key($0) == key(departure) || key($0) == key(destination) ? nil : $0 }
-        let options = RoutePlanner.options(from: departure, to: destination, via: stop)
-        return options.first { $0.kind == (settings.routePreference ?? RoutePlanner.suggestedKind(among: options)) } ?? options.first
+        return RoutePlanner.preferred(among: RoutePlanner.options(from: departure, to: destination, via: stop),
+                                      preference: settings.routePreference)
     }
 
-    /// 한 번 찾은 즐겨찾기 경로. 홈을 다시 그릴 때마다 경로를 새로 찾지 않게 한다.
-    @ObservationIgnored private var favoritePreviews: [String: RouteOption?] = [:]
-
     /// 즐겨찾기 경로로 떠나면 고르게 될 경로. 홈의 승차권과 목록에 소요 시간을 적는 데 쓴다.
-    /// `previewRoute(to:)`처럼 조회 횟수를 쓰지 않는다.
+    /// `previewRoute(to:)`처럼 조회 횟수를 쓰지 않는다. 찾은 경로는 `RoutePlanner`가 적어 두므로 홈을 다시 그릴 때마다 불러도 가볍다.
     func previewRoute(for route: FavoriteRoute) -> RouteOption? {
-        let key = [route.from, route.to, route.via ?? "", settings.routePreference?.rawValue ?? ""].joined(separator: "|")
-        if let known = favoritePreviews[key] { return known }
-        let options = RoutePlanner.options(from: route.from, to: route.to, via: route.via)
-        let found = options.first { $0.kind == (settings.routePreference ?? RoutePlanner.suggestedKind(among: options)) } ?? options.first
-        favoritePreviews[key] = found
-        return found
+        RoutePlanner.preferred(among: RoutePlanner.options(from: route.from, to: route.to, via: route.via),
+                               preference: settings.routePreference)
     }
 
     /// 저장된 출발역에서 `destination`까지 경로를 찾아 안내를 시작한다.
@@ -457,7 +449,7 @@ final class AppModel {
         let key = SubwayLine.transferKey
         if let stop = via, key(stop) == key(departure) || key(stop) == key(destination) { via = nil }
         let options = RoutePlanner.options(from: departure, to: destination, via: via)
-        guard !options.isEmpty else {
+        guard let chosen = RoutePlanner.preferred(among: options, preference: settings.routePreference) else {
             alertMessage = departure == destination
                 ? "출발역과 도착역이 같습니다."
                 : via.map { "\(departure)에서 \($0)을(를) 거쳐 \(destination)까지 가는 경로를 찾지 못했습니다." }
@@ -465,7 +457,6 @@ final class AppModel {
             return
         }
         routeOptions = options
-        let chosen = options.first { $0.kind == (settings.routePreference ?? RoutePlanner.suggestedKind(among: options)) } ?? options[0]
         recents.removeAll { $0 == destination }
         recents.insert(destination, at: 0)
         recents = Array(recents.prefix(8))

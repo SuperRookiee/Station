@@ -79,8 +79,7 @@ struct StationEntity: AppEntity {
 
 struct StationQuery: EntityStringQuery {
     func entities(for identifiers: [String]) async throws -> [StationEntity] {
-        let known = Set(StationDirectory.all.map(\.name))
-        return identifiers.filter(known.contains).map(StationEntity.init)
+        identifiers.filter(StationDirectory.contains).map(StationEntity.init)
     }
 
     func entities(matching string: String) async throws -> [StationEntity] {
@@ -90,11 +89,10 @@ struct StationQuery: EntityStringQuery {
     /// Siri가 이름으로 알아듣는 역: 즐겨찾기 경로의 도착역과 최근에 간 역.
     func suggestedEntities() async throws -> [StationEntity] {
         let defaults = UserDefaults.standard
-        let known = Set(StationDirectory.all.map(\.name))
         var seen = Set<String>()
         let favorites = defaults.data(forKey: "favoriteRoutes").flatMap { try? JSONDecoder().decode([FavoriteRoute].self, from: $0) } ?? []
         return (favorites.map(\.to) + (defaults.stringArray(forKey: "recentStations") ?? []))
-            .filter { known.contains($0) && seen.insert($0).inserted }
+            .filter { StationDirectory.contains($0) && seen.insert($0).inserted }
             .map(StationEntity.init)
     }
 }

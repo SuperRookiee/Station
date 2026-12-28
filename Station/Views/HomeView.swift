@@ -41,6 +41,11 @@ struct HomeView: View {
         model.favorites.first { $0.id == pulledTicket }
     }
 
+    /// 홈 헤더에 적힌 지금 출발역에서 떠나는 경로인지
+    private func startsHere(_ route: FavoriteRoute) -> Bool {
+        model.departure.map { SubwayLine.transferKey($0) == SubwayLine.transferKey(route.from) } ?? false
+    }
+
     /// 꺼낸 승차권을 다시 겹쳐 둔다. 상세에서 켠 간편 알림이 보이지 않는 채로 다음 안내에 남지 않게 지운다.
     private func closeTicket() {
         pulledTicket = nil
@@ -230,7 +235,7 @@ struct HomeView: View {
                     VStack(spacing: 14) {
                         TicketStack(routes: tickets, pulled: $pulledTicket) { route in
                             TicketView(route: route, option: model.previewRoute(for: route), now: now,
-                                       here: model.departure.map { SubwayLine.transferKey($0) == SubwayLine.transferKey(route.from) } ?? false)
+                                       here: startsHere(route))
                                 .zoomSource(route.id, in: favoriteSpace)
                                 .contextMenu { favoriteMenu(route) }
                         }
@@ -448,7 +453,7 @@ struct HomeView: View {
 
     /// 승차권을 꺼낸 동안 검색 칸 자리에 두는 출발 버튼. 내용이 길어도 늘 손 닿는 아래쪽에 있다.
     private func startBar(_ route: FavoriteRoute) -> some View {
-        let here = model.departure.map { SubwayLine.transferKey($0) == SubwayLine.transferKey(route.from) } ?? false
+        let here = startsHere(route)
         return Button {
             model.startFavorite(route, autoPick: true)
             if model.trip != nil {

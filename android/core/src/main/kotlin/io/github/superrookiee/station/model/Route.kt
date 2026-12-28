@@ -1,5 +1,7 @@
 package io.github.superrookiee.station.model
 
+import java.util.PriorityQueue
+
 // 한 노선 안에서 갈아타지 않고 가는 구간.
 data class Leg(
     val line: SubwayLine,
@@ -111,6 +113,38 @@ object RoutePlanner {
         map
     }
 
+    // 한 노드에서 곧바로 갈 수 있는 곳 하나. 옆 역으로 가는 것과 같은 역의 다른 계통으로 갈아타는 것이 있다.
+    // `cost`는 드는 시간(초)이고, 갈아타는 간선에는 경로를 찾을 때 `transferPenalty`를 더한다.
+    private class Edge(val to: Int, val cost: Int, val isTransfer: Boolean)
+
+    // 노드마다 나가는 간선. 역 이름을 다듬고 구간 시간을 찾는 일을 경로를 찾을 때마다 되풀이하지 않게 미리 만들어 둔다.
+    // 놓인 순서(뒤 역, 앞 역, 환승)는 비용이 같은 경로 가운데 어느 것이 뽑히는지를 정하므로 바꾸지 않는다.
+    private val edges: List<List<Edge>> = nodes.mapIndexed { id, node ->
+        val line = lines[node.line]
+        val n = line.stations.size
+        val out = ArrayList<Edge>()
+        for (step in if (line.oneWay) intArrayOf(1) else intArrayOf(1, -1)) {
+            var s = node.station + step
+            if (line.isLoop) s = (s + n) % n
+            if (s in 0 until n) out.add(Edge(offsets[node.line] + s, line.secondsBetween(node.station, s).toInt(), isTransfer = false))
+        }
+        for (other in nodesByKey[SubwayLine.transferKey(line.stations[node.station])] ?: emptyList()) {
+            // 한 방향 계통에서는 같은 역의 반대편(들어가는 쪽 ↔ 나오는 쪽)으로 갈아탈 수 있다.
+            if (nodes[other].line != node.line || (line.oneWay && other != id)) {
+                out.add(Edge(other, TRANSFER_SECONDS + line.extraTransferSeconds + lines[nodes[other].line].extraTransferSeconds, isTransfer = true))
+            }
+        }
+        out
+    }
+
+    // 한 번 찾은 경로들. 경로는 내장 자료로만 정해지므로 같은 물음의 답은 바뀌지 않는다.
+    // 화면은 다시 그릴 때마다 경로를 묻기 때문에, 그때마다 새로 찾지 않게 적어 둔다.
+    // 화면과 포그라운드 서비스가 다른 스레드에서 물을 수 있어 잠그고 쓴다.
+    private val found = HashMap<String, List<RouteOption>>()
+
+    // 적어 두는 물음의 수. 넘으면 모두 비운다. 한 사람이 묻는 경로는 몇 가지뿐이라 넉넉한 값이다.
+    private const val FOUND_LIMIT = 200
+
     // 두 구간 사이를 갈아타는 데 드는 시간(초)
     fun transferSeconds(from: Leg, to: Leg): Double =
         (TRANSFER_SECONDS + from.line.extraTransferSeconds + to.line.extraTransferSeconds).toDouble()
@@ -122,6 +156,17 @@ object RoutePlanner {
     // 고를 수 있는 경로들. 맨 앞은 항상 가장 빠른 경로이고, 환승이 더 적으면서 많이 느리지 않은 경로가 있으면 뒤에 붙는다.
     // `via`를 주면 그 역을 거쳐 가는 경로만 찾는다.
     fun options(from: String, to: String, via: String? = null): List<RouteOption> {
+        val key = "$from|$to" + (via?.let { "|$it" } ?: "")
+        synchronized(found) { found[key] }?.let { return it }
+        val options = search(from, to, via)
+        synchronized(found) {
+            if (found.size >= FOUND_LIMIT) found.clear()
+            found[key] = options
+        }
+        return options
+    }
+
+    private fun search(from: String, to: String, via: String?): List<RouteOption> {
         val fast = plan(from, to, via) ?: return emptyList()
         val fastest = RouteOption(RouteOption.Kind.FASTEST, fast, seconds(fast))
         if (fast.size <= 1) return listOf(fastest)
@@ -138,6 +183,13 @@ object RoutePlanner {
         val extra = options[1].seconds - options[0].seconds
         val saved = (options[0].transfers - options[1].transfers).toDouble()
         return if (extra <= saved * 180) RouteOption.Kind.FEWEST_TRANSFERS else RouteOption.Kind.FASTEST
+    }
+
+    // 고를 수 있는 경로 가운데 안내에 쓸 것. 사용자가 고른 기준(`preference`)이 있으면 그것을, 없으면 `suggestedKind`를 따른다.
+    // 그 기준의 경로가 없으면 가장 빠른 경로다.
+    fun preferred(options: List<RouteOption>, preference: RouteOption.Kind?): RouteOption? {
+        val kind = preference ?: suggestedKind(options)
+        return options.firstOrNull { it.kind == kind } ?: options.firstOrNull()
     }
 
     // 경유역을 거치는 경로. 출발역→경유역, 경유역→도착역을 따로 찾아 잇는다.
@@ -170,43 +222,33 @@ object RoutePlanner {
         val starts = nodesByKey[fromKey] ?: return null
         val goals = nodesByKey[toKey] ?: return null
 
-        val dist = IntArray(nodes.size) { Int.MAX_VALUE }
-        val prev = IntArray(nodes.size) { -1 }
-        val done = BooleanArray(nodes.size)
-        for (s in starts) dist[s] = 0
+        val count = nodes.size
+        val dist = IntArray(count) { Int.MAX_VALUE }
+        val prev = IntArray(count) { -1 }
         var reached = -1
+        // 더미에는 거리와 노드 번호를 한 수로 묶어 넣는다. 거리가 같으면 번호가 작은 노드가 먼저 나오므로
+        // 어느 경로가 뽑히는지가 늘 같다. (저장해 둔 안내를 되살릴 때 같은 경로가 다시 나와야 한다.)
+        val heap = PriorityQueue<Long>()
+        for (s in starts) {
+            dist[s] = 0
+            heap.add(s.toLong())
+        }
 
-        // 노드가 천 개 안팎이라 단순한 O(N²) 다익스트라로 충분하다.
         while (true) {
-            var current = -1
-            for (i in nodes.indices) {
-                if (!done[i] && dist[i] != Int.MAX_VALUE && (current < 0 || dist[i] < dist[current])) current = i
-            }
-            if (current < 0) break
+            val top = heap.poll() ?: break
+            val current = (top % count).toInt()
+            // 더 짧은 길이 뒤에 들어와 낡은 항목은 버린다.
+            if (top / count != dist[current].toLong()) continue
             if (current in goals) {
                 reached = current
                 break
             }
-            done[current] = true
-
-            val node = nodes[current]
-            val line = lines[node.line]
-            val n = line.stations.size
-            fun relax(next: Int, cost: Int) {
-                if (dist[current] + cost < dist[next]) {
-                    dist[next] = dist[current] + cost
-                    prev[next] = current
-                }
-            }
-            for (step in if (line.oneWay) intArrayOf(1) else intArrayOf(1, -1)) {
-                var s = node.station + step
-                if (line.isLoop) s = (s + n) % n
-                if (s in 0 until n) relax(offsets[node.line] + s, line.secondsBetween(node.station, s).toInt())
-            }
-            for (other in nodesByKey[SubwayLine.transferKey(line.stations[node.station])] ?: emptyList()) {
-                // 한 방향 계통에서는 같은 역의 반대편(들어가는 쪽 ↔ 나오는 쪽)으로 갈아탈 수 있다.
-                if (nodes[other].line != node.line || (line.oneWay && other != current)) {
-                    relax(other, transferPenalty + TRANSFER_SECONDS + line.extraTransferSeconds + lines[nodes[other].line].extraTransferSeconds)
+            for (edge in edges[current]) {
+                val cost = dist[current] + edge.cost + if (edge.isTransfer) transferPenalty else 0
+                if (cost < dist[edge.to]) {
+                    dist[edge.to] = cost
+                    prev[edge.to] = current
+                    heap.add(cost.toLong() * count + edge.to)
                 }
             }
         }

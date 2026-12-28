@@ -392,23 +392,13 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
         // `startTrip`과 같이, 출발역이나 도착역과 같은 경유역은 없는 것으로 본다.
         val key = SubwayLine::transferKey
         val stop = via?.takeUnless { key(it) == key(from) || key(it) == key(destination) }
-        val options = RoutePlanner.options(from, destination, stop)
-        val wanted = settings.routePreference ?: RoutePlanner.suggestedKind(options.ifEmpty { return null })
-        return options.firstOrNull { it.kind == wanted } ?: options[0]
+        return RoutePlanner.preferred(RoutePlanner.options(from, destination, stop), settings.routePreference)
     }
-
-    // 한 번 찾은 즐겨찾기 경로. 홈을 다시 그릴 때마다 경로를 새로 찾지 않게 한다.
-    private val favoritePreviews = HashMap<String, RouteOption?>()
 
     // 즐겨찾기 경로로 떠나면 고르게 될 경로. 홈의 승차권과 목록에 소요 시간을 적는 데 쓴다.
-    // `previewRoute(destination)`처럼 조회 횟수를 쓰지 않는다.
-    fun previewRoute(route: FavoriteRoute): RouteOption? {
-        val preference = settings.routePreference
-        return favoritePreviews.getOrPut(listOf(route.from, route.to, route.via.orEmpty(), preference?.raw.orEmpty()).joinToString("|")) {
-            val options = RoutePlanner.options(route.from, route.to, route.via)
-            if (options.isEmpty()) null else options.firstOrNull { it.kind == (preference ?: RoutePlanner.suggestedKind(options)) } ?: options[0]
-        }
-    }
+    // `previewRoute(destination)`처럼 조회 횟수를 쓰지 않는다. 찾은 경로는 `RoutePlanner`가 적어 두므로 홈을 다시 그릴 때마다 불러도 가볍다.
+    fun previewRoute(route: FavoriteRoute): RouteOption? =
+        RoutePlanner.preferred(RoutePlanner.options(route.from, route.to, route.via), settings.routePreference)
 
     // 저장된 출발역에서 `destination`까지 경로를 찾아 안내를 시작한다.
     override fun startTrip(destination: String) = startTrip(destination, autoPick = false)
@@ -425,7 +415,8 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
         via?.let { if (key(it) == key(from) || key(it) == key(destination)) via = null }
         val stop = via
         val options = RoutePlanner.options(from, destination, stop)
-        if (options.isEmpty()) {
+        val chosen = RoutePlanner.preferred(options, settings.routePreference)
+        if (chosen == null) {
             alertMessage = when {
                 from == destination -> "출발역과 도착역이 같습니다."
                 stop != null -> "${from}에서 ${stop}을(를) 거쳐 ${destination}까지 가는 경로를 찾지 못했습니다."
@@ -433,8 +424,6 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
             }
             return
         }
-        val wanted = settings.routePreference ?: RoutePlanner.suggestedKind(options)
-        val chosen = options.firstOrNull { it.kind == wanted } ?: options[0]
         recents = (listOf(destination) + (recents - destination)).take(8)
         writeList("recentStations", recents)
         routeOptions = options

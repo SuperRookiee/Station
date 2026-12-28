@@ -84,6 +84,9 @@ struct NetworkMapView: View {
             CGPoint(x: size.width / 2 + (p.x - focus.x) * scale, y: size.height / 2 + (p.y - focus.y) * scale)
         }
         let visible = CGRect(origin: .zero, size: size).insetBy(dx: -30, dy: -30)
+        // 같은 범위를 노선도 좌표로 옮긴 것. 화면 밖의 선은 화면 좌표로 바꾸기 전에 걸러 낸다.
+        let visibleInMap = CGRect(x: focus.x + (visible.minX - size.width / 2) / scale, y: focus.y + (visible.minY - size.height / 2) / scale,
+                                  width: visible.width / scale, height: visible.height / scale)
         // 전체를 한 화면에 볼 때는 역이 촘촘하므로 선과 점을 가늘게 해서 뭉치지 않게 한다.
         let width = min(max(scale * 0.16, 1.2), 6.5)
 
@@ -94,23 +97,24 @@ struct NetworkMapView: View {
                 guard highlighted == nil ? pass == 0 : (pass == 1) == isOn else { continue }
                 var path = Path()
                 for segment in track.segments {
-                    let points = segment.points.map(at)
-                    let xs = points.map(\.x), ys = points.map(\.y)
-                    let box = CGRect(x: xs.min() ?? 0, y: ys.min() ?? 0,
-                                     width: (xs.max() ?? 0) - (xs.min() ?? 0) + 1, height: (ys.max() ?? 0) - (ys.min() ?? 0) + 1)
-                    guard visible.intersects(box) else { continue }
+                    // 가로나 세로로 곧은 선은 네모의 한쪽 길이가 0이라 `intersects`로는 겹침을 알 수 없다.
+                    let box = segment.box
+                    guard box.maxX >= visibleInMap.minX, box.minX <= visibleInMap.maxX,
+                          box.maxY >= visibleInMap.minY, box.minY <= visibleInMap.maxY else { continue }
+                    let points = segment.points
                     if segment.of > 1 {
                         // 같은 구간을 지나는 노선끼리 나란히 보이도록 옆으로 비킨다. 꺾이는 구간은 토막마다 따로 비킨다.
                         let shift = (CGFloat(segment.slot) - CGFloat(segment.of - 1) / 2) * (width + 1)
-                        for (p, q) in zip(points, points.dropFirst()) {
+                        for i in 1..<points.count {
+                            let p = at(points[i - 1]), q = at(points[i])
                             let dx = q.x - p.x, dy = q.y - p.y, length = max(hypot(dx, dy), 0.001)
                             let ox = -dy / length * shift, oy = dx / length * shift
                             path.move(to: CGPoint(x: p.x + ox, y: p.y + oy))
                             path.addLine(to: CGPoint(x: q.x + ox, y: q.y + oy))
                         }
                     } else {
-                        path.move(to: points[0])
-                        for point in points.dropFirst() { path.addLine(to: point) }
+                        path.move(to: at(points[0]))
+                        for i in 1..<points.count { path.addLine(to: at(points[i])) }
                     }
                 }
                 context.stroke(path, with: .color(track.line.color.opacity(isOn ? 1 : 0.16)),

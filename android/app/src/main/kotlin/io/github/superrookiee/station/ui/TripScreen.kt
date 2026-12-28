@@ -1,5 +1,11 @@
 package io.github.superrookiee.station.ui
 
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.draw.rotate
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -187,6 +193,7 @@ private fun ColumnScope.StageCard(visible: Boolean, content: @Composable () -> U
 fun TripScreen(
     tracker: TripTracker,
     host: TripHost,
+    ticketSource: Rect? = null,
     stationPicker: @Composable (title: String, prompt: String, exclude: String?, onBack: () -> Unit, onSelect: (String) -> Unit) -> Unit =
         { title, prompt, exclude, onBack, onSelect -> TripStationPicker(title, prompt, exclude, onBack, onSelect) },
 ) {
@@ -251,8 +258,8 @@ fun TripScreen(
                         if (s.quotaExceeded && !done) QuotaBanner(s)
                         if (host.notificationsDenied && !done) NotificationBanner()
                         // 홈에서 누른 승차권이 그대로 이어지는 것처럼, 안내 내내 같은 승차권이 맨 위에 놓인다.
-                        TripTicket(s)
-                        if (!s.recovering && !s.simple) Sign(s)
+                        TripTicket(s, s.approachMessage(host.alightStopsBefore), ticketSource)
+                        if (!s.recovering && !s.simple && !s.sleeping) Sign(s)
                     }
                 }
                 if (arrived) {
@@ -277,9 +284,9 @@ fun TripScreen(
                                     Pill("${s.leg.destName}역에 도착했어요", PillKind.SECONDARY, compact = true,
                                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = GAP), onClick = { live { shown.confirmArrival() } })
                                 }
-                                if (!s.simple) {
+                                if (!s.simple && (!s.sleeping || s.phase == Phase.Lost)) {
                                     Box(Modifier.padding(bottom = GAP)) {
-                                        TrackCard(s, onPreview = { live { shown.preview(it) } }, onSelect = { live { shown.selectTrain(it) } })
+                                        TrackCard(s, s.approachMessage(host.alightStopsBefore) != null, onPreview = { live { shown.preview(it) } }, onSelect = { live { shown.selectTrain(it) } })
                                     }
                                     Box(Modifier.padding(bottom = GAP)) {
                                         TrainSection(
@@ -289,8 +296,8 @@ fun TripScreen(
                                             onReselect = { live { shown.clearTrain() } },
                                         )
                                     }
-                                    Warnings(s)
                                 }
+                                if (!s.simple) Warnings(s)
                             }
                         }
                     }
@@ -456,18 +463,34 @@ private fun TripBar(title: String, arrived: Boolean, hasVia: Boolean, onChange: 
 // 위쪽에는 어디서 어디로 가는지와 남은 시간·도착 예상 시각을, 점선 아래에는 지금 할 일을 적는다.
 // 단계가 바뀌면 판을 갈아 끼우지 않고 색과 글만 바꿔서, 같은 승차권을 계속 들고 있는 것처럼 보이게 한다.
 @Composable
-private fun TripTicket(state: TripState) {
+private fun TripTicket(state: TripState, approach: String?, source: Rect?) {
+    // 처음 눌렀던 승차권에서만 이어진다. 갱신으로 카드 높이가 바뀌어도 다시 이동하지 않는다.
+    var target by remember { mutableStateOf<Rect?>(null) }
+    val progress = remember { Animatable(if (source == null) 1f else 0f) }
+    LaunchedEffect(target) {
+        if (target != null) progress.animateTo(1f, tween(340))
+    }
+    val entrance = if (source == null) Modifier else Modifier.onGloballyPositioned {
+        if (target == null) target = it.boundsInRoot()
+    }.graphicsLayer {
+        val end = target ?: return@graphicsLayer
+        val remaining = 1f - progress.value
+        translationX = (source.center.x - end.center.x) * remaining
+        translationY = (source.center.y - end.center.y) * remaining
+        scaleX = 1f + (source.width / size.width.coerceAtLeast(1f) - 1f) * remaining
+        scaleY = scaleX
+    }
     val p = LocalPalette.current
     val context = LocalContext.current
     val phase = state.phase
     val arrived = phase == Phase.Arrived
     val onTrain = stageOf(state) == TripStage.ON_TRAIN
     val transfers = state.legs.size - 1
-    val color by animateColorAsState(if (arrived) p.blockDone else if (onTrain) p.blockArrival else p.blockRoute, tween(300), label = "ticket-color")
-    val riding = phase is Phase.Riding && phase.stops > 0 && !state.recovering
-    val spoken = if (riding) "${state.currentStationLabel}은 ${state.currentStationName}입니다" else state.headline
+    val color by animateColorAsState(if (arrived) p.blockDone else if (approach != null) p.blockAlert else if (onTrain) p.blockArrival else p.blockRoute, tween(300), label = "ticket-color")
+    val riding = phase is Phase.Riding && phase.stops > 0 && !state.recovering && !state.simple
+    val spoken = approach ?: if (riding) "${state.currentStationLabel}은 ${state.currentStationName}입니다" else state.headline
     TicketCard(
-        Modifier.padding(horizontal = 16.dp).semantics(mergeDescendants = true) {},
+        Modifier.padding(horizontal = 16.dp).then(entrance).semantics(mergeDescendants = true) {},
         color = color,
         top = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -475,18 +498,26 @@ private fun TripTicket(state: TripState) {
                     // 같은 노선을 두 번 타도 배지는 하나만 둔다.
                     state.legs.map { it.line }.distinctBy { it.name }.forEach { LineBadge(it, compact = true) }
                     Spacer(Modifier.weight(1f))
-                    if (arrived) {
-                        Icon(TripIcons.Check, contentDescription = null, tint = p.onBlock, modifier = Modifier.size(14.dp))
-                        Eyebrow("안내 완료", color = p.onBlock)
-                    } else {
+                    AnimatedVisibility(arrived, enter = scaleIn(tween(320), initialScale = 1.4f) + fadeIn()) {
+                        Row(
+                            Modifier.rotate(-5f).border(1.5.dp, p.onBlock, CircleShape).padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(TripIcons.Check, contentDescription = null, tint = p.onBlock, modifier = Modifier.size(14.dp))
+                            Eyebrow("안내 완료", color = p.onBlock)
+                        }
+                    }
+                    if (!arrived) {
                         state.via?.let { Eyebrow("$it 경유", color = p.onBlock) }
                     }
                 }
+                // 남은 시간은 구간마다 운행 시간을 더해 셈하므로 한 번만 구해 나눠 쓴다.
+                val left = state.secondsToFinal
                 TicketEndpoints(
                     state.originName, state.destName,
                     fromNote = if (arrived) null else if (state.boarded) "이동 중" else "승차 전",
-                    toNote = if (arrived) null else clock(context, state.secondsToFinal),
-                    above = if (arrived) null else "약 ${minutes(state.secondsToFinal)}분",
+                    toNote = if (arrived) null else clock(context, left),
+                    above = if (arrived) null else "약 ${minutes(left)}분",
                     below = if (arrived) null else if (transfers == 0) "환승 없음" else "환승 ${transfers}회",
                 )
             }
@@ -494,7 +525,7 @@ private fun TripTicket(state: TripState) {
         stub = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 // 지금 역 이름만 굵게 해서 굵기로 눈에 띄게 한다.
-                val title = if (riding) {
+                val title = if (approach != null) AnnotatedString(keepWords(approach)) else if (riding) {
                     val lead = keepWords("${state.currentStationLabel}은 ")
                     val name = keepWords(state.currentStationName)
                     AnnotatedString(
@@ -512,6 +543,17 @@ private fun TripTicket(state: TripState) {
                     },
                     style = textStyle(TextSize.title3, p.displayWeight, p.onBlock).copy(letterSpacing = (-0.3).sp),
                 )
+                if (approach != null) {
+                    Label("${state.currentStationLabel}은 ${state.currentStationName}입니다", TextSize.subheadline, FontWeight.Medium, p.onBlock)
+                    state.fastTransferDoor?.let { door ->
+                        Label("빠른 환승 $door · ${FastTransfer.describe(door)}", TextSize.body, FontWeight.SemiBold, p.onBlock)
+                    }
+                }
+                AnimatedVisibility(state.pickedAutomatically && phase is Phase.Waiting) {
+                    state.train?.let { train ->
+                        Label("✓ ${train.terminus}행 자동 선택 · 열차번호 ${train.id}", TextSize.subheadline, FontWeight.SemiBold, p.onBlock)
+                    }
+                }
                 Label(state.subheadline, TextSize.footnote, color = p.onBlock)
                 // 갈아타는 경로면 환승역에 닿는 시각도 함께 적는다.
                 if (onTrain && !state.isLastLeg) {
@@ -545,6 +587,7 @@ private fun Sign(state: TripState) {
         current = name(at) ?: state.currentStationName,
         next = name(at + 1) ?: neighbor(state.leg, strip[at], forward = true),
         line = line,
+        betweenStops = state.phase != Phase.Arrived && state.betweenStops,
         modifier = Modifier.padding(horizontal = 16.dp),
     )
 }
@@ -562,7 +605,7 @@ private fun neighbor(leg: Leg, index: Int, forward: Boolean): String? {
 
 // 구간 탭, 빠른 환승, 그리고 열차가 올라간 노선.
 @Composable
-private fun TrackCard(state: TripState, onPreview: (Int) -> Unit, onSelect: (String) -> Unit) {
+private fun TrackCard(state: TripState, approaching: Boolean, onPreview: (Int) -> Unit, onSelect: (String) -> Unit) {
     val p = LocalPalette.current
     // 지금 노선 그림으로 보고 있는 구간
     val shown = (state.previewIndex ?: state.legIndex).coerceIn(0, state.legs.size - 1)
@@ -575,7 +618,7 @@ private fun TrackCard(state: TripState, onPreview: (Int) -> Unit, onSelect: (Str
         // 구간마다 글의 길이와 줄 수가 달라도 탭을 바꿀 때 카드 높이가 변하지 않게,
         // 모든 구간의 것을 겹쳐 놓아 가장 큰 것만큼 자리를 잡고 보고 있는 구간만 드러낸다.
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            for (index in state.legs.indices) LegHeader(state, index, Modifier.shownOnly(index == shown))
+            for (index in state.legs.indices) LegHeader(state, index, approaching, Modifier.shownOnly(index == shown))
         }
 
         TrainTrack(state, shown, onSelect = onSelect)
@@ -591,7 +634,7 @@ private fun Modifier.shownOnly(shown: Boolean): Modifier = if (shown) this else 
 
 // 구간 하나의 설명: 노선과 방면, 정거장 수, 실시간 표시, 그리고 타고 있는 구간이면 빠른 환승.
 @Composable
-private fun LegHeader(state: TripState, index: Int, modifier: Modifier = Modifier) {
+private fun LegHeader(state: TripState, index: Int, approaching: Boolean, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val leg = state.legs[index]
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -608,7 +651,7 @@ private fun LegHeader(state: TripState, index: Int, modifier: Modifier = Modifie
         }
 
         val door = state.fastTransferDoor
-        if (index == state.legIndex && door != null) {
+        if (!approaching && index == state.legIndex && door != null) {
             val p2 = keepWords("빠른 환승 ")
             Row(
                 Modifier.clearAndSetSemantics {
@@ -648,7 +691,9 @@ private fun LiveIndicator(state: TripState) {
         }
     }
     // 한도를 넘은 뒤에는 방금 받은 위치가 있어도 더 갱신되지 않으므로 실시간이라고 하지 않는다.
-    val fresh = !state.recovering && state.errorMessage == null && state.phase != Phase.Lost && !state.quotaExceeded && (state.lastUpdated?.let { Duration.between(it, now).seconds < 45 } ?: false)
+    val age = state.lastUpdated?.let { Duration.between(it, now).seconds.coerceAtLeast(0) }
+    val fresh = !state.recovering && state.errorMessage == null && state.phase != Phase.Lost && !state.quotaExceeded && age != null && age < 45
+    val status = if (fresh) "실시간" else if (state.quotaExceeded) "갱신 멈춤" else if (state.recovering) "예상 안내" else "확인 중"
     Row(
         Modifier.background(p.surfaceSoft, CircleShape).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -656,7 +701,11 @@ private fun LiveIndicator(state: TripState) {
         Box(Modifier.size(7.dp).background(if (fresh) p.success else p.hairline, CircleShape))
         Spacer(Modifier.width(5.dp))
         BasicText(
-            if (fresh) "실시간" else if (state.quotaExceeded) "갱신 멈춤" else if (state.recovering) "예상 안내" else "확인 중",
+            status + when {
+                age == null -> ""
+                age < 60 -> " · ${age}초 전"
+                else -> " · ${age / 60}분 전"
+            },
             style = textStyle(TextSize.caption2, color = p.ink).copy(fontFamily = FontFamily.Monospace, letterSpacing = 0.4.sp),
             maxLines = 1,
         )
@@ -701,6 +750,7 @@ private fun LegTabs(state: TripState, shown: Int, onPreview: (Int) -> Unit) {
                 Label(leg.boardName, TextSize.footnote, FontWeight.Medium, color, maxLines = 1)
                 Icon(TripIcons.ArrowRight, contentDescription = null, tint = color, modifier = Modifier.size(11.dp))
                 Label(leg.destName, TextSize.footnote, FontWeight.Medium, color, maxLines = 1)
+                if (index < state.legIndex) Icon(TripIcons.Check, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
                 if (index == state.legIndex) Icon(Icons.Train, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
             }
         }
@@ -1372,7 +1422,13 @@ private fun Pill(text: String, kind: PillKind, modifier: Modifier = Modifier, co
         horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(if (compact) 14.dp else 18.dp))
+            AnimatedContent(
+                icon,
+                transitionSpec = { (scaleIn(initialScale = 1.35f) + fadeIn()) togetherWith fadeOut() },
+                label = "action-icon",
+            ) { image ->
+                Icon(image, contentDescription = null, tint = color, modifier = Modifier.size(if (compact) 14.dp else 18.dp))
+            }
             Spacer(Modifier.width(6.dp))
         }
         // 버튼의 글씨는 둘레의 글보다 한 단계 굵게 해서, 옅은 바탕 위에서도 또렷하게 읽히게 한다.

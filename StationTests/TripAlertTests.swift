@@ -100,11 +100,14 @@ final class TripAlertTests: XCTestCase {
         await move(tracker, remaining: 3, status: .departed)
         XCTAssertEqual(tracker.currentStationName, "선릉")
         XCTAssertEqual(tracker.headline, "다음 정거장은 선릉")
+        XCTAssertNil(tracker.approachMessage(before: 2))
         XCTAssertEqual(tracker.phase, .riding(3), "남은 정거장 수는 그대로다")
         await move(tracker, remaining: 2, status: .approaching)
         XCTAssertEqual(tracker.headline, "이번 정거장은 선릉")
+        XCTAssertEqual(tracker.approachMessage(before: 2), "2정거장 뒤에 내리세요")
         await move(tracker, remaining: 1, status: .departed)
         XCTAssertEqual(tracker.currentStationName, "강남")
+        XCTAssertEqual(tracker.approachMessage(before: 2), "다음 역에서 내리세요")
     }
 
     func testEstimatesMoveUpAsTheTrainGetsCloser() async throws {
@@ -182,6 +185,7 @@ final class TripAlertTests: XCTestCase {
         XCTAssertEqual(tracker.legs.count, 2)
         await move(tracker, remaining: 1, status: .arrived)
         XCTAssertEqual(notifier.sent, ["곧 환승역입니다"])
+        XCTAssertEqual(tracker.approachMessage(before: 1), "다음 역에서 환승하세요")
         await move(tracker, remaining: 0, status: .arrived)
 
         XCTAssertEqual(notifier.sent, ["곧 환승역입니다", "이번 역에서 환승하세요"])
@@ -276,9 +280,11 @@ final class TripAlertTests: XCTestCase {
         XCTAssertEqual(tracker.trainNo, "가까운")
         XCTAssertEqual(tracker.phase, .waiting(1))
         XCTAssertFalse(tracker.autoPick)
+        XCTAssertTrue(tracker.pickedAutomatically)
 
         // 사용자가 선택을 풀면 직접 고르겠다는 뜻이므로 다시 스스로 고르지 않는다.
         tracker.clearTrain()
+        XCTAssertFalse(tracker.pickedAutomatically)
         tracker.pickTransfer(now: Date())
         XCTAssertNil(tracker.trainNo)
     }
