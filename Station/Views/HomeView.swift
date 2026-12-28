@@ -530,7 +530,15 @@ struct HomeView: View {
         HStack(spacing: 8) {
             Button { closeTicket() } label: { Image(systemName: "xmark") }
                 .accessibilityLabel("닫기")
-            Spacer()
+            // 몇 번째 장인지 대신 어느 승차권인지를 이름으로 알린다.
+            Text(route.label)
+                .font(Theme.font(.headline))
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity)
+                .contentTransition(.opacity)
+                .accessibilityAddTraits(.isHeader)
             Menu {
                 Button("편집", systemImage: "pencil") { editingFavorite = route }
                 Button("즐겨찾기에서 빼기", systemImage: "trash", role: .destructive) { removingFavorite = route }

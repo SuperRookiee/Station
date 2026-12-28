@@ -1,5 +1,9 @@
 package io.github.superrookiee.station.ui
 
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.BasicTextField
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -54,6 +58,7 @@ fun FavoriteEditScreen(model: AppModel, id: String?, onClose: () -> Unit) {
     var from by rememberSaveable { mutableStateOf(saved?.from ?: model.departure) }
     var to by rememberSaveable { mutableStateOf(saved?.to) }
     var via by rememberSaveable { mutableStateOf(saved?.via) }
+    var name by rememberSaveable { mutableStateOf(saved?.name ?: "") }
     var alarm by rememberSaveable { mutableStateOf(saved?.alarm ?: false) }
     var hour by rememberSaveable { mutableStateOf(saved?.hour ?: 8) }
     var minute by rememberSaveable { mutableStateOf(saved?.minute ?: 0) }
@@ -89,7 +94,8 @@ fun FavoriteEditScreen(model: AppModel, id: String?, onClose: () -> Unit) {
         bar = {
             TopBar(if (saved == null) "즐겨찾기 추가" else "즐겨찾기 편집", onBack = onClose, backLabel = "취소") {
                 BarButton("저장", enabled = canSave, strong = true) {
-                    val route = FavoriteRoute(from = from!!, to = to!!, via = via, alarm = alarm, hour = hour, minute = minute, weekdays = weekdays.toSet())
+                    val route = FavoriteRoute(from = from!!, to = to!!, via = via, alarm = alarm, hour = hour, minute = minute, weekdays = weekdays.toSet(),
+                        name = name.trim().ifEmpty { null })
                     model.saveFavorite(if (saved != null) route.copy(id = saved.id, preferredKind = saved.preferredKind) else route)
                     if (alarm && model.shouldAskNotifications) {
                         askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -100,6 +106,26 @@ fun FavoriteEditScreen(model: AppModel, id: String?, onClose: () -> Unit) {
             }
         },
     ) {
+        GroupTitle("이름")
+        CardRows {
+            row {
+                CardRow {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        // 비워 두면 붙을 이름을 옅게 보여 준다.
+                        if (name.isEmpty()) Label("경로 ${model.favorites.size + if (saved == null) 1 else 0}", color = p.hairline, maxLines = 1)
+                        BasicTextField(
+                            value = name,
+                            onValueChange = { name = it.take(20) },
+                            singleLine = true,
+                            textStyle = textStyle(TextSize.body, color = p.ink),
+                            cursorBrush = SolidColor(p.tint),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "승차권 이름" },
+                        )
+                    }
+                }
+            }
+        }
         GroupTitle("경로")
         CardRows {
             row { StationPickRow(CommuteField.FROM, from) { picking = CommuteField.FROM } }

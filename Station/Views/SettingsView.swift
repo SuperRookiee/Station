@@ -35,10 +35,6 @@ struct SettingsView: View {
                                          subtitle: settings.voiceInSilent ? "무음 모드여도, 화면을 잠가도 읽습니다" : "무음 모드에서는 읽지 않고, 앱이 떠 있을 때만 읽습니다")
                         }
                     }
-                    Toggle(isOn: $settings.backgroundTracking) {
-                        SettingLabel(icon: "lock.open.fill", color: Theme.blockArrival, title: "화면을 잠가도 실시간 추적",
-                                     subtitle: "앱을 내려 둬도 열차 위치를 계속 확인합니다")
-                    }
                     Toggle(isOn: $settings.keepAwake) {
                         SettingLabel(icon: "sun.max.fill", color: Theme.blockNotice, title: "안내 중 화면 켜 두기")
                     }
@@ -49,7 +45,7 @@ struct SettingsView: View {
             } header: {
                 Text("알림").eyebrow()
             } footer: {
-                Text("‘화면을 잠가도 실시간 추적’을 켜 두면 안내 중에는 앱을 내려 두거나 화면을 잠가도 열차 위치를 계속 확인해 알림과 잠금 화면 표시를 실제 위치에 맞춥니다. 배터리를 조금 더 씁니다. 끄면 앱이 화면에 떠 있을 때만 확인하고, 그 밖에는 예상 시각 기준으로 알립니다. 앱을 완전히 종료하면 예상 시각 알림만 울립니다. 간편 알림은 언제나 예상 시각 기준입니다. ‘무음 모드에서도 읽기’는 무음 모드여도 소리가 나므로 이어폰을 쓸 때 켜는 것을 권합니다.").note()
+                Text("안내 중에는 앱을 내려 두거나 화면을 잠가도 열차 위치를 계속 확인해 알림과 잠금 화면 표시를 실제 위치에 맞춥니다. 앱을 완전히 종료하면 예상 시각 알림만 울립니다. 간편 알림은 언제나 예상 시각 기준입니다. ‘무음 모드에서도 읽기’는 무음 모드여도 소리가 나므로 이어폰을 쓸 때 켜는 것을 권합니다.").note()
             }
 
             Section {
@@ -143,7 +139,6 @@ struct SettingsView: View {
         .navigationTitle("설정")
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.refreshNotificationStatus() }
-        .onChange(of: settings.backgroundTracking) { model.syncAwake() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await model.refreshNotificationStatus() } }
         }

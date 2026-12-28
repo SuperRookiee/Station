@@ -447,12 +447,11 @@ final class TripAlertTests: XCTestCase {
     }
 }
 
-/// 화면을 잠가도 열차를 따라갈지: 설정을 켰고, 따라갈 열차가 있을 때만.
+/// 화면을 잠가도 열차를 따라갈지: 따라갈 열차가 있을 때만.
 @MainActor
 final class StaysAwakeTests: XCTestCase {
-    private func awake(enabled: Bool = true, simple: Bool = false,
-                       phase: TripTracker.Phase = .riding(3), idle: TimeInterval = 0) -> Bool {
-        Speaker.staysAwake(enabled: enabled, simple: simple, phase: phase, idle: idle)
+    private func awake(simple: Bool = false, phase: TripTracker.Phase = .riding(3), idle: TimeInterval = 0) -> Bool {
+        Speaker.staysAwake(simple: simple, phase: phase, idle: idle)
     }
 
     func testAwakeWhileFollowingATrain() {
@@ -462,7 +461,6 @@ final class StaysAwakeTests: XCTestCase {
     }
 
     func testAsleepWhenThereIsNothingToFollow() {
-        XCTAssertFalse(awake(enabled: false))
         XCTAssertFalse(awake(simple: true), "간편 알림은 위치를 확인하지 않는다")
         XCTAssertFalse(awake(phase: .arrived))
     }

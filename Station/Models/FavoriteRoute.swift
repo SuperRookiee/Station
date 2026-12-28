@@ -14,6 +14,26 @@ struct FavoriteRoute: Codable, Identifiable, Equatable {
     var weekdays: Set<Int> = [2, 3, 4, 5, 6]
 
     var preferredKind: String?
+    /// 승차권에 붙인 이름. 비워서 저장하면 "경로 1"처럼 차례로 붙인다(`named`).
+    var name: String?
+
+    /// 화면에 적는 이름. 아직 이름이 없는 경로는 출발역과 도착역으로 대신한다.
+    var label: String { name ?? title }
+
+    /// 이름이 없는 경로에 "경로 1", "경로 2"…를 붙인 목록. 이미 쓰인 이름은 건너뛴다.
+    /// 지운 경로의 번호를 다시 쓰더라도 남아 있는 이름과는 겹치지 않는다.
+    static func named(_ routes: [FavoriteRoute]) -> [FavoriteRoute] {
+        var used = Set(routes.compactMap(\.name))
+        var number = 1
+        return routes.map { route in
+            guard route.name == nil else { return route }
+            while used.contains("경로 \(number)") { number += 1 }
+            var named = route
+            named.name = "경로 \(number)"
+            used.insert("경로 \(number)")
+            return named
+        }
+    }
 
     func preference(default fallback: RouteOption.Kind?) -> RouteOption.Kind? {
         preferredKind.flatMap(RouteOption.Kind.init(rawValue:)) ?? fallback

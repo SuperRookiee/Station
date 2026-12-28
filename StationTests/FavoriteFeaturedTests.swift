@@ -14,6 +14,16 @@ final class FavoriteFeaturedTests: XCTestCase {
         XCTAssertNil(cards[1].preference(default: nil))
     }
 
+    func testNamesUnnamedRoutesInOrderWithoutReusingTakenNames() {
+        var custom = FavoriteRoute(from: "강남", to: "혜화")
+        custom.name = "경로 1"
+        let named = FavoriteRoute.named([FavoriteRoute(from: "삼성", to: "강남"), custom, FavoriteRoute(from: "잠실", to: "강남")])
+        XCTAssertEqual(named.map(\.name), ["경로 2", "경로 1", "경로 3"])
+        // 이미 붙은 이름은 다시 불러도 바뀌지 않는다.
+        XCTAssertEqual(FavoriteRoute.named(named), named)
+        XCTAssertEqual(FavoriteRoute(from: "강남", to: "혜화").label, "강남 → 혜화")
+    }
+
     private let calendar = Calendar(identifier: .gregorian)
 
     /// 2026년 12월 28일은 월요일이다.

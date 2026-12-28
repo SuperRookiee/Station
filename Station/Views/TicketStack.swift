@@ -159,32 +159,25 @@ struct TicketStack<Card: View>: View {
         }
     }
 
-    /// 꺼낸 장 아래에 두는 표시: 현재 장과 전체 장수, 양옆에 화살표.
-    /// 옆으로 넘길 장이 있다는 것과 지금 몇 번째인지를 알리고, 밀지 않고 화살표를 눌러서도 넘길 수 있게 한다.
+    /// 꺼낸 장 아래에 두는 점. 옆으로 넘길 장이 있다는 것과 지금 어디쯤인지를 알린다.
+    /// 어느 승차권인지는 헤더의 이름이 알리므로 숫자는 적지 않는다.
     private func pager(at selected: Int) -> some View {
-        HStack(spacing: 14) {
-            arrow("chevron.left", label: "이전 승차권", enabled: selected > 0) { page(from: selected, by: -1) }
-            Text("\(selected + 1) / \(routes.count)")
-                .font(Theme.font(.subheadline).weight(.semibold).monospacedDigit())
-                .foregroundStyle(Theme.ink)
-                .accessibilityLabel("승차권 \(routes.count)장 가운데 \(selected + 1)번째")
-            arrow("chevron.right", label: "다음 승차권", enabled: selected < routes.count - 1) { page(from: selected, by: 1) }
+        HStack(spacing: 6) {
+            ForEach(routes.indices, id: \.self) { index in
+                Capsule()
+                    .fill(Theme.ink)
+                    .opacity(index == selected ? 1 : 0.28)
+                    .frame(width: index == selected ? 18 : 6, height: 6)
+            }
         }
-        .frame(maxWidth: .infinity)
-    }
-
-    private func arrow(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(Theme.font(.footnote).weight(.bold))
-                .foregroundStyle(Theme.ink)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+        .animation(reduceMotion ? nil : .snappy(duration: 0.24), value: selected)
+        .frame(maxWidth: .infinity, minHeight: 20)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("승차권 \(routes.count)장 가운데 \(selected + 1)번째")
+        .accessibilityAdjustableAction { direction in
+            let step = direction == .increment ? 1 : -1
+            if routes.indices.contains(selected + step) { page(from: selected, by: step) }
         }
-        .buttonStyle(PressableButtonStyle(feedback: .selection))
-        .opacity(enabled ? 1 : 0.22)
-        .disabled(!enabled)
-        .accessibilityLabel(label)
     }
 
     /// 꺼낸 장을 옆으로 끌어 이웃한 장으로 넘긴다. 목록을 위아래로 미는 것을 막지 않도록 함께 받는다.

@@ -25,8 +25,9 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     /// 화면을 잠그거나 앱을 내려 둬도 열차를 계속 따라갈지. 서버가 없어 밖에서 깨워 줄 수 없으므로 앱이 스스로 깨어 있어야 한다.
     /// 간편 알림은 위치를 확인하지 않으므로 깨워 둘 이유가 없다.
     /// 열차를 고르지 않은 채 오래 두면 호출만 쌓이므로(하루 한도) `idleLimit`을 넘기면 놓아준다.
-    static func staysAwake(enabled: Bool, simple: Bool, phase: TripTracker.Phase, idle: TimeInterval) -> Bool {
-        enabled && !simple && phase != .arrived && idle < idleLimit
+    /// 끄는 설정은 두지 않는다. 꺼 두면 내릴 역을 놓칠 수 있는데, 그 차이를 사용자가 미리 알기 어렵다.
+    static func staysAwake(simple: Bool, phase: TripTracker.Phase, idle: TimeInterval) -> Bool {
+        !simple && phase != .arrived && idle < idleLimit
     }
 
     static let idleLimit: TimeInterval = 10 * 60

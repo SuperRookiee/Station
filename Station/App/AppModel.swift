@@ -12,8 +12,6 @@ final class AppSettings {
     /// 하차·환승역 몇 정거장 전부터 알릴지. 그 뒤로는 역마다 남은 정거장을 센다.
     var alightStopsBefore: Int { didSet { defaults.set(alightStopsBefore, forKey: "alightStopsBefore") } }
 
-    /// 안내 중에는 앱을 내려 두거나 화면을 잠가도 열차 위치를 계속 확인한다.
-    var backgroundTracking: Bool { didSet { defaults.set(backgroundTracking, forKey: "backgroundTracking") } }
 
     /// 안내 화면이 떠 있는 동안 화면이 꺼지지 않게 한다.
     var keepAwake: Bool { didSet { defaults.set(keepAwake, forKey: "keepAwake") } }
@@ -57,7 +55,7 @@ final class AppSettings {
     }
 
     init() {
-        defaults.register(defaults: ["stationAlerts": false, "alightStopsBefore": 3, "backgroundTracking": true, "keepAwake": true, "liveActivity": true, "autoDeparture": true,
+        defaults.register(defaults: ["stationAlerts": false, "alightStopsBefore": 3, "keepAwake": true, "liveActivity": true, "autoDeparture": true,
                                      "voiceInSilent": true])   // 이 설정이 없던 때에도 무음 모드에서 읽었으므로 켠 채로 시작한다
         voiceGuide = defaults.bool(forKey: "voiceGuide")
         voiceInSilent = defaults.bool(forKey: "voiceInSilent")
@@ -65,7 +63,6 @@ final class AppSettings {
         autoDeparture = defaults.bool(forKey: "autoDeparture")
         liveActivity = defaults.bool(forKey: "liveActivity")
         keepAwake = defaults.bool(forKey: "keepAwake")
-        backgroundTracking = defaults.bool(forKey: "backgroundTracking")
         appearance = defaults.string(forKey: "appearance") ?? "dark"   // 따로 고르지 않았다면 다크 모드
         theme = defaults.string(forKey: "theme").flatMap(ThemeStyle.stored) ?? .standard
         defaults.removeObject(forKey: "demoMode")   // 예전 버전의 시연 모드 설정
@@ -192,8 +189,9 @@ final class AppModel {
         }
         liveActivity.endLeftovers()
         if let data = defaults.data(forKey: Self.favoritesKey) {
-            favorites = ((try? JSONDecoder().decode([FavoriteRoute].self, from: data)) ?? [])
-                .filter { known.contains($0.from) && known.contains($0.to) }
+            // 이름이 생기기 전에 저장한 경로에도 이름을 붙여 둔다.
+            favorites = FavoriteRoute.named(((try? JSONDecoder().decode([FavoriteRoute].self, from: data)) ?? [])
+                .filter { known.contains($0.from) && known.contains($0.to) })
         } else if defaults.object(forKey: "commutes") != nil || defaults.object(forKey: "favoriteStations") != nil {
             // 예전에는 출근·퇴근 경로와 자주 가는 역을 따로 두었다. 한 번만 경로로 옮기고, 걸려 있던 알림도 새 이름으로 다시 건다.
             favorites = FavoriteRoute.migrated(commutes: defaults.data(forKey: "commutes"), stations: defaults.stringArray(forKey: "favoriteStations") ?? [],
@@ -337,6 +335,7 @@ final class AppModel {
     /// 새 경로를 넣거나, 같은 `id`의 경로를 고친다.
     func saveFavorite(_ route: FavoriteRoute) {
         if let i = favorites.firstIndex(where: { $0.id == route.id }) { favorites[i] = route } else { favorites.append(route) }
+        favorites = FavoriteRoute.named(favorites)
         favoritesChanged(askPermission: route.alarm)
     }
 
@@ -539,11 +538,11 @@ final class AppModel {
         syncAwake()
     }
 
-    /// 화면을 잠가도 열차를 따라가며 알릴 수 있게, 안내 상태와 설정에 맞춰 앱을 깨워 두거나 놓아준다.
+    /// 화면을 잠가도 열차를 따라가며 알릴 수 있게, 안내 상태에 맞춰 앱을 깨워 두거나 놓아준다.
     /// 앱이 다시 화면에 떴을 때도 불러서, 전화 등으로 끊긴 재생을 잇는다.
     func syncAwake() {
         let awake = trip.map {
-            Speaker.staysAwake(enabled: settings.backgroundTracking, simple: $0.simple, phase: $0.phase, idle: $0.idleSeconds)
+            Speaker.staysAwake(simple: $0.simple, phase: $0.phase, idle: $0.idleSeconds)
         } ?? false
         speaker.keepAwake(awake)
         speaker.resumeKeeping()

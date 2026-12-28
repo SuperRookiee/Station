@@ -97,7 +97,8 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
     override var via by mutableStateOf<String?>(null)
 
     // 즐겨찾기에 둔 경로들. 누르면 그 경로로 바로 안내를 시작한다.
-    var favorites by mutableStateOf(readFavorites())
+    // 이름이 생기기 전에 저장한 경로에도 이름을 붙여 둔다.
+    var favorites by mutableStateOf(FavoriteRoute.named(readFavorites()))
         private set
 
     // 저장된 이름 가운데 지금 역 목록에 없는 것은 버린다.
@@ -230,7 +231,7 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
 
     // 새 경로를 넣거나, 같은 `id`의 경로를 고친다.
     fun saveFavorite(route: FavoriteRoute) {
-        favorites = if (favorites.any { it.id == route.id }) favorites.map { if (it.id == route.id) route else it } else favorites + route
+        favorites = FavoriteRoute.named(if (favorites.any { it.id == route.id }) favorites.map { if (it.id == route.id) route else it } else favorites + route)
         favoritesChanged()
     }
 

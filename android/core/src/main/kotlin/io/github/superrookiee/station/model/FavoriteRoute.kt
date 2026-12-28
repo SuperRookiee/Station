@@ -19,7 +19,12 @@ data class FavoriteRoute(
     // 알림을 울릴 요일. 달력 기준 1(일요일)…7(토요일)
     val weekdays: Set<Int> = setOf(2, 3, 4, 5, 6),
     val preferredKind: String? = null,
+    // 승차권에 붙인 이름. 비워서 저장하면 "경로 1"처럼 차례로 붙인다(`named`).
+    val name: String? = null,
 ) {
+    // 화면에 적는 이름. 아직 이름이 없는 경로는 출발역과 도착역으로 대신한다.
+    val label: String get() = name ?: title
+
     fun preference(fallback: RouteOption.Kind?): RouteOption.Kind? = RouteOption.Kind.of(preferredKind) ?: fallback
 
     // "강남 → 잠실"
@@ -56,6 +61,19 @@ data class FavoriteRoute(
     companion object {
         val weekdayOrder = listOf(2, 3, 4, 5, 6, 7, 1)
         val weekdayNames = mapOf(1 to "일", 2 to "월", 3 to "화", 4 to "수", 5 to "목", 6 to "금", 7 to "토")
+
+        // 이름이 없는 경로에 "경로 1", "경로 2"…를 붙인 목록. 이미 쓰인 이름은 건너뛴다.
+        // 지운 경로의 번호를 다시 쓰더라도 남아 있는 이름과는 겹치지 않는다.
+        fun named(routes: List<FavoriteRoute>): List<FavoriteRoute> {
+            val used = routes.mapNotNull { it.name }.toMutableSet()
+            var number = 1
+            return routes.map { route ->
+                if (route.name != null) return@map route
+                while ("경로 $number" in used) number++
+                used += "경로 $number"
+                route.copy(name = "경로 $number")
+            }
+        }
 
         // `id`인 경로를 `index`번째 자리로 옮긴 목록. 그런 경로가 없으면 그대로 돌려준다.
         // `index`는 옮긴 뒤의 자리이고, 범위를 벗어나면 맨 앞이나 맨 뒤로 맞춘다.

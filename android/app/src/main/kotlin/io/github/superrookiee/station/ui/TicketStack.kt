@@ -1,5 +1,8 @@
 package io.github.superrookiee.station.ui
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animate
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.SideEffect
@@ -317,31 +320,21 @@ fun TicketStack(
         }
     }
 
-    // 꺼낸 장 아래에 두는 표시: 현재 장과 전체 장수, 양옆에 화살표.
-    // 옆으로 넘길 장이 있다는 것과 지금 몇 번째인지를 알리고, 밀지 않고 화살표를 눌러서도 넘길 수 있게 한다.
+    // 꺼낸 장 아래에 두는 점. 옆으로 넘길 장이 있다는 것과 지금 어디쯤인지를 알린다.
+    // 어느 승차권인지는 헤더의 이름이 알리므로 숫자는 적지 않는다.
     AnimatedVisibility(active != null && routes.size > 1, enter = fadeIn(tween(300, 200)) + expandVertically(stackMotionSize), exit = fadeOut(tween(160)) + shrinkVertically(stackMotionSize)) {
-        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            PagerArrow(Icons.ChevronRight, "이전 승차권", flipped = true, enabled = selected > 0) { page(-1) }
-            Label("${selected + 1} / ${routes.size}", TextSize.subheadline, androidx.compose.ui.text.font.FontWeight.SemiBold,
-                modifier = Modifier.clearAndSetSemantics { contentDescription = "승차권 ${routes.size}장 가운데 ${selected + 1}번째" })
-            PagerArrow(Icons.ChevronRight, "다음 승차권", flipped = false, enabled = selected in 0 until routes.size - 1) { page(1) }
+        val ink = LocalPalette.current.ink
+        Row(
+            Modifier.padding(top = 12.dp).height(20.dp).clearAndSetSemantics { contentDescription = "승차권 ${routes.size}장 가운데 ${selected + 1}번째" },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            routes.indices.forEach { index ->
+                val on = index == selected
+                val width by animateDpAsState(if (on) 18.dp else 6.dp, tween(240), label = "승차권 점")
+                Box(Modifier.size(width, 6.dp).clip(CircleShape).background(ink.copy(alpha = if (on) 1f else 0.28f)))
+            }
         }
     }
-    }
-}
-
-@Composable
-private fun PagerArrow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, flipped: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val p = LocalPalette.current
-    Box(
-        Modifier
-            .size(width = 48.dp, height = 48.dp)
-            .clip(CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClickLabel = label, onClick = onClick)
-            .alpha(if (enabled) 1f else 0.22f)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = null, tint = p.ink, modifier = Modifier.size(20.dp).rotate(if (flipped) 180f else 0f))
     }
 }

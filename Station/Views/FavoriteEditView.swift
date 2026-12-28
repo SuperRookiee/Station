@@ -9,6 +9,7 @@ struct FavoriteEditView: View {
     @State private var from: String?
     @State private var to: String?
     @State private var via: String?
+    @State private var name = ""
     @State private var alarm = false
     @State private var time = Date()
     @State private var weekdays: Set<Int> = [2, 3, 4, 5, 6]
@@ -37,6 +38,19 @@ struct FavoriteEditView: View {
         NavigationStack {
             List {
                 Group {
+                Section {
+                    CardRows {
+                        TextField("경로 \(model.favorites.count + (isSaved ? 0 : 1))", text: $name)
+                            .foregroundStyle(Theme.ink)
+                            .submitLabel(.done)
+                            .accessibilityLabel("승차권 이름")
+                    }
+                } header: {
+                    Text("이름").eyebrow()
+                } footer: {
+                    Text("비워 두면 ‘경로 1’처럼 차례로 붙입니다.").note()
+                }
+
                 Section {
                     CardRows {
                         stationRow(.from, value: from)
@@ -180,6 +194,7 @@ struct FavoriteEditView: View {
         from = route.from.isEmpty ? model.departure : route.from
         to = route.to.isEmpty ? nil : route.to
         via = route.via
+        name = route.name ?? ""
         alarm = route.alarm
         time = route.time
         weekdays = route.weekdays
@@ -192,6 +207,8 @@ struct FavoriteEditView: View {
         saved.from = from
         saved.to = to
         saved.via = via
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        saved.name = trimmed.isEmpty ? nil : trimmed
         saved.alarm = alarm
         saved.hour = parts.hour ?? 8
         saved.minute = parts.minute ?? 0

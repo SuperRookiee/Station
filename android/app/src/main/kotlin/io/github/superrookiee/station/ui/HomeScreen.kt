@@ -1,5 +1,6 @@
 package io.github.superrookiee.station.ui
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
@@ -147,7 +148,10 @@ fun HomeScreen(model: AppModel, onTicketStart: (Rect) -> Unit) {
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CircleIconButton(Icons.Close, "닫기", size = 44.dp) { closeTicket() }
-                            Spacer(Modifier.weight(1f))
+                            // 몇 번째 장인지 대신 어느 승차권인지를 이름으로 알린다.
+                            Box(Modifier.weight(1f).heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
+                                Label(route.label, TextSize.body, FontWeight.SemiBold, maxLines = 1, modifier = Modifier.semantics { heading() })
+                            }
                             Box {
                                 var menu by remember(route.id) { mutableStateOf(false) }
                                 CircleIconButton(Icons.More, "승차권 관리", size = 44.dp) { menu = true }

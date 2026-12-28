@@ -24,6 +24,16 @@ class FavoriteRouteTest {
     }
 
     @Test
+    fun namesUnnamedRoutesInOrderWithoutReusingTakenNames() {
+        val custom = FavoriteRoute(from = "강남", to = "혜화", name = "경로 1")
+        val named = FavoriteRoute.named(listOf(FavoriteRoute(from = "삼성", to = "강남"), custom, FavoriteRoute(from = "잠실", to = "강남")))
+        assertEquals(listOf("경로 2", "경로 1", "경로 3"), named.map { it.name })
+        // 이미 붙은 이름은 다시 불러도 바뀌지 않는다.
+        assertEquals(named, FavoriteRoute.named(named))
+        assertEquals("강남 → 혜화", FavoriteRoute(from = "강남", to = "혜화").label)
+    }
+
+    @Test
     fun matchesTheSameRouteOnly() {
         val route = FavoriteRoute(from = "강남", to = "잠실")
         assertTrue(route.matches("강남", "잠실", null))
