@@ -275,10 +275,10 @@ struct TripView: View {
         return tracker.legs.map(\.line).filter { seen.insert($0.name).inserted }
     }
 
-    /// 이전 역 · 이번 역 · 다음 역. 열차를 골랐으면 열차가 있는 역이, 아니면 타는 역이 가운데에 온다.
+    /// 이전 역 · 이번 역 · 다음 역. 열차를 골랐으면 열차가 서거나 다음에 설 역이, 아니면 타는 역이 가운데에 온다.
     private var sign: some View {
         let strip = tracker.strip, line = tracker.leg.line
-        let at = tracker.phase == .arrived ? strip.count - 1 : tracker.focusIndex
+        let at = tracker.phase == .arrived ? strip.count - 1 : strip.firstIndex(of: tracker.currentStation) ?? tracker.focusIndex
         let name = { (i: Int) -> String? in strip.indices.contains(i) ? line.stations[strip[i]] : nil }
         return StationSign(previous: name(at - 1) ?? neighbor(of: strip[at], forward: false),
                            current: name(at) ?? tracker.currentStationName,

@@ -155,6 +155,23 @@ class TripAlertTest {
         return tracker
     }
 
+    @Test
+    fun thisStopIsTheNextStationOnceTheTrainLeaves() = runTest {
+        val tracker = riding("삼성", "강남")
+        move(tracker, 3, Train.Status.ARRIVED)
+        assertEquals("삼성", tracker.state.value.currentStationName)
+        // 삼성을 떠나면 선릉에 다가가기 전이라도 이번 정거장은 선릉이다.
+        move(tracker, 3, Train.Status.DEPARTED)
+        assertEquals("선릉", tracker.state.value.currentStationName)
+        assertEquals("이번 정거장은 선릉", tracker.state.value.headline)
+        assertEquals("남은 정거장 수는 그대로다", Phase.Riding(3), tracker.phase)
+        move(tracker, 2, Train.Status.APPROACHING)
+        assertEquals("선릉", tracker.state.value.currentStationName)
+        move(tracker, 1, Train.Status.DEPARTED)
+        assertEquals("강남", tracker.state.value.currentStationName)
+        tracker.stop()
+    }
+
     // 타고 있는 열차를 구간 끝에서 `remaining`정거장 앞에 놓고 위치를 한 번 확인한다.
     private suspend fun move(tracker: TripTracker, remaining: Int, status: Train.Status = Train.Status.DEPARTED) {
         val leg = tracker.leg

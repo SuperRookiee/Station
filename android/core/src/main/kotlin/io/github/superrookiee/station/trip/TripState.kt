@@ -56,7 +56,18 @@ data class TripState(
     val destName: String get() = legs[legs.size - 1].destName
 
     // 지금 열차가 있는 역 이름. 열차를 고르기 전에는 승차역.
-    val currentStationName: String get() = train?.let { leg.line.stations[it.stationIndex] } ?: leg.boardName
+    // 화면에 "이번 정거장"으로 적을 역. 열차를 고르기 전에는 승차역.
+    // 서버는 다음 역에 다가갈 때까지 "앞 역 출발"로만 알려 주므로, 타고 있는 열차가 역을 떠났으면 다음에 설 역을 가리킨다.
+    // (그대로 두면 역 사이를 달리는 내내 이미 지나온 역이 이번 정거장으로 남는다. 차내 안내도 떠나자마자 다음 역을 말한다.)
+    val currentStation: Int
+        get() {
+            val train = train ?: return leg.board
+            val i = leg.path.indexOf(train.stationIndex)
+            if (boarded && train.status == Train.Status.DEPARTED && i in 0 until leg.stops) return leg.path[i + 1]
+            return train.stationIndex
+        }
+
+    val currentStationName: String get() = leg.line.stations[currentStation]
 
     // 현재 구간의 끝까지 남은 정거장 수
     val stopsToLegEnd: Int

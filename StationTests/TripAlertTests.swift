@@ -91,6 +91,22 @@ final class TripAlertTests: XCTestCase {
         XCTAssertGreaterThan(soon, 5 * 60, "여섯 정거장 앞이면 몇 분은 남았다")
     }
 
+    func testThisStopIsTheNextStationOnceTheTrainLeaves() async throws {
+        let tracker = try riding(from: "삼성", to: "강남")
+        defer { tracker.stop() }
+        await move(tracker, remaining: 3, status: .arrived)
+        XCTAssertEqual(tracker.currentStationName, "삼성")
+        // 삼성을 떠나면 선릉에 다가가기 전이라도 이번 정거장은 선릉이다.
+        await move(tracker, remaining: 3, status: .departed)
+        XCTAssertEqual(tracker.currentStationName, "선릉")
+        XCTAssertEqual(tracker.headline, "이번 정거장은 선릉")
+        XCTAssertEqual(tracker.phase, .riding(3), "남은 정거장 수는 그대로다")
+        await move(tracker, remaining: 2, status: .approaching)
+        XCTAssertEqual(tracker.currentStationName, "선릉")
+        await move(tracker, remaining: 1, status: .departed)
+        XCTAssertEqual(tracker.currentStationName, "강남")
+    }
+
     func testEstimatesMoveUpAsTheTrainGetsCloser() async throws {
         let tracker = try riding(from: "서현", to: "선릉")
         defer { tracker.stop() }

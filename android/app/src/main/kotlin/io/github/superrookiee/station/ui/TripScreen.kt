@@ -532,12 +532,13 @@ private fun TripTicket(state: TripState) {
     )
 }
 
-// 이전 역 · 이번 역 · 다음 역. 열차를 골랐으면 열차가 있는 역이, 아니면 타는 역이 가운데에 온다.
+// 이전 역 · 이번 역 · 다음 역. 열차를 골랐으면 열차가 서거나 다음에 설 역이, 아니면 타는 역이 가운데에 온다.
 @Composable
 private fun Sign(state: TripState) {
     val strip = state.strip()
     val line = state.leg.line
-    val at = (if (state.phase == Phase.Arrived) strip.size - 1 else state.focusIndex()).coerceIn(0, strip.size - 1)
+    val current = strip.indexOf(state.currentStation).takeIf { it >= 0 } ?: state.focusIndex()
+    val at = (if (state.phase == Phase.Arrived) strip.size - 1 else current).coerceIn(0, strip.size - 1)
     fun name(i: Int): String? = strip.getOrNull(i)?.let { line.stations[it] }
     StationSign(
         previous = name(at - 1) ?: neighbor(state.leg, strip[at], forward = false),
