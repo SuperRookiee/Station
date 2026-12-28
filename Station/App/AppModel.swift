@@ -125,7 +125,7 @@ final class AppModel {
     /// 즐겨찾기에 둔 경로들. 누르면 그 경로로 바로 안내를 시작한다.
     private(set) var favorites: [FavoriteRoute] = []
     private(set) var recents: [String]
-    /// 지금까지 도착한 탑승의 합계. 내 승차권 화면에 적는다.
+    /// 지금까지 도착한 탑승의 합계. 내 경로 화면에 적는다.
     private(set) var rideLog = RideLog()
     private static let rideLogKey = "rideLog"
     /// 기록에 이미 더한 안내. 도착한 뒤에도 안내가 화면에 남아 여러 번 갱신되므로 한 번만 세려고 둔다.

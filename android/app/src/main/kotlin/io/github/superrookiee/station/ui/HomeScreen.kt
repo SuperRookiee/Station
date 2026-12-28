@@ -463,14 +463,14 @@ private fun HomeHeader(model: AppModel) {
         }
         Spacer(Modifier.width(8.dp))
         // 탑승 기록과 즐겨찾기 경로를 모아 둔 화면으로 간다.
-        CircleIconButton(Icons.Ticket, "내 승차권", size = 44.dp) { model.stack.add(Screen.Pass) }
+        CircleIconButton(Icons.Star, "내 경로", size = 44.dp) { model.stack.add(Screen.Pass) }
         Spacer(Modifier.width(8.dp))
         if (model.isLocating) {
             Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(20.dp), color = p.ink, strokeWidth = 2.dp)
             }
         } else {
-            CircleIconButton(Icons.NearMe, "현재 위치에서 가까운 역을 출발역으로", size = 44.dp) {
+            CircleIconButton(Icons.MyLocation, "현재 위치에서 가까운 역을 출발역으로", size = 44.dp) {
                 if (model.locationAuthorized) model.detectDeparture(userInitiated = true) else askLocation.launch(LocationFinder.permissions)
             }
         }

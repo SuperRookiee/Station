@@ -102,7 +102,7 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
 
     // 저장된 이름 가운데 지금 역 목록에 없는 것은 버린다.
     var recents by mutableStateOf(readList("recentStations"))
-    // 지금까지 도착한 탑승의 합계. 내 승차권 화면에 적는다.
+    // 지금까지 도착한 탑승의 합계. 내 경로 화면에 적는다.
     var rideLog by mutableStateOf(
         prefs.getString(RIDE_LOG_KEY, null)?.let { runCatching { Json.decodeFromString(RideLog.serializer(), it) }.getOrNull() } ?: RideLog(),
     )

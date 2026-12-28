@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 내 승차권: 지금까지의 탑승 기록과 즐겨찾기 경로를 모아 둔 화면.
+/// 내 경로: 지금까지의 탑승 기록과 즐겨찾기 경로를 모아 둔 화면.
 /// 둘 다 앱을 어떻게 맞출지가 아니라 내가 어디를 다니는지에 관한 것이라 설정에서 떼어 따로 둔다.
 struct PassView: View {
     @Environment(AppModel.self) private var model
@@ -50,7 +50,7 @@ struct PassView: View {
             }
         }
         .cardList()
-        .navigationTitle("내 승차권")
+        .navigationTitle("내 경로")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editingFavorite) { route in
             FavoriteEditView(route: route)

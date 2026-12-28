@@ -415,10 +415,10 @@ struct HomeView: View {
 
             // 탑승 기록과 즐겨찾기 경로를 모아 둔 화면으로 간다.
             NavigationLink(value: Screen.pass) {
-                Image(systemName: "ticket")
+                Image(systemName: "star.fill")
             }
             .buttonStyle(CircleIconButtonStyle(size: 44))
-            .accessibilityLabel("내 승차권")
+            .accessibilityLabel("내 경로")
 
             Button {
                 Task { await model.detectDeparture(userInitiated: true) }
@@ -426,7 +426,7 @@ struct HomeView: View {
                 if model.isLocating {
                     ProgressView()
                 } else {
-                    Image(systemName: "location.fill")
+                    Image(systemName: "scope")
                 }
             }
             .buttonStyle(CircleIconButtonStyle(size: 44))

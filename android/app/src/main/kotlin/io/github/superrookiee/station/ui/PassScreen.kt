@@ -32,13 +32,13 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-// 내 승차권: 지금까지의 탑승 기록과 즐겨찾기 경로를 모아 둔 화면.
+// 내 경로: 지금까지의 탑승 기록과 즐겨찾기 경로를 모아 둔 화면.
 // 둘 다 앱을 어떻게 맞출지가 아니라 내가 어디를 다니는지에 관한 것이라 설정에서 떼어 따로 둔다.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PassScreen(model: AppModel, onBack: () -> Unit) {
     val p = LocalPalette.current
-    CardScreen(bar = { TopBar("내 승차권", onBack) }) {
+    CardScreen(bar = { TopBar("내 경로", onBack) }) {
         // 지금까지 이 앱으로 다닌 것을 한 장에 적은 승차권. 이 화면의 색 판이다.
         // 홈과 안내 화면의 승차권과 같은 모양에, 경로 대신 지나온 역과 도착·환승 횟수를 적는다.
         // 설정은 바로 아래 목록에서 보이므로 되풀이하지 않고, 열어 볼 때마다 조금씩 늘어나는 숫자를 둔다.
