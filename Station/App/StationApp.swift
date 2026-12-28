@@ -14,14 +14,21 @@ struct StationApp: App {
 
     var body: some Scene {
         WindowGroup {
-            HomeView()
-                .environment(model)
-                .preferredColorScheme(model.settings.colorScheme)
-                .tint(Theme.tint)
-                .font(Theme.font(.body))
-                .fontDesign(Theme.fontDesign)
-                .lineSpacing(Theme.spec.lineSpacing)
-                .environment(\.themeStyle, Theme.style)
+            Group {
+                // 처음 실행하면 권한부터 안내한다. 단축어로 안내가 시작됐으면 그 화면을 먼저 보여 준다.
+                if model.needsWelcome && model.trip == nil {
+                    WelcomeView()
+                } else {
+                    HomeView()
+                }
+            }
+            .environment(model)
+            .preferredColorScheme(model.settings.colorScheme)
+            .tint(Theme.tint)
+            .font(Theme.font(.body))
+            .fontDesign(Theme.fontDesign)
+            .lineSpacing(Theme.spec.lineSpacing)
+            .environment(\.themeStyle, Theme.style)
         }
     }
 }

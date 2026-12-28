@@ -293,6 +293,20 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
         get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !askedNotifications &&
             !NotificationManagerCompat.from(getApplication()).areNotificationsEnabled()
 
+    // MARK: - 처음 실행
+
+    // 처음 실행해서 권한을 안내하는 화면을 보여 줘야 하는지.
+    // 물을 권한이 남아 있지 않으면 이 화면이 생기기 전부터 쓰던 사람이므로 다시 안내하지 않는다.
+    var needsWelcome by mutableStateOf(!prefs.getBoolean("welcomed", false) && (!location.isAuthorized || shouldAskNotifications))
+        private set
+
+    // 처음 실행 화면에서 권한을 물은 뒤에 화면이 부른다. 거절해도 앱은 쓸 수 있으므로 답이 무엇이든 넘어간다.
+    fun welcomeDone(askedNotifications: Boolean) {
+        if (askedNotifications) notificationsAsked() else refreshNotificationStatus()
+        prefs.edit { putBoolean("welcomed", true) }
+        needsWelcome = false
+    }
+
     // 실시간 조회 한도를 넘었다는 답을 마지막으로 받은 때 (밀리초). 그 뒤로 조회에 성공하면 지운다.
     private var quotaHitAt by mutableStateOf(prefs.getLong(QUOTA_KEY, 0L).takeIf { it > 0 })
 

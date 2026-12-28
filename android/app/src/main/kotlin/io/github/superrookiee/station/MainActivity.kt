@@ -26,6 +26,7 @@ import io.github.superrookiee.station.ui.StationSearchScreen
 import io.github.superrookiee.station.ui.StationTheme
 import io.github.superrookiee.station.ui.ThemePickerScreen
 import io.github.superrookiee.station.ui.TripScreen
+import io.github.superrookiee.station.ui.WelcomeScreen
 
 class MainActivity : ComponentActivity() {
     private val model: AppModel by viewModels()
@@ -77,6 +78,8 @@ private fun App(model: AppModel) {
             // 안내 중에 출발역·경유역을 바꿀 때도 홈과 같은 역 검색 화면을 쓴다.
             StationSearchScreen(title, prompt, model, exclude = exclude, onBack = onBack, onSelect = onSelect)
         }
+        // 처음 실행하면 권한부터 안내한다.
+        model.needsWelcome -> WelcomeScreen(model)
         screen != null -> {
             // 뒤로 가면 한 화면씩 걷어 낸다. 역을 고른 뒤에는 그 검색 화면만 닫는다.
             val back: () -> Unit = { model.stack.removeLastOrNull() }

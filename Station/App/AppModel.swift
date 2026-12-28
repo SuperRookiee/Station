@@ -141,6 +141,9 @@ final class AppModel {
     private(set) var banner: InAppBanner?
     /// 사용자가 알림을 꺼 두어 하차 알림이 울리지 않는 상태
     private(set) var notificationsDenied = false
+    /// 처음 실행해서 권한을 안내하는 화면을 보여 줘야 하는지
+    private(set) var needsWelcome = false
+    private static let welcomedKey = "welcomed"
     /// 실시간 조회 한도를 넘었다는 답을 마지막으로 받은 때. 그 뒤로 조회에 성공하면 지운다.
     private(set) var quotaHitAt: Date? = UserDefaults.standard.object(forKey: AppModel.quotaKey) as? Date
     private static let quotaKey = "quotaHitAt"
@@ -196,7 +199,21 @@ final class AppModel {
             if self.trip == nil { self.startFavorite(route) }
         }
         notifier.onForeground = { [weak self] title, body in self?.showBanner(title: title, body: body) }
+        // 위치 권한에 이미 답한 사람은 이 화면이 생기기 전부터 쓰던 사람이므로 다시 안내하지 않는다.
+        needsWelcome = !defaults.bool(forKey: Self.welcomedKey) && location.isUndetermined
         restoreTrip()
+    }
+
+    // MARK: - 처음 실행
+
+    /// 처음 실행 화면에서 '계속'을 눌렀을 때. 알림과 위치 권한을 차례로 묻고 화면을 닫는다.
+    /// 거절해도 앱은 쓸 수 있으므로 답이 무엇이든 넘어간다.
+    func finishWelcome() async {
+        await notifier.requestAuthorization()
+        await refreshNotificationStatus()
+        await location.requestAuthorization()
+        UserDefaults.standard.set(true, forKey: Self.welcomedKey)
+        needsWelcome = false
     }
 
     // MARK: - 안내 저장과 복원

@@ -32,6 +32,16 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
         manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways
     }
 
+    /// 위치 권한을 아직 물은 적이 없는지
+    var isUndetermined: Bool { manager.authorizationStatus == .notDetermined }
+
+    /// 아직 묻지 않았으면 위치 권한을 묻고, 사용자가 답할 때까지 기다린다.
+    func requestAuthorization() async {
+        guard isUndetermined else { return }
+        manager.requestWhenInUseAuthorization()
+        await withCheckedContinuation { authWaiters.append($0) }
+    }
+
     /// `prompt`가 참이면 아직 묻지 않은 경우 위치 권한을 묻는다.
     func nearestStation(prompt: Bool) async -> Result<String, Failure> {
         switch await currentLocation(prompt: prompt) {
@@ -50,10 +60,9 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     }
 
     private func currentLocation(prompt: Bool) async -> Result<CLLocation, Failure> {
-        if manager.authorizationStatus == .notDetermined {
+        if isUndetermined {
             guard prompt else { return .failure(.denied) }
-            manager.requestWhenInUseAuthorization()
-            await withCheckedContinuation { authWaiters.append($0) }
+            await requestAuthorization()
         }
         guard isAuthorized else { return .failure(.denied) }
 

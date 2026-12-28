@@ -284,6 +284,7 @@ class Palette(spec: ThemeSpec, val dark: Boolean) {
 
 // 글씨 크기 단계. 기기의 글씨 크기 설정을 따라 커진다.
 object TextSize {
+    val title: TextUnit = 28.sp
     val title2: TextUnit = 22.sp
     val title3: TextUnit = 20.sp
     val body: TextUnit = 17.sp
