@@ -96,13 +96,13 @@ final class TripAlertTests: XCTestCase {
         defer { tracker.stop() }
         await move(tracker, remaining: 3, status: .arrived)
         XCTAssertEqual(tracker.currentStationName, "삼성")
-        // 삼성을 떠나면 선릉에 다가가기 전이라도 이번 정거장은 선릉이다.
+        // 삼성을 떠나면 선릉에 다가가기 전이라도 선릉을 가리키되, 아직 닿지 않았으므로 "다음 정거장"이라고 한다.
         await move(tracker, remaining: 3, status: .departed)
         XCTAssertEqual(tracker.currentStationName, "선릉")
-        XCTAssertEqual(tracker.headline, "이번 정거장은 선릉")
+        XCTAssertEqual(tracker.headline, "다음 정거장은 선릉")
         XCTAssertEqual(tracker.phase, .riding(3), "남은 정거장 수는 그대로다")
         await move(tracker, remaining: 2, status: .approaching)
-        XCTAssertEqual(tracker.currentStationName, "선릉")
+        XCTAssertEqual(tracker.headline, "이번 정거장은 선릉")
         await move(tracker, remaining: 1, status: .departed)
         XCTAssertEqual(tracker.currentStationName, "강남")
     }

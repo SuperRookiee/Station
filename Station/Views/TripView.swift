@@ -237,7 +237,7 @@ struct TripView: View {
                 // 지금 역 이름만 굵게 해서 굵기로 눈에 띄게 한다.
                 Group {
                     if case .riding(let n) = tracker.phase, n > 0, !tracker.recovering {
-                        Text("이번 정거장은 ") + Text(tracker.currentStationName).fontWeight(.bold) + Text("입니다")
+                        Text("\(tracker.currentStationLabel)은 ") + Text(tracker.currentStationName).fontWeight(.bold) + Text("입니다")
                     } else {
                         Text(tracker.headline)
                     }

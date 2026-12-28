@@ -465,7 +465,7 @@ private fun TripTicket(state: TripState) {
     val transfers = state.legs.size - 1
     val color by animateColorAsState(if (arrived) p.blockDone else if (onTrain) p.blockArrival else p.blockRoute, tween(300), label = "ticket-color")
     val riding = phase is Phase.Riding && phase.stops > 0 && !state.recovering
-    val spoken = if (riding) "이번 정거장은 ${state.currentStationName}입니다" else state.headline
+    val spoken = if (riding) "${state.currentStationLabel}은 ${state.currentStationName}입니다" else state.headline
     TicketCard(
         Modifier.padding(horizontal = 16.dp).semantics(mergeDescendants = true) {},
         color = color,
@@ -495,7 +495,7 @@ private fun TripTicket(state: TripState) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 // 지금 역 이름만 굵게 해서 굵기로 눈에 띄게 한다.
                 val title = if (riding) {
-                    val lead = keepWords("이번 정거장은 ")
+                    val lead = keepWords("${state.currentStationLabel}은 ")
                     val name = keepWords(state.currentStationName)
                     AnnotatedString(
                         lead + keepWords("${state.currentStationName}입니다"),

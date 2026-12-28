@@ -175,6 +175,12 @@ final class TripTracker: Identifiable {
 
     var currentStationName: String { leg.line.stations[currentStation] }
 
+    /// `currentStation` 앞에 붙이는 말. 역에 들어서거나 서 있으면 "이번 정거장", 역을 떠나 달리는 중이면 "다음 정거장"이다.
+    /// 아직 닿지 않은 역을 "이번"이라고 하면 벌써 그 역에 온 것으로 읽힌다.
+    var currentStationLabel: String {
+        train.map { $0.stationIndex != currentStation } == true ? "다음 정거장" : "이번 정거장"
+    }
+
     /// 현재 구간의 끝까지 남은 정거장 수
     var stopsToLegEnd: Int {
         if case .riding(let n) = phase { return n }
@@ -917,7 +923,7 @@ extension TripTracker {
         case .waiting(0): "열차가 들어오고 있어요"
         case .waiting(let n): "열차가 \(n)정거장 전에 있어요"
         case .riding(0): isLastLeg ? "이번 역에서 내리세요" : "이번 역에서 환승하세요"
-        case .riding: "이번 정거장은 \(currentStationName)"
+        case .riding: "\(currentStationLabel)은 \(currentStationName)"
         case .arrived: "\(destName)역 도착"
         case .lost: "열차를 찾을 수 없어요"
         }

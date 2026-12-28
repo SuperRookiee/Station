@@ -160,13 +160,13 @@ class TripAlertTest {
         val tracker = riding("삼성", "강남")
         move(tracker, 3, Train.Status.ARRIVED)
         assertEquals("삼성", tracker.state.value.currentStationName)
-        // 삼성을 떠나면 선릉에 다가가기 전이라도 이번 정거장은 선릉이다.
+        // 삼성을 떠나면 선릉에 다가가기 전이라도 선릉을 가리키되, 아직 닿지 않았으므로 "다음 정거장"이라고 한다.
         move(tracker, 3, Train.Status.DEPARTED)
         assertEquals("선릉", tracker.state.value.currentStationName)
-        assertEquals("이번 정거장은 선릉", tracker.state.value.headline)
+        assertEquals("다음 정거장은 선릉", tracker.state.value.headline)
         assertEquals("남은 정거장 수는 그대로다", Phase.Riding(3), tracker.phase)
         move(tracker, 2, Train.Status.APPROACHING)
-        assertEquals("선릉", tracker.state.value.currentStationName)
+        assertEquals("이번 정거장은 선릉", tracker.state.value.headline)
         move(tracker, 1, Train.Status.DEPARTED)
         assertEquals("강남", tracker.state.value.currentStationName)
         tracker.stop()

@@ -69,6 +69,11 @@ data class TripState(
 
     val currentStationName: String get() = leg.line.stations[currentStation]
 
+    // `currentStation` 앞에 붙이는 말. 역에 들어서거나 서 있으면 "이번 정거장", 역을 떠나 달리는 중이면 "다음 정거장"이다.
+    // 아직 닿지 않은 역을 "이번"이라고 하면 벌써 그 역에 온 것으로 읽힌다.
+    val currentStationLabel: String
+        get() = if (train?.let { it.stationIndex != currentStation } == true) "다음 정거장" else "이번 정거장"
+
     // 현재 구간의 끝까지 남은 정거장 수
     val stopsToLegEnd: Int
         get() = when (val phase = phase) {
@@ -288,7 +293,7 @@ data class TripState(
             Phase.Choosing -> "${leg.boardName}역에서 탈 열차를 골라 주세요"
             is Phase.Waiting -> if (phase.stops == 0) "열차가 들어오고 있어요" else "열차가 ${phase.stops}정거장 전에 있어요"
             is Phase.Riding -> when {
-                phase.stops > 0 -> "이번 정거장은 $currentStationName"
+                phase.stops > 0 -> "${currentStationLabel}은 $currentStationName"
                 isLastLeg -> "이번 역에서 내리세요"
                 else -> "이번 역에서 환승하세요"
             }
