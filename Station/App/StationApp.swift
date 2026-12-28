@@ -15,7 +15,7 @@ struct StationApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                // 처음 실행하면 권한부터 안내한다. 단축어로 안내가 시작됐으면 그 화면을 먼저 보여 준다.
+                // 처음 실행하면 권한과 테마·글꼴·즐겨찾기를 차례로 안내한다. 단축어로 안내가 시작됐으면 그 화면을 먼저 보여 준다.
                 if model.needsWelcome && model.trip == nil {
                     WelcomeView()
                 } else {

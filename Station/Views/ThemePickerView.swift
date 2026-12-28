@@ -2,22 +2,10 @@ import SwiftUI
 
 /// 설정에서 테마를 고르는 화면. 테마마다 라이트와 다크의 모습을 나란히 보여 준다.
 struct ThemePickerView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(AppModel.self) private var model
-
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                ForEach(ThemeStyle.allCases) { style in
-                    Button {
-                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { model.settings.theme = style }
-                    } label: {
-                        ThemeCard(style: style, selected: model.settings.theme == style)
-                    }
-                    .buttonStyle(PressableButtonStyle(feedback: .selection))
-                    .accessibilityLabel("\(style.spec.name), \(style.spec.summary)")
-                    .accessibilityAddTraits(model.settings.theme == style ? .isSelected : [])
-                }
+                ThemeChoices()
                 Text("테마는 색과 모서리, 글씨 굵기를 바꿉니다. 글꼴과 밝고 어두운 정도는 설정의 글꼴과 화면 모드에서 따로 정합니다. 노선 색은 어느 테마에서나 같습니다.")
                     .note()
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -29,6 +17,27 @@ struct ThemePickerView: View {
         .background(Theme.canvas)
         .navigationTitle("테마")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// 고를 수 있는 테마를 카드로 늘어놓은 것. 설정과 처음 실행 안내가 함께 쓴다.
+struct ThemeChoices: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(spacing: 14) {
+            ForEach(ThemeStyle.allCases) { style in
+                Button {
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { model.settings.theme = style }
+                } label: {
+                    ThemeCard(style: style, selected: model.settings.theme == style)
+                }
+                .buttonStyle(PressableButtonStyle(feedback: .selection))
+                .accessibilityLabel("\(style.spec.name), \(style.spec.summary)")
+                .accessibilityAddTraits(model.settings.theme == style ? .isSelected : [])
+            }
+        }
     }
 }
 

@@ -159,9 +159,12 @@ final class AppModel {
     /// 사용자가 알림을 꺼 두어 하차 알림이 울리지 않는 상태
     private(set) var notificationsDenied = false
     private(set) var notificationLabel = "확인 중"
-    /// 처음 실행해서 권한을 안내하는 화면을 보여 줘야 하는지
-    private(set) var needsWelcome = false
+    /// 처음 실행 안내에서 지금 보여 줄 단계. 안내를 마쳤으면 nil.
+    private(set) var welcomeStep: WelcomeStep?
+    var needsWelcome: Bool { welcomeStep != nil }
     private static let welcomedKey = "welcomed"
+    /// 안내 도중에 앱이 꺼져도 이어서 보여 주려고 단계를 적어 둔다.
+    private static let welcomeStepKey = "welcomeStep"
     /// 실시간 조회 한도를 넘었다는 답을 마지막으로 받은 때. 그 뒤로 조회에 성공하면 지운다.
     private(set) var quotaHitAt: Date? = UserDefaults.standard.object(forKey: AppModel.quotaKey) as? Date
     private static let quotaKey = "quotaHitAt"
@@ -221,21 +224,42 @@ final class AppModel {
             if self.trip == nil { self.startFavorite(route) }
         }
         notifier.onForeground = { [weak self] title, body in self?.showBanner(title: title, body: body) }
-        // 위치 권한에 이미 답한 사람은 이 화면이 생기기 전부터 쓰던 사람이므로 다시 안내하지 않는다.
-        needsWelcome = !defaults.bool(forKey: Self.welcomedKey) && location.isUndetermined
+        welcomeStep = WelcomeStep.resume(finished: defaults.bool(forKey: Self.welcomedKey),
+                                         saved: defaults.object(forKey: Self.welcomeStepKey) as? Int,
+                                         canAskPermissions: location.isUndetermined)
         restoreTrip()
     }
 
     // MARK: - 처음 실행
 
-    /// 처음 실행 화면에서 '계속'을 눌렀을 때. 알림과 위치 권한을 차례로 묻고 화면을 닫는다.
+    /// 처음 실행 안내의 권한 단계에서 '계속'을 눌렀을 때. 알림과 위치 권한을 차례로 묻고 다음 단계로 넘어간다.
     /// 거절해도 앱은 쓸 수 있으므로 답이 무엇이든 넘어간다.
-    func finishWelcome() async {
+    func askWelcomePermissions() async {
         await notifier.requestAuthorization()
         await refreshNotificationStatus()
         await location.requestAuthorization()
+        advanceWelcome()
+    }
+
+    /// 다음 단계로 넘어간다. 마지막 단계였으면 안내를 마친다.
+    func advanceWelcome() {
+        guard let next = welcomeStep?.next else { return finishWelcome() }
+        moveWelcome(to: next)
+    }
+
+    func backWelcome() {
+        if let previous = welcomeStep?.previous { moveWelcome(to: previous) }
+    }
+
+    private func moveWelcome(to step: WelcomeStep) {
+        UserDefaults.standard.set(step.rawValue, forKey: Self.welcomeStepKey)
+        welcomeStep = step
+    }
+
+    private func finishWelcome() {
         UserDefaults.standard.set(true, forKey: Self.welcomedKey)
-        needsWelcome = false
+        UserDefaults.standard.removeObject(forKey: Self.welcomeStepKey)
+        welcomeStep = nil
     }
 
     // MARK: - 안내 저장과 복원

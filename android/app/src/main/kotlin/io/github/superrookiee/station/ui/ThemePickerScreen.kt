@@ -35,14 +35,22 @@ import io.github.superrookiee.station.AppModel
 fun ThemePickerScreen(model: AppModel, onBack: () -> Unit) {
     CardScreen(bar = { TopBar("테마", onBack) }) {
         Spacer(Modifier.height(4.dp))
-        for (style in ThemeStyle.entries) {
-            ThemeCard(style, selected = model.settings.theme == style) { model.settings.theme = style }
-            Spacer(Modifier.height(14.dp))
-        }
+        ThemeChoices(model)
+        Spacer(Modifier.height(14.dp))
         Note(
             "테마는 색과 모서리, 글씨 굵기를 바꿉니다. 글꼴과 밝고 어두운 정도는 설정의 글꼴과 화면 모드에서 따로 정합니다. 노선 색은 어느 테마에서나 같습니다.",
             Modifier.padding(horizontal = 4.dp),
         )
+    }
+}
+
+// 고를 수 있는 테마를 카드로 늘어놓은 것. 설정과 처음 실행 안내가 함께 쓴다.
+@Composable
+fun ThemeChoices(model: AppModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        for (style in ThemeStyle.entries) {
+            ThemeCard(style, selected = model.settings.theme == style) { model.settings.theme = style }
+        }
     }
 }
 

@@ -15,6 +15,7 @@ import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.superrookiee.station.model.FavoriteRoute
+import io.github.superrookiee.station.model.WelcomeStep
 import io.github.superrookiee.station.model.RideLog
 import io.github.superrookiee.station.model.Leg
 import io.github.superrookiee.station.model.RouteOption
@@ -328,16 +329,43 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
 
     // MARK: - 처음 실행
 
-    // 처음 실행해서 권한을 안내하는 화면을 보여 줘야 하는지.
-    // 물을 권한이 남아 있지 않으면 이 화면이 생기기 전부터 쓰던 사람이므로 다시 안내하지 않는다.
-    var needsWelcome by mutableStateOf(!prefs.getBoolean("welcomed", false) && (!location.isAuthorized || shouldAskNotifications))
+    // 처음 실행 안내에서 지금 보여 줄 단계. 안내를 마쳤으면 null.
+    // 안내 도중에 앱이 꺼져도 이어서 보여 주려고 단계를 적어 둔다.
+    var welcomeStep by mutableStateOf(
+        WelcomeStep.resume(
+            finished = prefs.getBoolean("welcomed", false),
+            saved = prefs.getInt("welcomeStep", -1).takeIf { it >= 0 },
+            canAskPermissions = !location.isAuthorized || shouldAskNotifications,
+        ),
+    )
         private set
 
-    // 처음 실행 화면에서 권한을 물은 뒤에 화면이 부른다. 거절해도 앱은 쓸 수 있으므로 답이 무엇이든 넘어간다.
-    fun welcomeDone(askedNotifications: Boolean) {
+    val needsWelcome: Boolean get() = welcomeStep != null
+
+    // 처음 실행 안내의 권한 단계에서 권한을 물은 뒤에 화면이 부른다. 거절해도 앱은 쓸 수 있으므로 답이 무엇이든 넘어간다.
+    fun welcomePermissionsAsked(askedNotifications: Boolean) {
         if (askedNotifications) notificationsAsked() else refreshNotificationStatus()
-        prefs.edit { putBoolean("welcomed", true) }
-        needsWelcome = false
+        advanceWelcome()
+    }
+
+    // 다음 단계로 넘어간다. 마지막 단계였으면 안내를 마친다.
+    fun advanceWelcome() {
+        val next = welcomeStep?.next
+        if (next != null) {
+            moveWelcome(next)
+        } else {
+            prefs.edit { putBoolean("welcomed", true).remove("welcomeStep") }
+            welcomeStep = null
+        }
+    }
+
+    fun backWelcome() {
+        welcomeStep?.previous?.let(::moveWelcome)
+    }
+
+    private fun moveWelcome(step: WelcomeStep) {
+        prefs.edit { putInt("welcomeStep", step.ordinal) }
+        welcomeStep = step
     }
 
     // 실시간 조회 한도를 넘었다는 답을 마지막으로 받은 때 (밀리초). 그 뒤로 조회에 성공하면 지운다.

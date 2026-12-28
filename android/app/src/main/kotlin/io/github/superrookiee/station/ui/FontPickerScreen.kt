@@ -1,6 +1,7 @@
 package io.github.superrookiee.station.ui
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,14 +28,22 @@ import io.github.superrookiee.station.AppModel
 fun FontPickerScreen(model: AppModel, onBack: () -> Unit) {
     CardScreen(bar = { TopBar("글꼴", onBack) }) {
         Spacer(Modifier.height(4.dp))
-        for (font in ThemeFont.entries) {
-            FontCard(font, selected = model.settings.font == font) { model.settings.font = font }
-            Spacer(Modifier.height(14.dp))
-        }
+        FontChoices(model)
+        Spacer(Modifier.height(14.dp))
         Note(
             "글꼴은 어느 테마에나 쓸 수 있습니다. 고른 글꼴에 없는 글자는 기기의 기본 글꼴로 나옵니다.",
             Modifier.padding(horizontal = 4.dp),
         )
+    }
+}
+
+// 고를 수 있는 글꼴을 카드로 늘어놓은 것. 설정과 처음 실행 안내가 함께 쓴다.
+@Composable
+fun FontChoices(model: AppModel) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        for (font in ThemeFont.entries) {
+            FontCard(font, selected = model.settings.font == font) { model.settings.font = font }
+        }
     }
 }
 

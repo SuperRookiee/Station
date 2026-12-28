@@ -92,7 +92,7 @@ private fun App(model: AppModel) {
                 StationSearchScreen(title, prompt, model, exclude = exclude, onBack = onBack, onSelect = onSelect)
             }
         }
-        // 처음 실행하면 권한부터 안내한다.
+        // 처음 실행하면 권한과 테마·글꼴·즐겨찾기를 차례로 안내한다.
         model.needsWelcome -> WelcomeScreen(model)
         screen != null -> {
             // 뒤로 가면 한 화면씩 걷어 낸다. 역을 고른 뒤에는 그 검색 화면만 닫는다.

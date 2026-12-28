@@ -2,22 +2,10 @@ import SwiftUI
 
 /// 설정에서 글꼴을 고르는 화면. 글꼴마다 역 이름과 시각을 그 글꼴로 적어 보여 준다.
 struct FontPickerView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(AppModel.self) private var model
-
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                ForEach(ThemeFont.allCases) { font in
-                    Button {
-                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { model.settings.font = font }
-                    } label: {
-                        FontCard(font: font, selected: model.settings.font == font)
-                    }
-                    .buttonStyle(PressableButtonStyle(feedback: .selection))
-                    .accessibilityLabel("\(font.name), \(font.summary)")
-                    .accessibilityAddTraits(model.settings.font == font ? .isSelected : [])
-                }
+                FontChoices()
                 Text("글꼴은 어느 테마에나 쓸 수 있습니다. 고른 글꼴에 없는 글자는 기기의 기본 글꼴로 나옵니다.")
                     .note()
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -29,6 +17,27 @@ struct FontPickerView: View {
         .background(Theme.canvas)
         .navigationTitle("글꼴")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// 고를 수 있는 글꼴을 카드로 늘어놓은 것. 설정과 처음 실행 안내가 함께 쓴다.
+struct FontChoices: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(spacing: 14) {
+            ForEach(ThemeFont.allCases) { font in
+                Button {
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { model.settings.font = font }
+                } label: {
+                    FontCard(font: font, selected: model.settings.font == font)
+                }
+                .buttonStyle(PressableButtonStyle(feedback: .selection))
+                .accessibilityLabel("\(font.name), \(font.summary)")
+                .accessibilityAddTraits(model.settings.font == font ? .isSelected : [])
+            }
+        }
     }
 }
 
