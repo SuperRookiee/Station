@@ -28,8 +28,12 @@ struct TicketDetail: View {
                     Button {
                         // 줄의 높이는 움직임 없이 바꾼다. 높이를 움직이면 목록이 줄 전체를 다시 놓으면서 위의 승차권까지 흔들린다.
                         // 대신 펼친 구간의 글만 흐렸다가 드러낸다.
-                        expanded.toggle()
-                        legsShown = false
+                        var still = Transaction(animation: nil)
+                        still.disablesAnimations = true
+                        withTransaction(still) {
+                            expanded.toggle()
+                            legsShown = false
+                        }
                         if expanded { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) { legsShown = true } }
                     } label: {
                         HStack(spacing: 8) {
