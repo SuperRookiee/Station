@@ -33,8 +33,19 @@ struct HomeView: View {
     @Namespace private var favoriteSpace
     /// 승차권에 적는 시각과, 어느 경로를 승차권으로 올릴지를 정하는 지금 시각
     @State private var now = Date()
-    /// 겹쳐 둔 승차권 가운데 꺼내 펼친 경로. nil이면 모두 겹쳐 둔 상태다.
+    /// 겹쳐 둔 승차권 가운데 꺼낸 경로. nil이면 모두 겹쳐 둔 상태다.
     @State private var pulledTicket: String?
+
+    /// 꺼내 놓은 승차권의 경로. 꺼낸 동안에는 홈이 이 한 장과 그 상세만 보인다.
+    private var pulledRoute: FavoriteRoute? {
+        model.favorites.first { $0.id == pulledTicket }
+    }
+
+    /// 꺼낸 승차권을 다시 겹쳐 둔다. 상세에서 켠 간편 알림이 보이지 않는 채로 다음 안내에 남지 않게 지운다.
+    private func closeTicket() {
+        pulledTicket = nil
+        model.simpleNextTrip = false
+    }
 
     private struct Preparing: Identifiable {
         let station: String
@@ -74,6 +85,9 @@ struct HomeView: View {
                 Group {
                     if searching || !query.isEmpty {
                         Color.clear.frame(height: 1)
+                    } else if let route = pulledRoute {
+                        ticketBar(route)
+                            .transition(.opacity)
                     } else {
                         header
                             .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -12)))
@@ -81,9 +95,19 @@ struct HomeView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .animation(.easeOut(duration: 0.2), value: searching || !query.isEmpty)
+                .animation(.easeOut(duration: 0.2), value: pulledTicket)
                 .background(Theme.canvas, ignoresSafeAreaEdges: .top)
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Group {
+                    if let route = pulledRoute {
+                        startBar(route)
+                    } else {
+                        bottomBar
+                    }
+                }
+                .animation(.easeOut(duration: 0.2), value: pulledTicket)
+            }
             .onChange(of: searchFocused) { _, focused in
                 if focused { searching = true }
             }
@@ -206,37 +230,39 @@ struct HomeView: View {
                     VStack(spacing: 14) {
                         TicketStack(routes: tickets, pulled: $pulledTicket) { route in
                             TicketView(route: route, option: model.previewRoute(for: route), now: now,
-                                       here: model.departure.map { SubwayLine.transferKey($0) == SubwayLine.transferKey(route.from) } ?? false) {
-                                model.startFavorite(route, autoPick: true)
-                                if model.trip != nil { tripSource = route.id }
-                            } edit: {
-                                editingFavorite = route
-                            }
-                            .zoomSource(route.id, in: favoriteSpace)
-                            .contextMenu { favoriteMenu(route) }
+                                       here: model.departure.map { SubwayLine.transferKey($0) == SubwayLine.transferKey(route.from) } ?? false)
+                                .zoomSource(route.id, in: favoriteSpace)
+                                .contextMenu { favoriteMenu(route) }
                         }
 
-                        HStack(spacing: 12) {
-                            Spacer(minLength: 8)
-                            Button {
-                                editingFavorite = FavoriteRoute(from: "", to: "")
-                            } label: {
-                                Label("경로 추가", systemImage: "plus")
-                                    .labelStyle(.titleAndIcon)
-                                    .headerPill()
+                        if let route = pulledRoute {
+                            // 꺼낸 승차권 아래에 떠나기 전에 정할 것을 모아 보인다.
+                            TicketDetail(route: route)
+                                .transition(.opacity)
+                        } else {
+                            HStack(spacing: 12) {
+                                Spacer(minLength: 8)
+                                Button {
+                                    editingFavorite = FavoriteRoute(from: "", to: "")
+                                } label: {
+                                    Label("경로 추가", systemImage: "plus")
+                                        .labelStyle(.titleAndIcon)
+                                        .headerPill()
+                                }
+                                .buttonStyle(PressableButtonStyle())
+                                .accessibilityLabel("즐겨찾기에 경로 추가")
                             }
-                            .buttonStyle(PressableButtonStyle())
-                            .accessibilityLabel("즐겨찾기에 경로 추가")
+                            .padding(.leading, CardSlice.padding)
                         }
-                        .padding(.leading, CardSlice.padding)
                     }
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: pulledTicket)
                     .padding(.horizontal, -CardSlice.overhang)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                 } footer: {
-                    if tickets.count > 1 {
-                        Text("승차권을 누르면 그 경로만 꺼내 펼칩니다. 길게 누르면 고치거나 뺄 수 있습니다.").finePrint()
+                    if pulledRoute == nil {
+                        Text("승차권을 누르면 출발 버튼과 자세한 경로가 나옵니다. 길게 누르면 고치거나 뺄 수 있습니다.").finePrint()
                     }
                 }
             } else {
@@ -263,7 +289,8 @@ struct HomeView: View {
                 }
             }
 
-            if !model.recents.isEmpty {
+            // 승차권을 꺼낸 동안에는 그 한 장에만 눈이 가게 나머지를 치운다.
+            if !model.recents.isEmpty && pulledRoute == nil {
                 Section {
                     CardRows {
                         ForEach(model.recents, id: \.self) { station in
@@ -302,7 +329,7 @@ struct HomeView: View {
                 }
             }
 
-            if let notice = dataNotice {
+            if let notice = dataNotice, pulledRoute == nil {
                 Section {
                     CardRows(color: Theme.blockNotice, outlined: Theme.spec.blocksFollowScheme) {
                         NavigationLink(value: Screen.apiKey) {
@@ -394,6 +421,53 @@ struct HomeView: View {
         .padding(.trailing, CardSlice.margin)
         .padding(.top, 6)
         .padding(.bottom, 10)
+    }
+
+    /// 승차권을 꺼낸 동안 헤더 자리에 두는 막대: 닫기와 편집.
+    private func ticketBar(_ route: FavoriteRoute) -> some View {
+        HStack {
+            Button {
+                closeTicket()
+            } label: {
+                Image(systemName: "xmark")
+            }
+            .accessibilityLabel("닫기")
+            Spacer()
+            Button {
+                editingFavorite = route
+            } label: {
+                Image(systemName: "pencil")
+            }
+            .accessibilityLabel("이 경로 편집")
+        }
+        .buttonStyle(CircleIconButtonStyle(size: 44))
+        .padding(.horizontal, CardSlice.margin)
+        .padding(.top, 6)
+        .padding(.bottom, 10)
+    }
+
+    /// 승차권을 꺼낸 동안 검색 칸 자리에 두는 출발 버튼. 내용이 길어도 늘 손 닿는 아래쪽에 있다.
+    private func startBar(_ route: FavoriteRoute) -> some View {
+        let here = model.departure.map { SubwayLine.transferKey($0) == SubwayLine.transferKey(route.from) } ?? false
+        return Button {
+            model.startFavorite(route, autoPick: true)
+            if model.trip != nil {
+                tripSource = route.id
+                // 안내가 끝나 돌아왔을 때는 승차권이 다시 겹쳐져 있게 한다.
+                pulledTicket = nil
+            }
+        } label: {
+            Text(here ? "이 경로로 출발" : "\(route.from)에서 출발")
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(PillButtonStyle(kind: .primary))
+        .disabled(model.previewRoute(for: route) == nil)
+        .accessibilityHint("이 경로로 안내를 시작합니다")
+        .padding(.horizontal, CardSlice.margin)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .background(Theme.canvas)
     }
 
     @ViewBuilder

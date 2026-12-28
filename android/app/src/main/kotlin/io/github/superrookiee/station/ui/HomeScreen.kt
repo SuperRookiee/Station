@@ -103,6 +103,18 @@ fun HomeScreen(model: AppModel, onTicketStart: (Rect) -> Unit) {
     }
     BackHandler(enabled = searching || query.isNotEmpty()) { closeSearch() }
 
+    // 겹쳐 둔 승차권 가운데 꺼낸 경로. 꺼낸 동안에는 홈이 이 한 장과 그 상세만 보인다.
+    var pulled by rememberSaveable { mutableStateOf<String?>(null) }
+    val pulledRoute = model.favorites.firstOrNull { it.id == pulled }
+    // 꺼낸 승차권이 화면에 놓인 자리. 안내 화면이 그 자리에서 펼쳐져 나오게 하는 데 쓴다.
+    var pulledBounds by remember { mutableStateOf(Rect.Zero) }
+    // 꺼낸 승차권을 다시 겹쳐 둔다. 상세에서 켠 간편 알림이 보이지 않는 채로 다음 안내에 남지 않게 지운다.
+    fun closeTicket() {
+        pulled = null
+        model.simpleNextTrip = false
+    }
+    BackHandler(enabled = pulledRoute != null && !active) { closeTicket() }
+
     // 앱을 열 때마다 가까운 역을 출발역으로 잡는다. (설정에서 켜 두고 위치 접근을 허용한 경우에만)
     LifecycleResumeEffect(Unit) {
         model.detectDeparture(userInitiated = false)
@@ -112,7 +124,20 @@ fun HomeScreen(model: AppModel, onTicketStart: (Rect) -> Unit) {
     Column(Modifier.fillMaxSize().background(p.canvas).safeDrawingPadding()) {
         // 위쪽 막대 대신 출발역을 적은 헤더를 둔다. 검색하는 동안에는 치워 결과를 넓게 보인다.
         // 노선도와 내 경로는 손이 닿기 쉬운 아래쪽 검색 칸 옆에, 설정은 헤더의 GPS 옆에 둔다.
-        AnimatedVisibility(!active) { HomeHeader(model) }
+        AnimatedVisibility(!active) {
+            Crossfade(pulledRoute, animationSpec = tween(200), label = "home-header") { route ->
+                if (route != null) {
+                    // 승차권을 꺼낸 동안 헤더 자리에 두는 막대: 닫기와 편집.
+                    Row(Modifier.fillMaxWidth().padding(start = CardMetrics.margin, end = CardMetrics.margin, top = 6.dp, bottom = 10.dp)) {
+                        CircleIconButton(Icons.Close, "닫기", size = 44.dp) { closeTicket() }
+                        Spacer(Modifier.weight(1f))
+                        CircleIconButton(Icons.Edit, "이 경로 편집", size = 44.dp) { model.stack.add(Screen.FavoriteEdit(route.id)) }
+                    }
+                } else {
+                    HomeHeader(model)
+                }
+            }
+        }
         Crossfade(active, Modifier.weight(1f), animationSpec = tween(180), label = "station-search") { showResults ->
             if (showResults) {
                 // 검색 칸에 글자를 넣으면 그 자리에서 도착역을 고른다.
@@ -121,28 +146,45 @@ fun HomeScreen(model: AppModel, onTicketStart: (Rect) -> Unit) {
                     model.prepare(station)
                 }
             } else {
-                pages.SaveableStateProvider("home") { HomeList(model, onTicketStart) }
+                pages.SaveableStateProvider("home") { HomeList(model, pulledRoute, { pulled = it }, { pulledBounds = it }) }
             }
         }
         // 도착역 검색 칸은 손이 닿기 쉬운 화면 아래에 둔다. 자판이 올라오면 그 위로 따라 올라온다.
         // 검색하는 동안에는 옆의 단추를 치워 검색 칸을 넓게 쓴다.
-        Row(
-            Modifier.padding(horizontal = CardMetrics.margin).padding(top = 8.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SearchField(
-                field, "어디로 갈까요?",
-                modifier = Modifier.weight(1f),
-                focusRequester = focus,
-                onFocusChange = { if (it) searching = true },
-                raised = true,
-            )
-            AnimatedVisibility(!active, enter = expandHorizontally(tween(180)), exit = shrinkHorizontally(tween(180))) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CircleIconButton(Icons.Map, "노선도", size = 48.dp) { model.stack.add(Screen.Map) }
-                    // 탑승 기록과 즐겨찾기 경로를 모아 둔 화면으로 간다.
-                    CircleIconButton(Icons.Star, "내 경로", size = 48.dp) { model.stack.add(Screen.Pass) }
+        if (pulledRoute != null) {
+            // 승차권을 꺼낸 동안 검색 칸 자리에 두는 출발 버튼. 내용이 길어도 늘 손 닿는 아래쪽에 있다.
+            val here = model.departure?.let { SubwayLine.transferKey(it) == SubwayLine.transferKey(pulledRoute.from) } ?: false
+            PillButton(
+                if (here) "이 경로로 출발" else "${pulledRoute.from}에서 출발",
+                Modifier.fillMaxWidth().padding(horizontal = CardMetrics.margin).padding(top = 8.dp, bottom = 10.dp),
+                primary = true, enabled = model.previewRoute(pulledRoute) != null,
+            ) {
+                model.startFavorite(pulledRoute, autoPick = true)
+                if (model.trip != null) {
+                    if (!pulledBounds.isEmpty) onTicketStart(pulledBounds)
+                    // 안내가 끝나 돌아왔을 때는 승차권이 다시 겹쳐져 있게 한다.
+                    pulled = null
+                }
+            }
+        } else {
+            Row(
+                Modifier.padding(horizontal = CardMetrics.margin).padding(top = 8.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SearchField(
+                    field, "어디로 갈까요?",
+                    modifier = Modifier.weight(1f),
+                    focusRequester = focus,
+                    onFocusChange = { if (it) searching = true },
+                    raised = true,
+                )
+                AnimatedVisibility(!active, enter = expandHorizontally(tween(180)), exit = shrinkHorizontally(tween(180))) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircleIconButton(Icons.Map, "노선도", size = 48.dp) { model.stack.add(Screen.Map) }
+                        // 탑승 기록과 즐겨찾기 경로를 모아 둔 화면으로 간다.
+                        CircleIconButton(Icons.Star, "내 경로", size = 48.dp) { model.stack.add(Screen.Pass) }
+                    }
                 }
             }
         }
@@ -215,7 +257,7 @@ private fun DepartSheet(model: AppModel, destination: String) {
 }
 
 @Composable
-private fun HomeList(model: AppModel, onTicketStart: (Rect) -> Unit) {
+private fun HomeList(model: AppModel, pulledRoute: FavoriteRoute?, onPull: (String?) -> Unit, onPulledBounds: (Rect) -> Unit) {
     val p = LocalPalette.current
     // 승차권에 적는 시각과, 어느 경로를 승차권으로 올릴지를 정하는 지금 시각. 홈을 켜 둔 채로 있어도 묵지 않게 한다.
     val now by produceState(ZonedDateTime.now()) {
@@ -256,39 +298,34 @@ private fun HomeList(model: AppModel, onTicketStart: (Rect) -> Unit) {
             // 줄로 늘어놓으면 출발과 도착이 작아져 한눈에 읽히지 않으므로, 장마다 큰 역 이름이 보이는 윗부분을 내민다.
             item(key = "tickets") {
                 val tickets = model.favorites.filter { it.id != featured.id } + featured
-                // 겹쳐 둔 승차권 가운데 꺼내 펼친 경로. null이면 모두 겹쳐 둔 상태다.
-                var pulled by rememberSaveable { mutableStateOf<String?>(null) }
-                TicketStack(tickets, pulled, { pulled = it }, Modifier.padding(top = 2.dp, bottom = 6.dp)) { route, full, onClick, clickLabel ->
-                    var bounds by remember { mutableStateOf(Rect.Zero) }
+                TicketStack(tickets, pulledRoute?.id, onPull, Modifier.padding(top = 2.dp, bottom = 6.dp)) { route, onClick, clickLabel ->
                     Ticket(
                         route, model.previewRoute(route), now,
-                        modifier = Modifier.onGloballyPositioned { bounds = it.boundsInRoot() },
+                        modifier = Modifier.onGloballyPositioned { if (route.id == pulledRoute?.id) onPulledBounds(it.boundsInRoot()) },
                         here = model.departure?.let { SubwayLine.transferKey(it) == SubwayLine.transferKey(route.from) } ?: false,
-                        interactive = full,
                         onClick = onClick,
                         onClickLabel = clickLabel,
-                        onStart = {
-                            model.startFavorite(route, autoPick = true)
-                            if (model.trip != null && !bounds.isEmpty) onTicketStart(bounds)
-                        },
                         onEdit = { model.stack.add(Screen.FavoriteEdit(route.id)) },
                         onDelete = { model.deleteFavorite(route) },
                     )
                 }
-                Row(
-                    Modifier.fillMaxWidth().padding(start = CardMetrics.padding, top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Spacer(Modifier.weight(1f))
-                    HeaderPill(
-                        "경로 추가",
-                        Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "즐겨찾기에 경로 추가") { model.stack.add(Screen.FavoriteEdit(null)) },
-                        icon = Icons.Add,
-                    )
-                }
-                if (tickets.size > 1) {
+                if (pulledRoute != null) {
+                    // 꺼낸 승차권 아래에 떠나기 전에 정할 것을 모아 보인다.
+                    TicketDetail(model, pulledRoute, Modifier.padding(top = 8.dp))
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = CardMetrics.padding, top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Spacer(Modifier.weight(1f))
+                        HeaderPill(
+                            "경로 추가",
+                            Modifier.clip(CircleShape).clickable(role = Role.Button, onClickLabel = "즐겨찾기에 경로 추가") { model.stack.add(Screen.FavoriteEdit(null)) },
+                            icon = Icons.Add,
+                        )
+                    }
                     FinePrint(
-                        "승차권을 누르면 그 경로만 꺼내 펼칩니다. 길게 누르면 고치거나 뺄 수 있습니다.",
+                        "승차권을 누르면 출발 버튼과 자세한 경로가 나옵니다. 길게 누르면 고치거나 뺄 수 있습니다.",
                         Modifier.padding(start = CardMetrics.padding, end = CardMetrics.padding, top = 10.dp),
                     )
                 }
@@ -319,7 +356,8 @@ private fun HomeList(model: AppModel, onTicketStart: (Rect) -> Unit) {
             }
         }
 
-        if (model.recents.isNotEmpty()) {
+        // 승차권을 꺼낸 동안에는 그 한 장에만 눈이 가게 나머지를 치운다.
+        if (model.recents.isNotEmpty() && pulledRoute == null) {
             item(key = "recents") {
                 Row(
                     Modifier.fillMaxWidth().padding(start = CardMetrics.padding, top = 22.dp, bottom = 10.dp),
@@ -343,7 +381,7 @@ private fun HomeList(model: AppModel, onTicketStart: (Rect) -> Unit) {
             model.keys.usesSampleKey -> "공개 샘플 키를 쓰고 있어 노선당 열차가 5대까지만 보입니다. 설정에서 개인 API 키를 넣으면 전체 열차가 보입니다."
             else -> null
         }
-        if (notice != null) {
+        if (notice != null && pulledRoute == null) {
             item(key = "notice") {
                 Row(
                     Modifier

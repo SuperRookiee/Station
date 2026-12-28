@@ -16,6 +16,14 @@ struct TicketPeekKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
+/// 승차권 둘레에 두르는 노선 색. 색을 고르게 나눠 놓되, 양 끝 모서리에서는 섞이지 않은 제 색이 보이게 안쪽으로 조금 들여 놓는다.
+func ticketBorder(_ colors: [Color]) -> LinearGradient {
+    let stops = colors.count > 1
+        ? colors.enumerated().map { Gradient.Stop(color: $1, location: 0.15 + 0.7 * CGFloat($0) / CGFloat(colors.count - 1)) }
+        : colors.map { Gradient.Stop(color: $0, location: 0) }
+    return LinearGradient(stops: stops, startPoint: .leading, endPoint: .trailing)
+}
+
 /// 승차권 모양의 색 판. 점선 위쪽(`top`)과 떼어 내는 쪽(`stub`)으로 나뉘고, 점선 양 끝은 반원으로 파여 있다.
 /// 홈의 즐겨찾기와 안내 화면의 맨 위 카드가 같은 모양을 쓴다.
 struct TicketCard<Top: View, Stub: View>: View {
@@ -57,14 +65,6 @@ struct TicketCard<Top: View, Stub: View>: View {
         .cardShadow()
     }
 
-    /// 색을 고르게 나눠 놓되, 양 끝 모서리에서는 섞이지 않은 제 색이 보이게 안쪽으로 조금 들여 놓는다.
-    private static func stops(_ colors: [Color]) -> [Gradient.Stop] {
-        guard colors.count > 1 else { return colors.map { Gradient.Stop(color: $0, location: 0) } }
-        return colors.enumerated().map { index, color in
-            Gradient.Stop(color: color, location: 0.15 + 0.7 * CGFloat(index) / CGFloat(colors.count - 1))
-        }
-    }
-
     private func piece(notchOnTop: Bool) -> some View {
         let shape = TicketPiece(notchOnTop: notchOnTop, radius: Theme.radiusLarge, notch: Self.notch)
         return shape.fill(color)
@@ -73,7 +73,7 @@ struct TicketCard<Top: View, Stub: View>: View {
                     // 승차권이 모두 같은 색이라 겹쳐 두면 가려내기 어려우므로, 타는 노선의 색을 둘레에 가늘게 두른다.
                     // 선을 두 배로 그은 뒤 모양대로 잘라 안쪽 절반만 남긴다. 두 조각이 맞닿는 점선 자리에는 긋지 않는다.
                     TicketPiece(notchOnTop: notchOnTop, radius: Theme.radiusLarge, notch: Self.notch, open: true)
-                        .stroke(LinearGradient(stops: Self.stops(border), startPoint: .leading, endPoint: .trailing), lineWidth: 5)
+                        .stroke(ticketBorder(border), lineWidth: 5)
                         .clipShape(shape)
                 } else if Theme.spec.blocksFollowScheme && scheme == .dark {
                     // 색 판이 화면 모드를 따르는 테마는 어두운 화면에서 바탕과 붙어 보이므로 가는 선을 두른다.
@@ -165,7 +165,8 @@ struct TicketEndpoints: View {
 }
 
 /// 홈의 승차권: 즐겨찾기 경로 하나. 이 화면의 색 판이다.
-/// 점선 아래의 떼어 내는 쪽에는 출발 버튼을 둔다. 시각은 역 사이 운행 시간으로 어림한 것이라 조회 횟수를 쓰지 않는다.
+/// 겹쳐 두는 카드라 버튼을 올리지 않는다. 누르면 이 한 장만 남고, 출발 버튼과 자세한 내용은 그 아래에 나온다.
+/// 시각은 역 사이 운행 시간으로 어림한 것이라 조회 횟수를 쓰지 않는다.
 struct TicketView: View {
     let route: FavoriteRoute
     /// 이 경로로 떠나면 고르게 될 경로. 찾지 못했으면 nil.
@@ -173,52 +174,53 @@ struct TicketView: View {
     let now: Date
     /// 홈 헤더에 적힌 지금 출발역에서 떠나는 경로인지. 그러면 딱지를 붙여, 헤더의 역과 승차권의 역이 같은 곳임을 알린다.
     var here = false
-    let start: () -> Void
-    let edit: () -> Void
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        TicketCard(border: lines.map(\.badgeColor)) {
-            VStack(alignment: .leading, spacing: 16) {
-                // 항공권의 편명 줄에 해당한다: 타는 노선들과, 경유역·알림 시각.
-                HStack(spacing: 4) {
-                    ForEach(lines) { LineBadge(line: $0, compact: true) }
-                    if here {
-                        Text("여기서 출발")
-                            .transition(.opacity)
-                            .font(Theme.font(.caption2).weight(.semibold))
-                            .foregroundStyle(Theme.onBlock)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(Theme.onBlock.opacity(0.12), in: Capsule())
-                            .padding(.leading, 2)
-                            .fixedSize()
-                    }
-                    Spacer(minLength: 8)
-                    if let detail = route.detail {
-                        Text(detail).eyebrow().lineLimit(1).minimumScaleFactor(0.8)
-                    }
+        let shape = RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous)
+        VStack(alignment: .leading, spacing: 16) {
+            // 항공권의 편명 줄에 해당한다: 타는 노선들과, 경유역·알림 시각.
+            HStack(spacing: 4) {
+                ForEach(lines) { LineBadge(line: $0, compact: true) }
+                if here {
+                    Text("여기서 출발")
+                        .transition(.opacity)
+                        .font(Theme.font(.caption2).weight(.semibold))
+                        .foregroundStyle(Theme.onBlock)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Theme.onBlock.opacity(0.12), in: Capsule())
+                        .padding(.leading, 2)
+                        .fixedSize()
                 }
-                TicketEndpoints(from: route.from, to: route.to, fromNote: "지금", toNote: arrival,
-                                above: option.map { "약 \($0.minutes)분" }, below: option?.transferText)
+                Spacer(minLength: 8)
+                if let detail = route.detail {
+                    Text(detail).eyebrow().lineLimit(1).minimumScaleFactor(0.8)
+                }
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(spoken)
-        } stub: {
-            HStack(spacing: 10) {
-                Button(action: start) {
-                    Text(here ? "이 경로로 출발" : "\(route.from)에서 출발")
-                        .minimumScaleFactor(0.8).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(TicketButtonStyle())
-                .disabled(option == nil)
-                .accessibilityHint("이 경로로 안내를 시작합니다")
-                Button(action: edit) {
-                    Image(systemName: "pencil")
-                }
-                .buttonStyle(CircleIconButtonStyle(size: 44, onBlock: true))
-                .accessibilityLabel("이 경로 편집")
+            TicketEndpoints(from: route.from, to: route.to, fromNote: "지금", toNote: arrival,
+                            above: option.map { "약 \($0.minutes)분" }, below: option?.transferText)
+        }
+        .padding(.horizontal, CardSlice.padding)
+        .padding(.top, 18)
+        .padding(.bottom, 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.blockRoute, in: shape)
+        .overlay {
+            if !lines.isEmpty {
+                // 승차권이 모두 같은 색이라 겹쳐 두면 가려내기 어려우므로, 타는 노선의 색을 둘레에 가늘게 두른다.
+                shape.strokeBorder(ticketBorder(lines.map(\.badgeColor)), lineWidth: 2.5)
+            } else if Theme.spec.blocksFollowScheme && scheme == .dark {
+                // 색 판이 화면 모드를 따르는 테마는 어두운 화면에서 바탕과 붙어 보이므로 가는 선을 두른다.
+                shape.strokeBorder(Theme.hairline, lineWidth: 1)
             }
         }
+        .coordinateSpace(name: ticketSpace)
+        .onBlock()
+        .compositingGroup()
+        .cardShadow()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
     }
 
     private var lines: [SubwayLine] {
@@ -276,25 +278,6 @@ struct TicketBarcode: View {
             }
         }
         .accessibilityHidden(true)
-    }
-}
-
-/// 승차권 위의 버튼. 색 판 위에서는 글씨 색 바탕의 알약이 어느 테마에서나 가장 또렷하다.
-private struct TicketButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-    /// 테마가 바뀌면 다시 그리도록 읽어 둔다.
-    @Environment(\.themeStyle) private var themeStyle
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(Theme.font(.body).weight(.semibold))
-            .foregroundStyle(Theme.blockRoute)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-            .background(Theme.onBlock, in: Capsule())
-            .pressFeedback(configuration.isPressed, wash: Theme.blockRoute, in: Capsule())
-            .opacity(isEnabled ? 1 : 0.4)
-            .contentShape(Capsule())
     }
 }
 

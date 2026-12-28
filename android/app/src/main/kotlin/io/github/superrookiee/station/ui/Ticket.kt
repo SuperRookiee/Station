@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -178,8 +179,8 @@ fun TicketEndpoints(
 }
 
 // 홈의 승차권: 즐겨찾기 경로 하나. 이 화면의 색 판이다.
-// 점선 아래의 떼어 내는 쪽에는 출발 버튼을 둔다. 시각은 역 사이 운행 시간으로 어림한 것이라 조회 횟수를 쓰지 않는다.
-// 길게 누르면 고치거나 뺄 수 있다.
+// 겹쳐 두는 카드라 버튼을 올리지 않는다. 누르면 이 한 장만 남고, 출발 버튼과 자세한 내용은 그 아래에 나온다.
+// 시각은 역 사이 운행 시간으로 어림한 것이라 조회 횟수를 쓰지 않는다. 길게 누르면 고치거나 뺄 수 있다.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Ticket(
@@ -190,12 +191,9 @@ fun Ticket(
     modifier: Modifier = Modifier,
     // 홈 헤더에 적힌 지금 출발역에서 떠나는 경로인지. 그러면 딱지를 붙여, 헤더의 역과 승차권의 역이 같은 곳임을 알린다.
     here: Boolean = false,
-    // 겹쳐 둔 묶음 안에서 가려진 장이면 false다. 그러면 안의 버튼이 눌리지 않는다.
-    interactive: Boolean = true,
     // 장을 눌렀을 때 할 일과 그 설명. 겹쳐 둔 묶음에서 장을 꺼내고 넣는 데 쓴다.
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
-    onStart: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -208,51 +206,53 @@ fun Ticket(
     } else {
         "${route.from}에서 ${route.to}, 경로를 찾지 못했습니다"
     }
+    val lines = option?.legs?.map { it.line }?.distinctBy { it.name } ?: emptyList()
+    val shape = RoundedCornerShape(p.radiusLarge)
     Box(modifier) {
-        TicketCard(
-            Modifier.combinedClickable(
-                interactionSource = null, indication = null,
-                onLongClickLabel = "더 보기", onLongClick = { menu = true },
-                onClickLabel = onClickLabel, onClick = { onClick?.invoke() },
-            ),
-            border = option?.legs?.map { it.line }?.distinctBy { it.name }?.map { rgb(it.hex) } ?: emptyList(),
-            top = {
-                Column(Modifier.clearAndSetSemantics { contentDescription = spoken }, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    // 항공권의 편명 줄에 해당한다: 타는 노선들과, 경유역·알림 시각.
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        option?.legs?.map { it.line }?.distinctBy { it.name }?.forEach { LineBadge(it, compact = true) }
-                        androidx.compose.animation.AnimatedVisibility(visible = here) {
-                            Label(
-                                "여기서 출발", TextSize.caption2, FontWeight.SemiBold, p.onBlock, maxLines = 1,
-                                modifier = Modifier.padding(start = 2.dp).clip(CircleShape).background(p.onBlock.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 3.dp),
-                            )
-                        }
-                        Spacer(Modifier.weight(1f))
-                        route.detail?.let { Eyebrow(it, color = p.onBlock) }
-                    }
-                    TicketEndpoints(route.from, route.to, "지금", arrival, option?.let { "약 ${it.minutes}분" }, option?.transferText)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .shadow(if (p.dark) 0.dp else 3.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.35f))
+                .clip(shape)
+                .background(p.blockRoute)
+                .then(
+                    when {
+                        // 승차권이 모두 같은 색이라 겹쳐 두면 가려내기 어려우므로, 타는 노선의 색을 둘레에 가늘게 두른다.
+                        // 양 끝 모서리에서는 섞이지 않은 제 색이 보이게 안쪽으로 조금 들여 놓는다.
+                        lines.size > 1 -> Modifier.border(
+                            2.5.dp,
+                            Brush.horizontalGradient(*lines.mapIndexed { i, line -> (0.15f + 0.7f * i / (lines.size - 1)) to rgb(line.hex) }.toTypedArray()),
+                            shape,
+                        )
+                        lines.size == 1 -> Modifier.border(2.5.dp, rgb(lines[0].hex), shape)
+                        // 색 판이 화면 모드를 따르는 테마는 어두운 화면에서 바탕과 붙어 보이므로 가는 선을 두른다.
+                        p.blocksFollowScheme && p.dark -> Modifier.border(1.dp, p.hairline, shape)
+                        else -> Modifier
+                    },
+                )
+                .combinedClickable(
+                    interactionSource = null, indication = null,
+                    onLongClickLabel = "더 보기", onLongClick = { menu = true },
+                    onClickLabel = onClickLabel, onClick = { onClick?.invoke() },
+                )
+                .padding(start = CardMetrics.padding, end = CardMetrics.padding, top = 18.dp, bottom = 20.dp)
+                .clearAndSetSemantics { contentDescription = spoken },
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // 항공권의 편명 줄에 해당한다: 타는 노선들과, 경유역·알림 시각.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                lines.forEach { LineBadge(it, compact = true) }
+                androidx.compose.animation.AnimatedVisibility(visible = here) {
+                    Label(
+                        "여기서 출발", TextSize.caption2, FontWeight.SemiBold, p.onBlock, maxLines = 1,
+                        modifier = Modifier.padding(start = 2.dp).clip(CircleShape).background(p.onBlock.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
                 }
-            },
-            stub = {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // 색 판 위에서는 글씨 색 바탕의 알약이 어느 테마에서나 가장 또렷하다.
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .heightIn(min = 46.dp)
-                            .clip(CircleShape)
-                            .background(p.onBlock)
-                            .pressClickable(wash = p.blockRoute, enabled = option != null && interactive, onClickLabel = "이 경로로 안내를 시작합니다", onClick = onStart)
-                            .alpha(if (option != null) 1f else 0.4f)
-                            .padding(horizontal = 20.dp, vertical = 11.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Label(if (here) "이 경로로 출발" else "${route.from}에서 출발", TextSize.body, FontWeight.SemiBold, p.blockRoute)
-                    }
-                    CircleIconButton(Icons.Edit, "이 경로 편집", size = 44.dp, onBlock = true, onClick = { if (interactive) onEdit() })
-                }
-            },
-        )
+                Spacer(Modifier.weight(1f))
+                route.detail?.let { Eyebrow(it, color = p.onBlock) }
+            }
+            TicketEndpoints(route.from, route.to, "지금", arrival, option?.let { "약 ${it.minutes}분" }, option?.transferText)
+        }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Label("편집") }, onClick = { menu = false; onEdit() })
             DropdownMenuItem(text = { Label("즐겨찾기에서 빼기") }, onClick = { menu = false; onDelete() })
