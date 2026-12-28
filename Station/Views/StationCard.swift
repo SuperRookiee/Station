@@ -141,8 +141,16 @@ struct StationSearchView: View {
     @State private var query = ""
     @State private var searching = false
 
+    /// 역을 골랐을 때. 검색 칸을 먼저 닫고, 그 다음 차례에 넘긴다.
+    /// 검색 칸과 자판이 열린 채로, 또는 닫는 것과 한꺼번에 이 화면이 내려가면
+    /// 돌아간 화면에 검색 칸이 남거나, 숨겨 둔 위쪽 막대가 되살아나 그 자리가 비어 보인다.
+    private func choose(_ station: String) {
+        searching = false
+        Task { @MainActor in onSelect(station) }
+    }
+
     var body: some View {
-        StationResults(query: query, exclude: exclude, onSelect: onSelect)
+        StationResults(query: query, exclude: exclude, onSelect: choose)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, isPresented: $searching, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
@@ -150,7 +158,7 @@ struct StationSearchView: View {
             .onSubmit(of: .search) {
                 // 결과가 하나뿐이면 바로 고른다.
                 let results = StationDirectory.search(query).filter { $0.name != exclude }
-                if results.count == 1 { onSelect(results[0].name) }
+                if results.count == 1 { choose(results[0].name) }
             }
             .task {
                 // 화면이 다 뜬 뒤에 검색 칸을 열어야 자판이 올라온다.
