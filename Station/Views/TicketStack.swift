@@ -36,8 +36,12 @@ struct TicketStack<Card: View>: View {
             ForEach(Array(routes.enumerated()), id: \.element.id) { index, route in
                 let shown = active == nil || route.id == active
                 card(route)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[route.id] = $0 }
-                    .onPreferenceChange(TicketPeekKey.self) { nameEnds[route.id] = $0 }
+                    // 장의 높이는 묶음이 내준 높이와 상관없이 제 내용만으로 정해지게 한다.
+                    // 묶음의 높이는 잰 장 높이로 정하는데, 장이 그 높이를 다시 받아 화소 단위로 맞추면
+                    // 높이가 146과 146.33 사이를 오가며 서로를 끝없이 다시 그리게 해서 화면이 멈춘다.
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { Self.note($0, for: route.id, in: &heights) }
+                    .onPreferenceChange(TicketPeekKey.self) { Self.note($0, for: route.id, in: &nameEnds) }
                     .contentShape(Rectangle())
                     .onTapGesture {
                         // 출발하면서 자동으로 접히는 경우에는 출발 버튼의 진동만 남긴다.
@@ -61,6 +65,13 @@ struct TicketStack<Card: View>: View {
         }
         .frame(height: total, alignment: .top)
         .animation(motion, value: active)
+    }
+
+    /// 잰 값을 적는다. 한 포인트도 안 되는 차이는 화소에 맞추다 생긴 것이라 적지 않는다.
+    /// (그런 차이까지 따라가면 잰 값이 배치를 바꾸고 배치가 다시 잰 값을 바꾸는 일이 되풀이될 수 있다.)
+    private static func note(_ value: CGFloat, for id: String, in measured: inout [String: CGFloat]) {
+        if let known = measured[id], abs(known - value) < 1 { return }
+        measured[id] = value
     }
 
     private func height(of id: String?) -> CGFloat {
