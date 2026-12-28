@@ -7,6 +7,8 @@ struct TicketDetail: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppModel.self) private var model
     @State private var expanded = false
+    /// 펼친 구간의 글이 드러났는지. 높이와 따로 움직인다.
+    @State private var legsShown = false
     @State private var revealed = false
 
     var body: some View {
@@ -24,9 +26,11 @@ struct TicketDetail: View {
             if let chosen, let first = chosen.legs.first {
                 VStack(spacing: 0) {
                     Button {
-                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
-                            expanded.toggle()
-                        }
+                        // 줄의 높이는 움직임 없이 바꾼다. 높이를 움직이면 목록이 줄 전체를 다시 놓으면서 위의 승차권까지 흔들린다.
+                        // 대신 펼친 구간의 글만 흐렸다가 드러낸다.
+                        expanded.toggle()
+                        legsShown = false
+                        if expanded { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) { legsShown = true } }
                     } label: {
                         HStack(spacing: 8) {
                             LineBadge(line: first.line)
@@ -37,6 +41,7 @@ struct TicketDetail: View {
                             Image(systemName: "chevron.down")
                                 .font(Theme.font(.footnote).weight(.semibold))
                                 .rotationEffect(.degrees(expanded ? 180 : 0))
+                                .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: expanded)
                         }
                         .foregroundStyle(Theme.ink)
                         .padding(.vertical, 14)
@@ -60,6 +65,7 @@ struct TicketDetail: View {
                             .foregroundStyle(Theme.ink)
                             .padding(.vertical, 11)
                             .accessibilityElement(children: .combine)
+                            .opacity(legsShown ? 1 : 0)
                         }
                     }
                 }
