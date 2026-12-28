@@ -2,6 +2,7 @@ import SwiftUI
 
 /// 전체 노선도. 2호선을 원으로 두고 나머지 노선을 가로·세로·대각선으로 이은 도식이다 (실제 위치가 아니다).
 /// 끌어서 옮기고, 두 손가락이나 단추로 확대하며, 역을 누르면 그 역까지 안내를 시작할 수 있다.
+/// 역이 어디 있는지 모르면 위쪽의 찾기 단추로 이름을 넣어 그 역으로 간다.
 struct NetworkMapView: View {
     let prepare: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -22,6 +23,8 @@ struct NetworkMapView: View {
     /// 누른 역
     @State private var selected: String?
     @State private var zoomTask: Task<Void, Never>?
+    /// 역 이름으로 찾는 화면을 올렸는지
+    @State private var searching = false
     private let map = NetworkMap.shared
 
     private static let startScale: CGFloat = 30   // 화면 너비에 역 열세 개쯤
@@ -61,7 +64,7 @@ struct NetworkMapView: View {
             .simultaneousGesture(tapGesture(in: geo.size))
             .accessibilityElement()
             .accessibilityLabel("지하철 노선도")
-            .accessibilityHint("끌어서 옮기고 두 손가락으로 벌려 확대합니다. 역 이름으로 찾으려면 홈의 검색을 쓰세요.")
+            .accessibilityHint("끌어서 옮기고 두 손가락으로 벌려 확대합니다. 역 이름으로 찾으려면 위쪽의 역 찾기 단추를 쓰세요.")
             .overlay(alignment: .bottomTrailing) { controls(in: geo.size) }
             .onAppear {
                 if scale == 0 { showDeparture(in: geo.size) }
@@ -74,6 +77,27 @@ struct NetworkMapView: View {
         .onDisappear { zoomTask?.cancel() }
         .navigationTitle("노선도")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { searching = true } label: { Image(systemName: "magnifyingglass") }
+                    .foregroundStyle(Theme.ink)
+                    .accessibilityLabel("역 찾기")
+            }
+        }
+        .sheet(isPresented: $searching) {
+            NavigationStack {
+                StationSearchView(title: "역 찾기", prompt: "역 이름 또는 초성") { station in
+                    searching = false
+                    show(station)
+                }
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("닫기") { searching = false }.barButtonText()
+                    }
+                }
+            }
+            .preferredColorScheme(model.settings.colorScheme)
+        }
     }
 
     // MARK: 그리기
@@ -288,6 +312,19 @@ struct NetworkMapView: View {
         zoomTask?.cancel()
         focus = model.departure.flatMap(map.stop(named:))?.point ?? .zero
         scale = clamped(scale: max(scale, Self.startScale), in: size)
+    }
+
+    /// 이름으로 찾은 역을 가운데에 놓고 누른 것으로 한다.
+    private func show(_ station: String) {
+        // 노선마다 이름이 다른 환승역은 노선도에 적힌 이름으로 찾는다.
+        guard let stop = map.stop(named: station) ?? map.stops.first(where: { SubwayLine.transferKey($0.name) == SubwayLine.transferKey(station) }) else { return }
+        zoomTask?.cancel()
+        // 강조한 노선에 없는 역이면 강조를 풀어야 그 역의 점이 보인다.
+        if let highlighted, !stop.lines.contains(where: { $0.name == highlighted }) { self.highlighted = nil }
+        focus = stop.point
+        // 멀리서 보던 중이면 역 이름이 읽힐 만큼 당긴다.
+        scale = min(max(scale, Self.startScale), Self.maxScale)
+        selected = stop.name
     }
 
     private func showAll(in size: CGSize) {

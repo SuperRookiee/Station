@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -195,7 +196,7 @@ fun TopBar(title: String, onBack: () -> Unit, backLabel: String? = null, trailin
 
 // 막대에 놓는 글씨 단추 (취소, 저장 등)
 @Composable
-fun BarButton(text: String, enabled: Boolean = true, strong: Boolean = false, onClick: () -> Unit) {
+fun BarButton(text: String, enabled: Boolean = true, strong: Boolean = false, color: Color = LocalPalette.current.ink, onClick: () -> Unit) {
     val p = LocalPalette.current
     Box(
         Modifier
@@ -207,7 +208,7 @@ fun BarButton(text: String, enabled: Boolean = true, strong: Boolean = false, on
         contentAlignment = Alignment.Center,
     ) {
         // 테마의 강조색은 옅은 바탕 위에서 흐려 보이므로, 본문과 같은 글씨 색으로 굵게 적는다.
-        Label(text, TextSize.callout, FontWeight.SemiBold, if (enabled) p.ink else p.hairline, maxLines = 1)
+        Label(text, TextSize.callout, FontWeight.SemiBold, if (enabled) color else p.hairline, maxLines = 1)
     }
 }
 
@@ -219,6 +220,8 @@ fun StationSearchScreen(
     model: AppModel,
     exclude: String? = null,
     onBack: () -> Unit,
+    // 위쪽 막대 오른쪽에 놓는 단추
+    trailing: @Composable () -> Unit = {},
     onSelect: (String) -> Unit,
 ) {
     val p = LocalPalette.current
@@ -229,7 +232,7 @@ fun StationSearchScreen(
     LaunchedEffect(Unit) { focus.requestFocus() }
 
     Column(Modifier.fillMaxSize().background(p.canvas).safeDrawingPadding()) {
-        TopBar(title, onBack)
+        TopBar(title, onBack, trailing = trailing)
         SearchField(
             field, prompt,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),

@@ -70,7 +70,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.activity.compose.BackHandler
+import io.github.superrookiee.station.AppModel
 import io.github.superrookiee.station.model.NetworkMap
+import io.github.superrookiee.station.model.SubwayLine
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -90,8 +93,10 @@ private const val ALL_LABELS_SCALE = 20f
 
 // 전체 노선도. 2호선을 원으로 두고 나머지 노선을 가로·세로·대각선으로 이은 도식이다 (실제 위치가 아니다).
 // 끌어서 옮기고, 두 손가락이나 단추로 확대하며, 역을 누르면 그 역까지 안내를 시작할 수 있다.
+// 역이 어디 있는지 모르면 위쪽의 찾기 단추로 이름을 넣어 그 역으로 간다.
 @Composable
 fun NetworkMapScreen(
+    model: AppModel,
     // 지금 정해 둔 출발역 (지도에서 강조)
     departure: String?,
     // 역을 출발역으로
@@ -122,8 +127,19 @@ fun NetworkMapScreen(
     val measurer = rememberTextMeasurer(cacheSize = 0)
     val painter = remember(map, measurer, labelStyle, leadStyle) { MapPainter(map, measurer, labelStyle, leadStyle) }
 
+    // 역 이름으로 찾는 화면을 올렸는지. 고르면 그 역을 가운데에 놓고 누른 것으로 한다.
+    var searching by rememberSaveable { mutableStateOf(false) }
+    if (searching) {
+        BackHandler { searching = false }
+        StationSearchScreen("역 찾기", "역 이름 또는 초성", model, onBack = { searching = false }) {
+            searching = false
+            view.show(it)
+        }
+        return
+    }
+
     Column(Modifier.fillMaxSize().background(p.canvas).safeDrawingPadding()) {
-        TopBar("노선도", onBack)
+        TopBar("노선도", onBack) { CircleIconButton(Icons.Search, "역 찾기", size = 42.dp) { searching = true } }
         LineChips(map, view)
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
             Canvas(
@@ -152,7 +168,7 @@ fun NetworkMapScreen(
                     }
                     .semantics {
                         contentDescription =
-                            "지하철 노선도. 끌어서 옮기고 두 손가락으로 벌려 확대합니다. 역 이름으로 찾으려면 홈의 검색을 쓰세요."
+                            "지하철 노선도. 끌어서 옮기고 두 손가락으로 벌려 확대합니다. 역 이름으로 찾으려면 위쪽의 역 찾기 단추를 쓰세요."
                     },
             ) {
                 // 배율과 자리는 여기서 읽는다. 그래야 옮기거나 확대할 때 화면을 다시 짜지 않고 그림만 다시 그린다.
@@ -257,6 +273,21 @@ private class MapViewState(
         focusX = point?.x?.toFloat() ?: 0f
         focusY = point?.y?.toFloat() ?: 0f
         scale = clamped(max(scale, START_SCALE))
+    }
+
+    // 이름으로 찾은 역을 가운데에 놓고 누른 것으로 한다.
+    fun show(station: String) {
+        // 노선마다 이름이 다른 환승역은 노선도에 적힌 이름으로 찾는다.
+        val key = SubwayLine.transferKey(station)
+        val stop = map.stop(station) ?: map.stops.firstOrNull { SubwayLine.transferKey(it.name) == key } ?: return
+        zoomJob?.cancel()
+        // 강조한 노선에 없는 역이면 강조를 풀어야 그 역의 점이 보인다.
+        highlighted?.let { if (!stop.serves(it)) highlighted = null }
+        focusX = stop.point.x.toFloat()
+        focusY = stop.point.y.toFloat()
+        // 멀리서 보던 중이면 역 이름이 읽힐 만큼 당긴다.
+        scale = min(max(scale, START_SCALE), MAX_SCALE)
+        selected = stop.name
     }
 
     fun showAll() {

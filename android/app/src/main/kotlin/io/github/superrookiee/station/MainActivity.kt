@@ -21,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import io.github.superrookiee.station.ui.ApiKeyScreen
+import io.github.superrookiee.station.ui.BarButton
 import io.github.superrookiee.station.ui.FavoriteEditScreen
 import io.github.superrookiee.station.ui.HomeScreen
 import io.github.superrookiee.station.ui.PassScreen
@@ -102,6 +103,15 @@ private fun App(model: AppModel) {
                         model.chooseDeparture(it)
                         back()
                     }
+                    // 헤더를 눌러 들어온 길은 가장 짧게 둔다. 역을 고르면 출발 준비 시트를 거치지 않고 바로 안내를 시작한다.
+                    Screen.SearchPurpose.DESTINATION -> StationSearchScreen(
+                        model.departure?.let { "${it}에서" } ?: "도착역", "도착역 이름 또는 초성", model,
+                        exclude = model.departure, onBack = back,
+                        trailing = { BarButton("출발역 변경") { model.stack.add(Screen.Search(Screen.SearchPurpose.DEPARTURE)) } },
+                    ) {
+                        back()
+                        model.startTrip(it)
+                    }
                     Screen.SearchPurpose.VIA -> StationSearchScreen("경유역", "거쳐 갈 역 이름 또는 초성", model, exclude = model.departure, onBack = back) {
                         model.via = it
                         back()
@@ -113,6 +123,7 @@ private fun App(model: AppModel) {
                 Screen.ApiKey -> ApiKeyScreen(model, onBack = back)
                 is Screen.FavoriteEdit -> FavoriteEditScreen(model, screen.id, onClose = back)
                 Screen.Map -> NetworkMapScreen(
+                    model = model,
                     departure = model.departure,
                     onSetDeparture = { model.chooseDeparture(it) },
                     onStartTrip = {

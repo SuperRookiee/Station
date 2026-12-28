@@ -1,6 +1,7 @@
 package io.github.superrookiee.station.ui
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,16 +10,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.superrookiee.station.AppModel
 import io.github.superrookiee.station.model.FavoriteRoute
+import io.github.superrookiee.station.model.RouteOption
 import io.github.superrookiee.station.model.RoutePlanner
 
 // 꺼낸 승차권 아래에 펼치는 상세: 어느 경로로 갈지 고르고, 타는 구간을 보고, 간편 알림을 켠다.
@@ -29,53 +39,49 @@ fun TicketDetail(model: AppModel, route: FavoriteRoute, modifier: Modifier = Mod
     // 이 승차권으로 고를 수 있는 경로들. 경로 찾기는 가볍지 않아서 승차권을 꺼낼 때 한 번만 한다.
     val options = remember(route.id, route.from, route.to, route.via) { RoutePlanner.options(route.from, route.to, route.via) }
     val chosen = model.previewRoute(route)
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // 고를 것이 하나뿐이어도 어떤 기준의 경로인지 보이게 그대로 적는다.
-        if (options.isNotEmpty()) {
-            Section("경로") {
-                options.forEachIndexed { index, option ->
-                    if (index > 0) Rule()
-                    val on = option.kind == chosen?.kind
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            // 경로 기준은 앱 전체의 설정이라, 여기서 고르면 다른 승차권에도 같은 기준이 쓰인다.
-                            .pressClickable(wash = p.ink, onClickLabel = "이 경로로 고르기") { model.settings.routePreference = option.kind }
-                            .semantics(mergeDescendants = true) { selected = on }
-                            .padding(horizontal = 16.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Label(option.kind.title, TextSize.subheadline, FontWeight.SemiBold)
-                            Label("약 ${option.minutes}분 · ${option.transferText}", TextSize.footnote)
-                        }
-                        SelectionMark(on, inactive = p.ink)
-                    }
-                }
-            }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (options.size > 1) {
+            RouteChoices(options, chosen?.kind) { model.chooseFavoriteRoute(route, it) }
         }
 
-        if (chosen != null) {
-            Section("타는 구간") {
-                chosen.legs.forEachIndexed { index, leg ->
-                    if (index > 0) Rule()
-                    Row(
-                        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        LineBadge(leg.line)
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Label("${leg.boardName} → ${leg.destName}", TextSize.subheadline, FontWeight.SemiBold)
-                            val minutes = maxOf(1, Math.round(leg.arrivalSeconds(leg.stops) / 60).toInt())
-                            Label(
-                                "${leg.stops}개 역 · 약 ${minutes}분" + if (index < chosen.legs.lastIndex) " · ${leg.destName}에서 환승" else "",
-                                TextSize.footnote,
-                            )
+        val first = chosen?.legs?.firstOrNull()
+        if (first != null) {
+            var expanded by remember(route.id) { mutableStateOf(false) }
+            val rotation by animateFloatAsState(if (expanded) -90f else 90f, label = "구간 상세")
+            Column(Modifier.fillMaxWidth().animateContentSize()) {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .pressClickable(p.ink) { expanded = !expanded }
+                        .semantics(mergeDescendants = true) { stateDescription = if (expanded) "펼쳐짐" else "접힘" }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LineBadge(first.line)
+                    Label(first.line.label(first.increasing, first.board), TextSize.subheadline, FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Label("구간 상세", TextSize.footnote)
+                    Box(Modifier.rotate(rotation)) { Chevron() }
+                }
+                if (expanded) {
+                    chosen.legs.forEachIndexed { index, leg ->
+                        Rule()
+                        Row(
+                            Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            LineBadge(leg.line)
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                val transfer = if (index < chosen.legs.lastIndex) " 환승" else ""
+                                Label("${leg.boardName} → ${leg.destName}$transfer", TextSize.subheadline, FontWeight.SemiBold)
+                                val minutes = maxOf(1, Math.round(leg.arrivalSeconds(leg.stops) / 60).toInt())
+                                Label("${leg.stops}개 역 · 약 ${minutes}분", TextSize.footnote)
+                            }
                         }
                     }
                 }
             }
+            Rule()
         } else {
             Label(
                 "이 경로는 찾지 못했습니다. 편집에서 역을 바꿔 보세요.", TextSize.subheadline,
@@ -84,12 +90,12 @@ fun TicketDetail(model: AppModel, route: FavoriteRoute, modifier: Modifier = Mod
         }
 
         Column(Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth().card().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Label("간편 알림", TextSize.subheadline, FontWeight.Medium, modifier = Modifier.weight(1f))
                 AppSwitch(model.simpleNextTrip, { model.simpleNextTrip = it })
             }
             if (model.simpleNextTrip) {
-                FinePrint("열차를 조회하지 않습니다. 탑승 후 ‘지금 출발’을 누르면 역간 운행 시간으로 알립니다.", Modifier.padding(horizontal = 4.dp))
+                FinePrint("실시간 조회 없이 예상 시간에 알립니다. 탑승 후 ‘지금 출발’을 누르세요.", Modifier.padding(horizontal = 4.dp))
             }
         }
     }
@@ -100,11 +106,32 @@ private fun Rule() {
     Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(1.dp).background(LocalPalette.current.hairline))
 }
 
-// 작은 제목을 단 칸 하나
 @Composable
-private fun Section(title: String, rows: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().card().padding(bottom = 4.dp)) {
-        Eyebrow(title, Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 2.dp))
-        rows()
+fun RouteChoices(options: List<RouteOption>, selected: RouteOption.Kind?, choose: (RouteOption.Kind) -> Unit) {
+    if (LocalDensity.current.fontScale > 1.35f) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { RouteChoice(it, it.kind == selected, Modifier.fillMaxWidth(), choose) }
+        }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { RouteChoice(it, it.kind == selected, Modifier.weight(1f), choose) }
+        }
+    }
+}
+
+@Composable
+private fun RouteChoice(option: RouteOption, on: Boolean, modifier: Modifier, choose: (RouteOption.Kind) -> Unit) {
+    val p = LocalPalette.current
+    val ink = if (on) p.onInk else p.ink
+    Column(
+        modifier.clip(CircleShape).background(if (on) p.ink else p.surfaceSoft)
+            .pressClickable(ink, onClickLabel = option.kind.title) { choose(option.kind) }
+            .semantics(mergeDescendants = true) { selected = on }
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Label("${option.minutes}분", TextSize.title2, FontWeight.Bold, ink)
+        Label(option.transferText, TextSize.subheadline, FontWeight.Medium, ink)
     }
 }

@@ -42,7 +42,7 @@ import org.json.JSONObject
 
 // 홈 위에 쌓이는 화면
 sealed interface Screen {
-    enum class SearchPurpose { DEPARTURE, VIA }
+    enum class SearchPurpose { DEPARTURE, DESTINATION, VIA }
 
     data class Search(val purpose: SearchPurpose) : Screen
     data object Settings : Screen
@@ -234,8 +234,21 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
         favoritesChanged()
     }
 
+    fun chooseFavoriteRoute(route: FavoriteRoute, kind: RouteOption.Kind) {
+        favorites = favorites.map { if (it.id == route.id) it.copy(preferredKind = kind.raw) else it }
+        persistFavorites()
+    }
+
     fun deleteFavorite(route: FavoriteRoute) {
         favorites = favorites.filter { it.id != route.id }
+        favoritesChanged()
+    }
+
+    // 즐겨찾기의 순서를 바꾼다. 홈의 승차권도 이 순서로 겹친다.
+    fun moveFavorite(route: FavoriteRoute, index: Int) {
+        val moved = FavoriteRoute.moved(favorites, route.id, index)
+        if (moved == favorites) return
+        favorites = moved
         favoritesChanged()
     }
 
@@ -255,7 +268,7 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
     fun startFavorite(route: FavoriteRoute, autoPick: Boolean = false) {
         chooseDeparture(route.from)
         via = route.via
-        startTrip(route.to, autoPick)
+        startTrip(route.to, autoPick, route)
     }
 
     // 즐겨찾기 경로의 알림을 눌러 앱을 열었을 때. 이미 안내 중이면 건드리지 않는다.
@@ -264,9 +277,13 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
         if (trip == null) startFavorite(route)
     }
 
-    private fun favoritesChanged() {
+    private fun persistFavorites() {
         // 알람이 읽기 전에 저장이 끝나 있도록 바로 쓴다.
         prefs.edit(commit = true) { putString(FavoriteAlarms.ROUTES_KEY, Json.encodeToString(ListSerializer(FavoriteRoute.serializer()), favorites)) }
+    }
+
+    private fun favoritesChanged() {
+        persistFavorites()
         FavoriteAlarms.sync(getApplication(), favorites)
     }
 
@@ -398,12 +415,12 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
     // 즐겨찾기 경로로 떠나면 고르게 될 경로. 홈의 승차권과 목록에 소요 시간을 적는 데 쓴다.
     // `previewRoute(destination)`처럼 조회 횟수를 쓰지 않는다. 찾은 경로는 `RoutePlanner`가 적어 두므로 홈을 다시 그릴 때마다 불러도 가볍다.
     fun previewRoute(route: FavoriteRoute): RouteOption? =
-        RoutePlanner.preferred(RoutePlanner.options(route.from, route.to, route.via), settings.routePreference)
+        RoutePlanner.preferred(RoutePlanner.options(route.from, route.to, route.via), route.preference(settings.routePreference))
 
     // 저장된 출발역에서 `destination`까지 경로를 찾아 안내를 시작한다.
     override fun startTrip(destination: String) = startTrip(destination, autoPick = false)
 
-    fun startTrip(destination: String, autoPick: Boolean) {
+    fun startTrip(destination: String, autoPick: Boolean, card: FavoriteRoute? = null) {
         autoPickTrip = autoPick
         val from = departure
         if (from == null) {
@@ -415,7 +432,7 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
         via?.let { if (key(it) == key(from) || key(it) == key(destination)) via = null }
         val stop = via
         val options = RoutePlanner.options(from, destination, stop)
-        val chosen = RoutePlanner.preferred(options, settings.routePreference)
+        val chosen = RoutePlanner.preferred(options, card?.preference(settings.routePreference) ?: settings.routePreference)
         if (chosen == null) {
             alertMessage = when {
                 from == destination -> "출발역과 도착역이 같습니다."
@@ -426,6 +443,7 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
         }
         recents = (listOf(destination) + (recents - destination)).take(8)
         writeList("recentStations", recents)
+        tripCardId = card?.id
         routeOptions = options
         begin(chosen)
     }
@@ -434,12 +452,18 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
     override fun chooseRoute(kind: RouteOption.Kind) {
         if (kind == routeKind) return
         val option = routeOptions.firstOrNull { it.kind == kind } ?: return
-        settings.routePreference = kind
+        if (tripCardId != null) {
+            favorites.firstOrNull { it.id == tripCardId }?.let { chooseFavoriteRoute(it, kind) }
+        } else {
+            settings.routePreference = kind
+        }
         begin(option)
     }
 
     // 지금 안내가 탈 열차를 스스로 고르며 시작했는지. 열차를 고르기 전에 다른 경로로 바꿔도 이어 가려고 적어 둔다.
     private var autoPickTrip = false
+    // 출발역과 도착역이 같은 카드가 여러 장일 수 있어 안내를 시작한 카드만 바꾼다.
+    private var tripCardId: String? = null
 
     private fun begin(option: RouteOption, restoring: TripTracker.Saved? = null) {
         // 이미 열차를 골랐거나 직접 고르겠다고 선택을 푼 뒤에는 다시 스스로 고르지 않는다.
@@ -468,6 +492,7 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
         via = null
         prefs.edit { remove(SAVED_TRIP_KEY) }
         syncLive()
+        tripCardId = null
         routeOptions = emptyList()
         banner = null
         speaker.stop()
@@ -521,6 +546,7 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
             .put("to", tracker.destName)
             .put("via", tracker.via ?: JSONObject.NULL)
             .put("kind", routeKind.raw)
+            .put("cardId", tripCardId)
             .put("legs", signature(tracker.legs))
             .put("savedAt", System.currentTimeMillis())
             .put("state", Json.encodeToString(TripTracker.Saved.serializer(), tracker.saved))
@@ -540,6 +566,7 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
             if (signature(option.legs) != saved.getString("legs")) throw IllegalStateException()
             val state = Json.decodeFromString(TripTracker.Saved.serializer(), saved.getString("state"))
             via = stop
+            tripCardId = saved.optString("cardId").ifEmpty { null }
             routeOptions = options
             begin(option, restoring = state)
         } catch (_: Exception) {

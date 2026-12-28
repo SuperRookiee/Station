@@ -90,7 +90,7 @@ fun FavoriteEditScreen(model: AppModel, id: String?, onClose: () -> Unit) {
             TopBar(if (saved == null) "즐겨찾기 추가" else "즐겨찾기 편집", onBack = onClose, backLabel = "취소") {
                 BarButton("저장", enabled = canSave, strong = true) {
                     val route = FavoriteRoute(from = from!!, to = to!!, via = via, alarm = alarm, hour = hour, minute = minute, weekdays = weekdays.toSet())
-                    model.saveFavorite(if (saved != null) route.copy(id = saved.id) else route)
+                    model.saveFavorite(if (saved != null) route.copy(id = saved.id, preferredKind = saved.preferredKind) else route)
                     if (alarm && model.shouldAskNotifications) {
                         askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                     } else {

@@ -1,6 +1,9 @@
 package io.github.superrookiee.station
 
 import io.github.superrookiee.station.model.FavoriteRoute
+import io.github.superrookiee.station.model.RouteOption.Kind
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -10,6 +13,16 @@ import org.junit.Test
 
 // 즐겨찾기 경로: 같은 길을 알아보는지, 예전 자료를 옮기는지, 홈 맨 위에 어느 길을 올리는지.
 class FavoriteRouteTest {
+    @Test
+    fun cardPreferenceSurvivesReloadWithoutChangingOtherCards() {
+        val selected = FavoriteRoute(from = "강남", to = "혜화", preferredKind = Kind.FEWEST_TRANSFERS.raw)
+        val other = FavoriteRoute(from = "삼성", to = "강남")
+        val cards = Json.decodeFromString<List<FavoriteRoute>>(Json.encodeToString(listOf(selected, other)))
+        assertEquals(Kind.FEWEST_TRANSFERS, cards[0].preference(Kind.FASTEST))
+        assertEquals(Kind.FASTEST, cards[1].preference(Kind.FASTEST))
+        assertNull(cards[1].preference(null))
+    }
+
     @Test
     fun matchesTheSameRouteOnly() {
         val route = FavoriteRoute(from = "강남", to = "잠실")
@@ -54,5 +67,17 @@ class FavoriteRouteTest {
         assertEquals(home.id, FavoriteRoute.featured(listOf(trip, home), null, 2, 18 * 60)?.id)
         assertEquals(work.id, FavoriteRoute.featured(listOf(trip, work), "판교", 2, 13 * 60)?.id)
         assertNull(FavoriteRoute.featured(emptyList(), "삼성", 2, 8 * 60))
+    }
+
+    @Test
+    fun movesARouteToItsNewPlace() {
+        val routes = listOf(work, home, trip)
+        assertEquals(listOf(home, trip, work), FavoriteRoute.moved(routes, work.id, 2))
+        assertEquals(listOf(trip, work, home), FavoriteRoute.moved(routes, trip.id, 0))
+        assertEquals(listOf(work, trip, home), FavoriteRoute.moved(routes, home.id, 2))
+        // 범위를 벗어난 자리는 끝으로 맞추고, 모르는 경로는 건드리지 않는다.
+        assertEquals(listOf(home, trip, work), FavoriteRoute.moved(routes, work.id, 9))
+        assertEquals(listOf(home, work, trip), FavoriteRoute.moved(routes, home.id, -3))
+        assertEquals(routes, FavoriteRoute.moved(routes, "없는 경로", 0))
     }
 }

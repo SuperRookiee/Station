@@ -4,6 +4,10 @@ extension RouteOption {
     /// 화면에 적는 소요 시간(분). 1분보다 짧게 적지 않는다.
     var minutes: Int { max(1, Int((seconds / 60).rounded())) }
     var transferText: String { transfers == 0 ? "환승 없음" : "환승 \(transfers)회" }
+    /// 지나는 역의 수 (내리는 역까지)
+    var stops: Int { legs.reduce(0) { $0 + $1.stops } }
+    /// 갈아타는 역의 이름들. 갈아타지 않으면 "없음".
+    var transferStations: String { legs.count > 1 ? legs.dropLast().map(\.destName).joined(separator: "·") : "없음" }
 }
 
 /// 승차권 안의 자리를 잴 때 기준으로 삼는 좌표 공간의 이름
@@ -97,15 +101,27 @@ struct TicketEndpoints: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 12) {
+            // 열차는 두 역 이름 사이가 아니라 카드의 가운데에 둔다. 그래야 이름 길이가 다른 승차권을 겹치거나 넘겨도 열차가 같은 자리에 있다.
+            TicketSpan {
                 endpoint(title: "출발", name: from, note: fromNote, alignment: .leading, reports: true)
-                VStack(spacing: 6) {
-                    if let above { Text(above).eyebrow().contentTransition(.numericText()) }
-                    track
-                    if let below { Text(below).eyebrow() }
-                }
-                .frame(minWidth: 72)
+                    .layoutValue(key: TicketPart.self, value: .from)
                 endpoint(title: "도착", name: to, note: toNote, alignment: .trailing)
+                    .layoutValue(key: TicketPart.self, value: .to)
+                if let above {
+                    Text(above).eyebrow().contentTransition(.numericText())
+                        .layoutValue(key: TicketPart.self, value: .above)
+                }
+                Image(systemName: "tram.fill")
+                    .font(Theme.font(.footnote))
+                    .foregroundStyle(Theme.onBlock)
+                    .accessibilityHidden(true)
+                    .layoutValue(key: TicketPart.self, value: .train)
+                if let below {
+                    Text(below).eyebrow()
+                        .layoutValue(key: TicketPart.self, value: .below)
+                }
+                dots.layoutValue(key: TicketPart.self, value: .leftDots)
+                dots.layoutValue(key: TicketPart.self, value: .rightDots)
             }
             // 역 이름이 길거나 글씨를 키워 나란히 놓을 수 없으면 위아래로 쌓는다.
             VStack(alignment: .leading, spacing: 12) {
@@ -145,18 +161,7 @@ struct TicketEndpoints: View {
         .fixedSize(horizontal: !scales, vertical: false)
     }
 
-    /// 두 역을 잇는 길: 점선 가운데에 열차를 둔다.
-    private var track: some View {
-        HStack(spacing: 6) {
-            dots
-            Image(systemName: "tram.fill")
-                .font(Theme.font(.footnote))
-                .foregroundStyle(Theme.onBlock)
-            dots
-        }
-        .accessibilityHidden(true)
-    }
-
+    /// 역 이름과 열차를 잇는 점선
     private var dots: some View {
         TearLine()
             .stroke(Theme.onBlock, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 5]))
@@ -164,7 +169,70 @@ struct TicketEndpoints: View {
     }
 }
 
+/// `TicketSpan`에 놓는 조각이 무엇인지
+private enum TicketPart: LayoutValueKey {
+    enum Part { case from, to, above, train, below, leftDots, rightDots, other }
+    static let defaultValue = Part.other
+}
+
+/// 승차권의 가운데 줄을 놓는다: 두 역은 양 끝에, 열차는 가로 한가운데에, 점선은 역에서 열차까지.
+/// 소요 시간과 환승은 열차 위아래에 둔다. 한쪽 역 이름이 절반을 넘으면 열차를 가운데에 둘 수 없으므로,
+/// 바라는 너비를 그만큼 크게 알려 `ViewThatFits`가 위아래로 쌓는 모양을 고르게 한다.
+private struct TicketSpan: Layout {
+    /// 역과 점선 사이, 점선과 열차 사이의 틈
+    private let gap: CGFloat = 12, inner: CGFloat = 6
+    /// 점선이 점선으로 보이는 가장 짧은 길이
+    private let shortest: CGFloat = 12
+    /// 열차 위아래 글과의 간격
+    private let spacing: CGFloat = 6
+
+    private func part(_ part: TicketPart.Part, in subviews: Subviews) -> LayoutSubview? {
+        subviews.first { $0[TicketPart.self] == part }
+    }
+
+    private func size(_ part: TicketPart.Part, in subviews: Subviews) -> CGSize {
+        self.part(part, in: subviews)?.sizeThatFits(.unspecified) ?? .zero
+    }
+
+    /// 열차와 그 위아래 글을 쌓은 높이, 그리고 그 안에서 열차의 가운데까지의 거리
+    private func column(_ subviews: Subviews) -> (height: CGFloat, train: CGFloat) {
+        let above = size(.above, in: subviews).height, below = size(.below, in: subviews).height
+        let train = size(.train, in: subviews).height
+        let top = above > 0 ? above + spacing : 0
+        return (top + train + (below > 0 ? spacing + below : 0), top + train / 2)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let from = size(.from, in: subviews), to = size(.to, in: subviews)
+        let train = size(.train, in: subviews).width
+        let text = max(size(.above, in: subviews).width, size(.below, in: subviews).width, 72)
+        // 열차가 가운데에 오려면 긴 쪽 역이 절반 안에 들어야 하고, 위아래 글은 두 역 사이에 들어야 한다.
+        let ideal = max(2 * (max(from.width, to.width) + gap + shortest + inner) + train, from.width + to.width + 2 * gap + text)
+        return CGSize(width: proposal.width ?? ideal, height: max(from.height, to.height, column(subviews).height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let from = size(.from, in: subviews), to = size(.to, in: subviews), train = size(.train, in: subviews)
+        part(.from, in: subviews)?.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
+        part(.to, in: subviews)?.place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
+
+        let column = column(subviews)
+        let top = bounds.midY - column.height / 2
+        let line = top + column.train
+        part(.above, in: subviews)?.place(at: CGPoint(x: bounds.midX, y: top), anchor: .top, proposal: .unspecified)
+        part(.train, in: subviews)?.place(at: CGPoint(x: bounds.midX, y: line), anchor: .center, proposal: .unspecified)
+        part(.below, in: subviews)?.place(at: CGPoint(x: bounds.midX, y: top + column.height), anchor: .bottom, proposal: .unspecified)
+
+        let left = bounds.midX - train.width / 2 - inner, right = bounds.midX + train.width / 2 + inner
+        let leftWidth = max(0, left - (bounds.minX + from.width + gap))
+        let rightWidth = max(0, bounds.maxX - to.width - gap - right)
+        part(.leftDots, in: subviews)?.place(at: CGPoint(x: left, y: line), anchor: .trailing, proposal: ProposedViewSize(width: leftWidth, height: 2))
+        part(.rightDots, in: subviews)?.place(at: CGPoint(x: right, y: line), anchor: .leading, proposal: ProposedViewSize(width: rightWidth, height: 2))
+    }
+}
+
 /// 홈의 승차권: 즐겨찾기 경로 하나. 이 화면의 색 판이다.
+/// 항공권처럼 위쪽에는 출발과 도착을 크게 적고, 점선 아래의 떼어 내는 쪽에는 정차역 수와 환승역, 바코드를 둔다.
 /// 겹쳐 두는 카드라 버튼을 올리지 않는다. 누르면 이 한 장만 남고, 출발 버튼과 자세한 내용은 그 아래에 나온다.
 /// 시각은 역 사이 운행 시간으로 어림한 것이라 조회 횟수를 쓰지 않는다.
 struct TicketView: View {
@@ -174,51 +242,50 @@ struct TicketView: View {
     let now: Date
     /// 홈 헤더에 적힌 지금 출발역에서 떠나는 경로인지. 그러면 딱지를 붙여, 헤더의 역과 승차권의 역이 같은 곳임을 알린다.
     var here = false
-    @Environment(\.colorScheme) private var scheme
+    var summaryOnly = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.radiusLarge, style: .continuous)
-        VStack(alignment: .leading, spacing: 16) {
-            // 항공권의 편명 줄에 해당한다: 타는 노선들과, 경유역·알림 시각.
-            HStack(spacing: 4) {
-                ForEach(lines) { LineBadge(line: $0, compact: true) }
-                if here {
-                    Text("여기서 출발")
-                        .transition(.opacity)
-                        .font(Theme.font(.caption2).weight(.semibold))
-                        .foregroundStyle(Theme.onBlock)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Theme.onBlock.opacity(0.12), in: Capsule())
-                        .padding(.leading, 2)
-                        .fixedSize()
+        TicketCard(border: lines.map(\.badgeColor)) {
+            VStack(alignment: .leading, spacing: 22) {
+                // 항공권의 편명 줄에 해당한다: 타는 노선들과, 경유역·알림 시각.
+                HStack(spacing: 4) {
+                    ForEach(lines) { LineBadge(line: $0, compact: true) }
+                    if here {
+                        Text("여기서 출발")
+                            .transition(.opacity)
+                            .font(Theme.font(.caption2).weight(.semibold))
+                            .foregroundStyle(Theme.onBlock)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Theme.onBlock.opacity(0.12), in: Capsule())
+                            .padding(.leading, 2)
+                            .fixedSize()
+                    }
+                    Spacer(minLength: 8)
+                    if !summaryOnly, let detail = route.detail {
+                        Text(detail).eyebrow().lineLimit(1).minimumScaleFactor(0.8)
+                    }
                 }
-                Spacer(minLength: 8)
-                if let detail = route.detail {
-                    Text(detail).eyebrow().lineLimit(1).minimumScaleFactor(0.8)
+                TicketEndpoints(from: route.from, to: route.to, fromNote: summaryOnly ? nil : "지금", toNote: summaryOnly ? nil : arrival,
+                                above: summaryOnly ? nil : option.map { "약 \($0.minutes)분" }, below: summaryOnly ? nil : option?.transferText)
+            }
+            .padding(.top, 6)
+            .padding(.bottom, 4)
+        } stub: {
+            HStack(spacing: 12) {
+                if let option {
+                    TicketField(title: "정차", value: "\(option.stops)개 역")
+                    TicketField(title: "환승역", value: option.transferStations)
+                } else {
+                    Text("경로를 찾지 못했습니다")
+                        .font(Theme.font(.subheadline).weight(.semibold))
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-            }
-            TicketEndpoints(from: route.from, to: route.to, fromNote: "지금", toNote: arrival,
-                            above: option.map { "약 \($0.minutes)분" }, below: option?.transferText)
-        }
-        .padding(.horizontal, CardSlice.padding)
-        .padding(.top, 18)
-        .padding(.bottom, 20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.blockRoute, in: shape)
-        .overlay {
-            if !lines.isEmpty {
-                // 승차권이 모두 같은 색이라 겹쳐 두면 가려내기 어려우므로, 타는 노선의 색을 둘레에 가늘게 두른다.
-                shape.strokeBorder(ticketBorder(lines.map(\.badgeColor)), lineWidth: 2.5)
-            } else if Theme.spec.blocksFollowScheme && scheme == .dark {
-                // 색 판이 화면 모드를 따르는 테마는 어두운 화면에서 바탕과 붙어 보이므로 가는 선을 두른다.
-                shape.strokeBorder(Theme.hairline, lineWidth: 1)
+                TicketBarcode()
+                    .frame(width: 58, height: 25)
+                    .opacity(0.6)
             }
         }
-        .coordinateSpace(name: ticketSpace)
-        .onBlock()
-        .compositingGroup()
-        .cardShadow()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
     }

@@ -13,6 +13,12 @@ struct FavoriteRoute: Codable, Identifiable, Equatable {
     /// 알림을 울릴 요일. 달력 기준 1(일요일)…7(토요일)
     var weekdays: Set<Int> = [2, 3, 4, 5, 6]
 
+    var preferredKind: String?
+
+    func preference(default fallback: RouteOption.Kind?) -> RouteOption.Kind? {
+        preferredKind.flatMap(RouteOption.Kind.init(rawValue:)) ?? fallback
+    }
+
     static let weekdayOrder = [2, 3, 4, 5, 6, 7, 1]
     static let weekdayNames = [1: "일", 2: "월", 3: "화", 4: "수", 5: "목", 6: "금", 7: "토"]
 
@@ -51,6 +57,16 @@ struct FavoriteRoute: Codable, Identifiable, Equatable {
         guard alarm, weekdays.contains(calendar.component(.weekday, from: now)) else { return nil }
         let parts = calendar.dateComponents([.hour, .minute], from: now)
         return abs((parts.hour ?? 0) * 60 + (parts.minute ?? 0) - (hour * 60 + minute))
+    }
+
+    /// `id`인 경로를 `index`번째 자리로 옮긴 목록. 그런 경로가 없으면 그대로 돌려준다.
+    /// `index`는 옮긴 뒤의 자리이고, 범위를 벗어나면 맨 앞이나 맨 뒤로 맞춘다.
+    static func moved(_ routes: [FavoriteRoute], id: String, to index: Int) -> [FavoriteRoute] {
+        guard let from = routes.firstIndex(where: { $0.id == id }) else { return routes }
+        var result = routes
+        let route = result.remove(at: from)
+        result.insert(route, at: min(max(index, 0), result.count))
+        return result
     }
 
     /// 홈 맨 위의 승차권으로 올릴 경로.

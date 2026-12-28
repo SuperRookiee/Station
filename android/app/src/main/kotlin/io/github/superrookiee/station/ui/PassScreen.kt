@@ -11,7 +11,23 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.zIndex
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -82,11 +98,28 @@ fun PassScreen(model: AppModel, onBack: () -> Unit) {
         )
 
         GroupTitle("즐겨찾기 경로")
-        CardRows(ruleInset = CardMetrics.padding + 42.dp) {
-            for (route in model.favorites) {
-                row {
+        // 줄을 끌어 순서를 바꾸므로 `CardRows`에 넣지 않고 줄을 직접 늘어놓는다. 줄마다 경로로 묶어야 옮겨진 뒤에도 끌던 손을 놓치지 않는다.
+        val haptics = LocalHapticFeedback.current
+        val favorites by rememberUpdatedState(model.favorites)
+        // 끌고 있는 경로와, 제자리에서 끌려 나온 거리
+        var dragging by remember { mutableStateOf<String?>(null) }
+        var dragOffset by remember { mutableFloatStateOf(0f) }
+        val heights = remember { mutableStateMapOf<String, Int>() }
+        Column(Modifier.fillMaxWidth().card()) {
+            model.favorites.forEachIndexed { index, route ->
+                key(route.id) {
                     var menu by remember { mutableStateOf(false) }
-                    Box {
+                    val held = dragging == route.id
+                    Box(
+                        Modifier
+                            .zIndex(if (held) 1f else 0f)
+                            .onSizeChanged { heights[route.id] = it.height }
+                            .graphicsLayer { translationY = if (held) dragOffset else 0f }
+                            .then(if (held) Modifier.background(p.surfaceSoft) else Modifier),
+                    ) {
+                        if (index > 0 && !held) {
+                            HorizontalDivider(Modifier.padding(start = CardMetrics.padding + 42.dp, end = CardMetrics.padding), color = p.hairline)
+                        }
                         CardRow(
                             Modifier.combinedClickable(
                                 role = Role.Button,
@@ -100,19 +133,64 @@ fun PassScreen(model: AppModel, onBack: () -> Unit) {
                             )
                             Spacer(Modifier.width(8.dp))
                             Label("편집", weight = FontWeight.SemiBold)
+                            if (model.favorites.size > 1) {
+                                Spacer(Modifier.width(6.dp))
+                                Icon(
+                                    Icons.DragHandle, contentDescription = "끌어서 순서 바꾸기", tint = p.ink,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .pointerInput(route.id) {
+                                            detectDragGestures(
+                                                onDragStart = {
+                                                    dragging = route.id
+                                                    dragOffset = 0f
+                                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                },
+                                                onDragEnd = { dragging = null; dragOffset = 0f },
+                                                onDragCancel = { dragging = null; dragOffset = 0f },
+                                            ) { change, amount ->
+                                                change.consume()
+                                                dragOffset += amount.y
+                                                // 이웃한 줄의 절반을 넘어가면 자리를 바꾸고, 끌려 나온 거리에서 그 줄의 높이를 덜어 손가락 밑에 그대로 있게 한다.
+                                                val at = favorites.indexOfFirst { it.id == route.id }
+                                                val next = favorites.getOrNull(at + 1)
+                                                val previous = favorites.getOrNull(at - 1)
+                                                val nextHeight = next?.let { heights[it.id] } ?: 0
+                                                val previousHeight = previous?.let { heights[it.id] } ?: 0
+                                                if (next != null && nextHeight > 0 && dragOffset > nextHeight / 2f) {
+                                                    model.moveFavorite(route, at + 1)
+                                                    dragOffset -= nextHeight
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                } else if (previous != null && previousHeight > 0 && dragOffset < -previousHeight / 2f) {
+                                                    model.moveFavorite(route, at - 1)
+                                                    dragOffset += previousHeight
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                            }
+                                        }
+                                        .padding(8.dp),
+                                )
+                            }
                         }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            if (index > 0) {
+                                DropdownMenuItem(text = { Label("위로 옮기기") }, onClick = { menu = false; model.moveFavorite(route, index - 1) })
+                            }
+                            if (index < model.favorites.size - 1) {
+                                DropdownMenuItem(text = { Label("아래로 옮기기") }, onClick = { menu = false; model.moveFavorite(route, index + 1) })
+                            }
                             DropdownMenuItem(text = { Label("즐겨찾기에서 빼기") }, onClick = { menu = false; model.deleteFavorite(route) })
                         }
                     }
                 }
             }
-            row {
-                CardRow(Modifier.clickable(role = Role.Button) { model.stack.add(Screen.FavoriteEdit(null)) }) {
-                    SettingLabel(Icons.Add, "경로 추가", Modifier.weight(1f), color = p.blockDone, subtitle = "정해진 시각에 알림도 걸 수 있습니다")
-                }
+            if (model.favorites.isNotEmpty()) {
+                HorizontalDivider(Modifier.padding(start = CardMetrics.padding + 42.dp, end = CardMetrics.padding), color = p.hairline)
+            }
+            CardRow(Modifier.clickable(role = Role.Button) { model.stack.add(Screen.FavoriteEdit(null)) }) {
+                SettingLabel(Icons.Add, "경로 추가", Modifier.weight(1f), color = p.blockDone, subtitle = "정해진 시각에 알림도 걸 수 있습니다")
             }
         }
-        GroupNote("홈의 즐겨찾기가 이 경로로 안내를 시작합니다. 길게 누르면 뺄 수 있습니다.")
+        GroupNote("홈의 승차권이 이 경로로 안내를 시작합니다. 홈에서는 이 순서로 겹치고, 지금 탈 만한 경로가 맨 앞에 옵니다. 오른쪽 손잡이를 끌면 순서를 바꿀 수 있고, 길게 누르면 옮기거나 뺄 수 있습니다.")
     }
 }

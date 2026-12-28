@@ -154,16 +154,17 @@ struct ThemeSpec {
     }
 
     static let all: [ThemeStyle: ThemeSpec] = [
-        // shadcn/ui를 닮은 무채색 화면: 흰색·검은색 바탕에 회색 칸과 가는 테두리, 굵은 제목.
+        // 무채색 화면: 바탕보다 한 단계 짙거나 밝은 회색 카드로 칸을 가른다. 굵은 제목.
+        // 다크는 새까만 바탕 대신 어두운 회색을 깔고 카드를 그보다 밝게 올린다 (디스코드처럼). 검은 바탕에서는 카드가 선으로만 갈려 덩어리로 읽히지 않는다.
         // 색 판도 회색으로 두어, 이 테마에서 색을 띠는 것은 노선 색과 켜짐 표시뿐이다.
         .standard: ThemeSpec(
-            name: "기본", summary: "무채색 바탕과 회색 칸",
-            canvas: Tone(0xFFFFFF, 0x0A0A0A), ink: Tone(0x0A0A0A, 0xFAFAFA), onInk: Tone(0xFAFAFA, 0x171717),
-            card: Tone(0xFFFFFF, 0x171717), row: Tone(0xFFFFFF, 0x171717), surfaceSoft: Tone(0xF5F5F5, 0x262626), hairline: Tone(0xE5E5E5, 0x2E2E2E), tint: Tone(0x171717, 0xE5E5E5),
-            blockRoute: Tone(0xF5F5F5, 0x171717), blockArrival: Tone(0xEDEDED, 0x1F1F1F), blockNotice: Tone(0xF5F5F5, 0x1C1C1C),
-            blockDone: Tone(0xEDEDED, 0x222222), blockAlert: Tone(0xE8E8E8, 0x262626), blockExtra: Tone(0xF0F0F0, 0x1F1F1F),
-            onBlock: Tone(0x0A0A0A, 0xFAFAFA), blocksFollowScheme: true,
-            accent: Tone(0x171717, 0xE5E5E5), onAccent: Tone(0xFAFAFA, 0x171717), success: Tone(0x34C759, 0x30D158),
+            name: "기본", summary: "무채색 바탕과 회색 카드",
+            canvas: Tone(0xFFFFFF, 0x1E1F22), ink: Tone(0x0A0A0A, 0xF2F3F5), onInk: Tone(0xFAFAFA, 0x1E1F22),
+            card: Tone(0xF3F3F5, 0x2B2D31), row: Tone(0xF3F3F5, 0x2B2D31), surfaceSoft: Tone(0xE8E8EB, 0x383A40), hairline: Tone(0xDEDEE2, 0x3F4147), tint: Tone(0x171717, 0xE5E5E5),
+            blockRoute: Tone(0xEDEDF0, 0x2B2D31), blockArrival: Tone(0xE6E6EA, 0x313338), blockNotice: Tone(0xF3F3F5, 0x2B2D31),
+            blockDone: Tone(0xE6E6EA, 0x35373C), blockAlert: Tone(0xE1E1E5, 0x383A40), blockExtra: Tone(0xE4E4E8, 0x404249),
+            onBlock: Tone(0x0A0A0A, 0xF2F3F5), blocksFollowScheme: true,
+            accent: Tone(0x171717, 0xE5E5E5), onAccent: Tone(0xFAFAFA, 0x1E1F22), success: Tone(0x34C759, 0x30D158),
             radiusLarge: 20, radiusSmall: 8, displayWeight: .bold, fontDesign: .default, fontFamily: nil),
 
         // 흑백 바탕, 파스텔 색 판, 가는 제목. 색 판은 두 모드에서 같은 색이고 그 위의 글씨는 늘 검다.
@@ -294,6 +295,8 @@ enum Theme {
     static var accent: Color { spec.accent.color }
     static var onAccent: Color { spec.onAccent.color }
     static var success: Color { spec.success.color }
+    /// 되돌릴 수 없는 동작과 오류를 알리는 빨강. 노선 색처럼 어느 테마에서나 같아야 알아보므로 시스템의 것을 그대로 쓴다.
+    static var danger: Color { .red }
 
     static var radiusLarge: CGFloat { spec.radiusLarge }
     static var radiusSmall: CGFloat { spec.radiusSmall }
@@ -375,8 +378,8 @@ extension View {
     }
 
     /// 위쪽 막대에 놓는 버튼의 글씨. 테마의 강조색은 막대의 유리 바탕 위에서 흐려 보이므로, 본문과 같은 글씨 색으로 굵게 적는다.
-    func barButtonText() -> some View {
-        modifier(BarButtonText())
+    func barButtonText(color: Color = Theme.ink) -> some View {
+        modifier(BarButtonText(color: color))
     }
 
     /// 구역 제목 옆에 두는 작은 알약 단추의 모양. 메뉴처럼 단추 모양을 따로 줄 수 없는 곳의 글자에 쓴다.
@@ -424,11 +427,12 @@ extension View {
 private struct BarButtonText: ViewModifier {
     /// 색을 직접 정하면 시스템이 못 누르는 버튼을 흐리게 해 주지 않으므로 여기서 흐리게 한다.
     @Environment(\.isEnabled) private var isEnabled
+    var color = Theme.ink
 
     func body(content: Content) -> some View {
         content
             .font(Theme.font(.body).weight(.semibold))
-            .foregroundStyle(Theme.ink)
+            .foregroundStyle(color)
             .opacity(isEnabled ? 1 : 0.4)
     }
 }

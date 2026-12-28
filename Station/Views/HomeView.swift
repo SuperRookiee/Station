@@ -3,6 +3,7 @@ import SwiftUI
 enum Screen: Hashable {
     enum SearchPurpose: Hashable {
         case departure
+        case destination
     }
 
     case search(SearchPurpose)
@@ -35,10 +36,22 @@ struct HomeView: View {
     @State private var now = Date()
     /// 겹쳐 둔 승차권 가운데 꺼낸 경로. nil이면 모두 겹쳐 둔 상태다.
     @State private var pulledTicket: String?
+    @State private var quotaExpanded = false
+    @State private var turningPage = false
+    /// 길게 눌러 고치거나 뺄지 묻고 있는 경로
+    @State private var heldFavorite: FavoriteRoute?
+    /// 정말 뺄지 묻고 있는 경로
+    @State private var removingFavorite: FavoriteRoute?
 
     /// 꺼내 놓은 승차권의 경로. 꺼낸 동안에는 홈이 이 한 장과 그 상세만 보인다.
     private var pulledRoute: FavoriteRoute? {
         model.favorites.first { $0.id == pulledTicket }
+    }
+
+    /// 겹쳐 두는 승차권의 순서(뒤에서 앞). 즐겨찾기에 둔 순서를 따르되, 지금 탈 만한 경로를 맨 앞에 두어 그 장만 다 보이게 한다.
+    private var tickets: [FavoriteRoute] {
+        guard let featured = FavoriteRoute.featured(among: model.favorites, departure: model.departure, now: now) else { return [] }
+        return model.favorites.filter { $0.id != featured.id } + [featured]
     }
 
     /// 홈 헤더에 적힌 지금 출발역에서 떠나는 경로인지
@@ -48,6 +61,7 @@ struct HomeView: View {
 
     /// 꺼낸 승차권을 다시 겹쳐 둔다. 상세에서 켠 간편 알림이 보이지 않는 채로 다음 안내에 남지 않게 지운다.
     private func closeTicket() {
+        turningPage = false
         pulledTicket = nil
         model.simpleNextTrip = false
     }
@@ -83,6 +97,9 @@ struct HomeView: View {
             // 시스템의 위쪽 막대 대신 출발역을 적은 헤더를 둔다.
             // 노선도와 내 경로는 손이 닿기 쉬운 아래쪽 검색 칸 옆에, 설정은 헤더의 GPS 옆에 둔다.
             .navigationTitle("스테이션")
+            // 숨긴 막대라도 큰 제목으로 두면, 검색 칸이 달린 화면(출발역 찾기)에서 돌아올 때
+            // 큰 제목과 검색 칸의 자리가 그대로 남아 헤더 위가 빈다. 작은 제목으로 두어 남길 자리를 없앤다.
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {
                 // 밀어 올린 내용이 시계와 배터리 표시 밑으로 비치지 않게 헤더 뒤로 바탕을 위 끝까지 깐다.
@@ -100,18 +117,20 @@ struct HomeView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .animation(.easeOut(duration: 0.2), value: searching || !query.isEmpty)
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: pulledTicket)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.34), value: pulledTicket != nil)
                 .background(Theme.canvas, ignoresSafeAreaEdges: .top)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 Group {
                     if let route = pulledRoute {
                         startBar(route)
+                            .allowsHitTesting(!turningPage)
+                            .accessibilityHidden(turningPage)
                     } else {
                         bottomBar
                     }
                 }
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: pulledTicket)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.34), value: pulledTicket != nil)
             }
             .onChange(of: searchFocused) { _, focused in
                 if focused { searching = true }
@@ -125,7 +144,29 @@ struct HomeView: View {
                     StationSearchView(title: "출발역", prompt: "출발역 이름 또는 초성") { station in
                         model.departure = station
                         model.departureIsAuto = false
+                        // 도착역을 고르다가 출발역을 바꾸러 왔으면 도착역 고르기로 돌아간다.
+                        stack.removeLast()
+                    }
+                case .search(.destination):
+                    // 헤더를 눌러 들어온 길은 가장 짧게 둔다. 역을 고르면 출발 준비 시트를 거치지 않고 바로 안내를 시작한다.
+                    StationSearchView(title: model.departure.map { "\($0)에서" } ?? "도착역", prompt: "도착역 이름 또는 초성", exclude: model.departure) { station in
                         stack = []
+                        model.startTrip(to: station)
+                    }
+                    // 검색 칸이 열려 있는 동안에는 위쪽 막대가 가려지므로, 출발역을 바꾸는 단추를 결과 위에 따로 둔다.
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        HStack(spacing: 8) {
+                            Text("\(model.departure ?? "")에서 출발")
+                                .font(Theme.font(.subheadline).weight(.semibold))
+                                .foregroundStyle(Theme.ink)
+                                .lineLimit(1)
+                            Spacer(minLength: 8)
+                            Button("출발역 변경") { stack.append(.search(.departure)) }
+                                .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 8)
+                        .background(Theme.canvas)
                     }
                 case .settings:
                     SettingsView()
@@ -151,6 +192,21 @@ struct HomeView: View {
                 Button("확인", role: .cancel) {}
             } message: {
                 Text(model.alertMessage ?? "")
+            }
+        }
+        .accessibilityHidden(heldFavorite != nil)
+        .overlay(alignment: .bottom) {
+            // 시스템 대화상자가 닫히기를 기다리지 않고 바깥을 누른 순간 승차권도 함께 내려놓는다.
+            if let route = heldFavorite {
+                Theme.canvas.opacity(0.42)
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture { dismissTicketMenu() }
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
+                ticketMenu(route)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 10)))
             }
         }
         .sheet(item: $editingFavorite) { route in
@@ -204,47 +260,91 @@ struct HomeView: View {
         }
     }
 
+    private func dismissTicketMenu() {
+        withAnimation(reduceMotion ? nil : .timingCurve(0.18, 0.82, 0.32, 1, duration: 0.15)) {
+            heldFavorite = nil
+        }
+    }
+
+    private func ticketMenu(_ route: FavoriteRoute) -> some View {
+        VStack(spacing: 12) {
+            Text(route.title)
+                .font(Theme.font(.headline).weight(.semibold))
+                .foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+            Button {
+                dismissTicketMenu()
+                editingFavorite = route
+            } label: {
+                Label("편집", systemImage: "pencil").frame(maxWidth: .infinity)
+            }
+            Button(role: .destructive) {
+                dismissTicketMenu()
+                remove(route)
+            } label: {
+                Label("즐겨찾기에서 빼기", systemImage: "trash").frame(maxWidth: .infinity)
+            }
+            Button(role: .cancel) { dismissTicketMenu() } label: {
+                Text("취소").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(PillButtonStyle(kind: .primary))
+        }
+        .buttonStyle(PillButtonStyle(kind: .secondary))
+        .padding(16)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.radiusLarge))
+        .cardShadow()
+        .frame(maxWidth: 420)
+        .padding(16)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape) { dismissTicketMenu() }
+    }
+
     private var home: some View {
         List {
             // 경고는 놓치지 않게 맨 위에 둔다.
             if model.quotaExceededToday {
                 Section {
                     CardRows(color: Theme.blockAlert, outlined: Theme.spec.blocksFollowScheme) {
-                        Label {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("오늘 실시간 조회 횟수를 모두 썼습니다")
-                                    .font(Theme.font(.subheadline).weight(.semibold))
-                                Text("하루 \(SeoulTrainService.dailyQuota.formatted())번까지만 받을 수 있어, 내일까지 실시간 조회가 어렵습니다. 간편 알림은 사용할 수 있어요.")
-                                    .font(Theme.font(.footnote))
-                            }
-                        } icon: {
-                            Image(systemName: "exclamationmark.triangle.fill")
+                        DisclosureGroup(isExpanded: $quotaExpanded) {
+                            Text("하루 \(SeoulTrainService.dailyQuota.formatted())회 한도에 도달했습니다. 내일부터 다시 조회할 수 있어요.")
+                                .font(Theme.font(.footnote))
+                        } label: {
+                            Label("오늘 조회 마감 · 간편 알림 가능", systemImage: "exclamationmark.triangle.fill")
+                                .font(Theme.font(.subheadline).weight(.semibold))
                         }
                         .onBlock()
-                        .accessibilityElement(children: .combine)
+                        .tint(Theme.onBlock)
                     }
                 }
             }
 
-            let featured = FavoriteRoute.featured(among: model.favorites, departure: model.departure, now: now)
-            if let featured {
-                // 즐겨찾기 경로를 승차권으로 겹쳐 둔다. 지금 탈 만한 경로를 맨 앞에 두어 그 장만 다 보이게 한다.
+            let stacked = tickets
+            if !stacked.isEmpty {
+                // 즐겨찾기 경로를 승차권으로 겹쳐 둔다.
                 // 줄로 늘어놓으면 출발과 도착이 작아져 한눈에 읽히지 않으므로, 장마다 큰 역 이름이 보이는 윗부분을 내민다.
-                let tickets = model.favorites.filter { $0.id != featured.id } + [featured]
                 Section {
                     VStack(spacing: 14) {
-                        TicketStack(routes: tickets, pulled: pulledTicket, onPull: { id in
+                        // 길게 눌렀을 때 시스템의 메뉴를 쓰지 않는다. 목록 안에서는 메뉴가 장 하나가 아니라 묶음이 든 줄을 통째로 들어 올린다.
+                        TicketStack(routes: stacked, pulled: pulledTicket, turningPage: $turningPage, onPull: { id in
                             if let id { pulledTicket = id } else { closeTicket() }
-                        }) { route in
+                        }, onHold: { id in
+                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                                heldFavorite = model.favorites.first { $0.id == id }
+                            }
+                        }, held: heldFavorite?.id, favoriteSpace: favoriteSpace) { route in
                             TicketView(route: route, option: model.previewRoute(for: route), now: now,
-                                       here: startsHere(route))
-                                .zoomSource(route.id, in: favoriteSpace)
-                                .contextMenu { favoriteMenu(route) }
+                                       here: startsHere(route), summaryOnly: pulledTicket == nil && route.id != stacked.last?.id && route.id != heldFavorite?.id)
                         }
+                        .zIndex(1)
 
                         if let route = pulledRoute {
                             // 꺼낸 승차권 아래에 떠나기 전에 정할 것을 모아 보인다.
                             TicketDetail(route: route)
+                                .animation(.easeInOut(duration: turningPage ? 0.32 : 0.30)) { content in
+                                    content.opacity(turningPage ? 0 : 1)
+                                }
+                                .allowsHitTesting(!turningPage)
                                 .transition(.opacity)
                         } else {
                             HStack(spacing: 12) {
@@ -252,25 +352,19 @@ struct HomeView: View {
                                 Button {
                                     editingFavorite = FavoriteRoute(from: "", to: "")
                                 } label: {
-                                    Label("경로 추가", systemImage: "plus")
-                                        .labelStyle(.titleAndIcon)
-                                        .headerPill()
+                                    Image(systemName: "plus")
                                 }
-                                .buttonStyle(PressableButtonStyle())
+                                .buttonStyle(CircleIconButtonStyle(size: 44))
                                 .accessibilityLabel("즐겨찾기에 경로 추가")
                             }
                             .padding(.leading, CardSlice.padding)
                         }
                     }
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: pulledTicket)
+                    .animation(reduceMotion ? nil : TicketMotion.stack, value: pulledTicket != nil)
                     .padding(.horizontal, -CardSlice.overhang)
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
-                } footer: {
-                    if pulledRoute == nil {
-                        Text("승차권을 누르면 출발 버튼과 자세한 경로가 나옵니다. 길게 누르면 고치거나 뺄 수 있습니다.").finePrint()
-                    }
                 }
             } else {
                 // 즐겨찾기가 아직 없으면 승차권 자리에 경로를 넣는 길을 둔다.
@@ -324,7 +418,7 @@ struct HomeView: View {
                     }
                 } header: {
                     HStack {
-                        Text("최근").sectionTitle()
+                        Text("최근 목적지").eyebrow()
                         Spacer()
                         Button { model.clearRecents() } label: {
                             Text("모두 지우기").headerPill()
@@ -359,13 +453,14 @@ struct HomeView: View {
 
     // MARK: - 헤더
 
-    /// 홈 맨 위의 헤더: "강남에서". 어디서 떠나는지를 큰 글씨로 적고, 누르면 출발역을 바꾼다.
+    /// 홈 맨 위의 헤더: "강남에서". 어디서 떠나는지를 큰 글씨로 적고, 누르면 도착역을 골라 바로 떠난다.
+    /// 출발역은 도착역을 고르는 화면에서 바꾼다. 출발역이 아직 없으면 출발역부터 고른다.
     /// 아래 검색 칸의 "어디로 갈까요?"와 이어 읽혀서, 출발과 도착을 따로 묻는 카드가 없어도 된다.
     private var header: some View {
         let lines = model.departure.map(StationDirectory.lines(of:)) ?? []
         return HStack(alignment: .bottom, spacing: 8) {
             Button {
-                stack.append(.search(.departure))
+                stack.append(.search(model.departure == nil ? .departure : .destination))
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(model.departure == nil ? "출발역" : nearbyChanged ? "가까운 역으로 변경했어요" : model.departureIsAuto ? "가까운 역" : "출발역").eyebrow()
@@ -382,7 +477,7 @@ struct HomeView: View {
                         .tracking(-0.6)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                        Image(systemName: "chevron.down")
+                        Image(systemName: model.departure == nil ? "chevron.down" : "chevron.right")
                             .font(Theme.font(.footnote).weight(.semibold))
                             .accessibilityHidden(true)
                         HStack(spacing: 4) {
@@ -400,7 +495,7 @@ struct HomeView: View {
             .buttonStyle(PressableButtonStyle())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(model.departure.map { "출발역 \($0)" + (model.departureIsAuto ? ", 가까운 역" : "") } ?? "출발역을 정해 주세요")
-            .accessibilityHint("출발역을 바꿉니다")
+            .accessibilityHint(model.departure == nil ? "출발역을 고릅니다" : "도착역을 골라 바로 안내를 시작합니다")
             .accessibilityAddTraits(.isHeader)
 
             Spacer(minLength: 8)
@@ -430,27 +525,37 @@ struct HomeView: View {
         .padding(.bottom, 10)
     }
 
-    /// 승차권을 꺼낸 동안 헤더 자리에 두는 막대: 닫기와 편집.
+    /// 승차권 관리는 한 메뉴에 모아 둔다.
     private func ticketBar(_ route: FavoriteRoute) -> some View {
-        HStack {
-            Button {
-                closeTicket()
-            } label: {
-                Image(systemName: "xmark")
-            }
-            .accessibilityLabel("닫기")
+        HStack(spacing: 8) {
+            Button { closeTicket() } label: { Image(systemName: "xmark") }
+                .accessibilityLabel("닫기")
             Spacer()
-            Button {
-                editingFavorite = route
+            Menu {
+                Button("편집", systemImage: "pencil") { editingFavorite = route }
+                Button("즐겨찾기에서 빼기", systemImage: "trash", role: .destructive) { removingFavorite = route }
             } label: {
-                Image(systemName: "pencil")
+                Image(systemName: "ellipsis")
             }
-            .accessibilityLabel("이 경로 편집")
+            .accessibilityLabel("승차권 관리")
         }
         .buttonStyle(CircleIconButtonStyle(size: 44))
         .padding(.horizontal, CardSlice.margin)
         .padding(.top, 6)
         .padding(.bottom, 10)
+        .confirmationDialog("\(route.title) 경로를 즐겨찾기에서 뺄까요?", isPresented: Binding(
+            get: { removingFavorite != nil }, set: { if !$0 { removingFavorite = nil } }), titleVisibility: .visible) {
+            Button("즐겨찾기에서 빼기", role: .destructive) {
+                if let removing = removingFavorite { remove(removing) }
+            }
+            Button("취소", role: .cancel) {}
+        }
+    }
+
+    /// 즐겨찾기에서 뺀다. 꺼내 놓은 장이었으면 남은 장들을 다시 겹쳐 둔다.
+    private func remove(_ route: FavoriteRoute) {
+        if pulledTicket == route.id { closeTicket() }
+        model.deleteFavorite(route)
     }
 
     /// 승차권을 꺼낸 동안 검색 칸 자리에 두는 출발 버튼. 내용이 길어도 늘 손 닿는 아래쪽에 있다.
@@ -475,12 +580,6 @@ struct HomeView: View {
         .padding(.top, 10)
         .padding(.bottom, 8)
         .background(Theme.canvas)
-    }
-
-    @ViewBuilder
-    private func favoriteMenu(_ route: FavoriteRoute) -> some View {
-        Button("편집", systemImage: "pencil") { editingFavorite = route }
-        Button("즐겨찾기에서 빼기", systemImage: "star.slash", role: .destructive) { model.deleteFavorite(route) }
     }
 
     /// 화면 아래의 막대: 도착역 검색 칸과, 그 옆의 노선도·내 경로 단추.
@@ -548,7 +647,7 @@ struct HomeView: View {
     private var dataNotice: String? {
         if model.settings.keyLooksWrong { return "개인 API 키에 쓸 수 없는 글자가 있습니다. 설정에서 확인해 주세요." }
         if !model.settings.usesSampleKey { return nil }
-        return "공개 샘플 키를 쓰고 있어 노선당 열차가 5대까지만 보입니다. 설정에서 개인 API 키를 넣으면 전체 열차가 보입니다."
+        return "샘플 키로는 노선당 5대만 표시됩니다. 개인 키 설정하기"
     }
 }
 

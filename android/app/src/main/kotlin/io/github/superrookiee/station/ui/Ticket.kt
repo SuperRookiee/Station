@@ -24,9 +24,13 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.Layout
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,6 +72,12 @@ import java.time.ZonedDateTime
 // 화면에 적는 소요 시간(분). 1분보다 짧게 적지 않는다.
 val RouteOption.minutes: Int get() = maxOf(1, Math.round(seconds / 60).toInt())
 val RouteOption.transferText: String get() = (legs.size - 1).let { if (it == 0) "환승 없음" else "환승 ${it}회" }
+
+// 지나는 역의 수 (내리는 역까지)
+val RouteOption.stops: Int get() = legs.sumOf { it.stops }
+
+// 갈아타는 역의 이름들. 갈아타지 않으면 "없음".
+val RouteOption.transferStations: String get() = if (legs.size > 1) legs.dropLast(1).joinToString("·") { it.destName } else "없음"
 
 // "오전 8:34"
 private fun clock(time: ZonedDateTime): String {
@@ -152,20 +162,55 @@ fun TicketEndpoints(
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val measurer = rememberTextMeasurer()
         val style = textStyle(TextSize.title, p.displayWeight, p.onBlock)
-        val names = with(density) { (measurer.measure(from, style).size.width + measurer.measure(to, style).size.width).toDp() }
-        if (names + 72.dp + 24.dp <= maxWidth) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Endpoint("출발", from, fromNote, Alignment.Start)
-                Column(
-                    Modifier.weight(1f).padding(horizontal = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (above != null) Eyebrow(above, color = p.onBlock)
-                    Track()
-                    if (below != null) Eyebrow(below, color = p.onBlock)
+        val note = textStyle(TextSize.subheadline, FontWeight.Medium, p.onBlock)
+        fun width(name: String, time: String?) = maxOf(measurer.measure(name, style).size.width, time?.let { measurer.measure(it, note).size.width } ?: 0)
+        val fromWidth = with(density) { width(from, fromNote).toDp() }
+        val toWidth = with(density) { width(to, toNote).toDp() }
+        // 열차가 가운데에 오려면 긴 쪽 역이 절반 안에 들어야 하고, 위아래 글은 두 역 사이에 들어야 한다.
+        val fits = fromWidth + toWidth + 72.dp + 24.dp <= maxWidth && (maxOf(fromWidth, toWidth) + 30.dp) * 2 + 16.dp <= maxWidth
+        if (fits) {
+            // 열차는 두 역 이름 사이가 아니라 카드의 가운데에 둔다. 그래야 이름 길이가 다른 승차권을 겹치거나 넘겨도 열차가 같은 자리에 있다.
+            Layout(
+                content = {
+                    Endpoint("출발", from, fromNote, Alignment.Start)
+                    Endpoint("도착", to, toNote, Alignment.End)
+                    Icon(Icons.Train, contentDescription = null, tint = p.onBlock, modifier = Modifier.size(16.dp))
+                    Dots()
+                    Dots()
+                    Box { if (above != null) Eyebrow(above, color = p.onBlock) }
+                    Box { if (below != null) Eyebrow(below, color = p.onBlock) }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { measurables, constraints ->
+                val loose = constraints.copy(minWidth = 0, minHeight = 0)
+                val start = measurables[0].measure(loose)
+                val end = measurables[1].measure(loose)
+                val train = measurables[2].measure(loose)
+                val top = measurables[5].measure(loose)
+                val bottom = measurables[6].measure(loose)
+                val width = constraints.maxWidth
+                val gap = 12.dp.roundToPx()
+                val inner = 6.dp.roundToPx()
+                val spacing = 6.dp.roundToPx()
+                // 점선은 역에서 열차까지 잇는다. 양쪽 길이는 역 이름에 따라 달라진다.
+                val left = (width - train.width) / 2 - inner
+                val right = (width + train.width) / 2 + inner
+                val leftDots = measurables[3].measure(Constraints.fixed((left - start.width - gap).coerceAtLeast(0), 2.dp.roundToPx()))
+                val rightDots = measurables[4].measure(Constraints.fixed((width - end.width - gap - right).coerceAtLeast(0), 2.dp.roundToPx()))
+                val above = if (top.height > 0) top.height + spacing else 0
+                val column = above + train.height + if (bottom.height > 0) spacing + bottom.height else 0
+                val height = maxOf(start.height, end.height, column)
+                layout(width, height) {
+                    start.place(0, (height - start.height) / 2)
+                    end.place(width - end.width, (height - end.height) / 2)
+                    val y = (height - column) / 2
+                    val line = y + above + train.height / 2
+                    top.place((width - top.width) / 2, y)
+                    train.place((width - train.width) / 2, y + above)
+                    bottom.place((width - bottom.width) / 2, y + column - bottom.height)
+                    leftDots.place(left - leftDots.width, line - leftDots.height / 2)
+                    rightDots.place(right, line - rightDots.height / 2)
                 }
-                Endpoint("도착", to, toNote, Alignment.End)
             }
         } else {
             // 역 이름이 길거나 글씨를 키워 나란히 놓을 수 없으면 위아래로 쌓는다.
@@ -179,6 +224,7 @@ fun TicketEndpoints(
 }
 
 // 홈의 승차권: 즐겨찾기 경로 하나. 이 화면의 색 판이다.
+// 항공권처럼 위쪽에는 출발과 도착을 크게 적고, 점선 아래의 떼어 내는 쪽에는 정차역 수와 환승역, 바코드를 둔다.
 // 겹쳐 두는 카드라 버튼을 올리지 않는다. 누르면 이 한 장만 남고, 출발 버튼과 자세한 내용은 그 아래에 나온다.
 // 시각은 역 사이 운행 시간으로 어림한 것이라 조회 횟수를 쓰지 않는다. 길게 누르면 고치거나 뺄 수 있다.
 @OptIn(ExperimentalFoundationApi::class)
@@ -191,14 +237,25 @@ fun Ticket(
     modifier: Modifier = Modifier,
     // 홈 헤더에 적힌 지금 출발역에서 떠나는 경로인지. 그러면 딱지를 붙여, 헤더의 역과 승차권의 역이 같은 곳임을 알린다.
     here: Boolean = false,
+    summaryOnly: Boolean = false,
     // 장을 눌렀을 때 할 일과 그 설명. 겹쳐 둔 묶음에서 장을 꺼내고 넣는 데 쓴다.
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    // 길게 눌러 메뉴가 떴는지 알린다. 묶음이 이 장을 앞으로 내는 데 쓴다.
+    menu: Boolean,
+    onHeld: (Boolean) -> Unit,
+    expanded: Boolean = false,
 ) {
     val p = LocalPalette.current
-    var menu by remember { mutableStateOf(false) }
+    // 길게 누르는 시간을 시스템 기본값보다 줄여, 누르자마자 장이 떠오르고 메뉴가 나오게 한다.
+    val touch = LocalViewConfiguration.current
+    val quick = remember(touch, expanded) {
+        object : ViewConfiguration by touch {
+            override val longPressTimeoutMillis: Long get() = if (expanded) 200 else 160
+        }
+    }
     // 지금 떠나면 닿는 시각. 열차를 기다리는 시간이 빠진 어림이라 "쯤"을 붙인다.
     val arrival = option?.let { "${clock(now.plusSeconds(it.seconds.toLong()))}쯤" }
     val spoken = if (option != null) {
@@ -207,55 +264,51 @@ fun Ticket(
         "${route.from}에서 ${route.to}, 경로를 찾지 못했습니다"
     }
     val lines = option?.legs?.map { it.line }?.distinctBy { it.name } ?: emptyList()
-    val shape = RoundedCornerShape(p.radiusLarge)
     Box(modifier) {
-        Column(
+        CompositionLocalProvider(LocalViewConfiguration provides quick) {
+        TicketCard(
             Modifier
-                .fillMaxWidth()
-                .shadow(if (p.dark) 0.dp else 3.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = 0.5f), spotColor = Color.Black.copy(alpha = 0.35f))
-                .clip(shape)
-                .background(p.blockRoute)
-                .then(
-                    when {
-                        // 승차권이 모두 같은 색이라 겹쳐 두면 가려내기 어려우므로, 타는 노선의 색을 둘레에 가늘게 두른다.
-                        // 양 끝 모서리에서는 섞이지 않은 제 색이 보이게 안쪽으로 조금 들여 놓는다.
-                        lines.size > 1 -> Modifier.border(
-                            2.5.dp,
-                            Brush.horizontalGradient(*lines.mapIndexed { i, line -> (0.15f + 0.7f * i / (lines.size - 1)) to rgb(line.hex) }.toTypedArray()),
-                            shape,
-                        )
-                        lines.size == 1 -> Modifier.border(2.5.dp, rgb(lines[0].hex), shape)
-                        // 색 판이 화면 모드를 따르는 테마는 어두운 화면에서 바탕과 붙어 보이므로 가는 선을 두른다.
-                        p.blocksFollowScheme && p.dark -> Modifier.border(1.dp, p.hairline, shape)
-                        else -> Modifier
-                    },
-                )
                 .combinedClickable(
                     interactionSource = null, indication = null,
-                    onLongClickLabel = "더 보기", onLongClick = { menu = true },
+                    onLongClickLabel = "더 보기", onLongClick = { onHeld(true) },
                     onClickLabel = onClickLabel, onClick = { onClick?.invoke() },
                 )
-                .padding(start = CardMetrics.padding, end = CardMetrics.padding, top = 18.dp, bottom = 20.dp)
                 .clearAndSetSemantics { contentDescription = spoken },
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            // 항공권의 편명 줄에 해당한다: 타는 노선들과, 경유역·알림 시각.
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                lines.forEach { LineBadge(it, compact = true) }
-                androidx.compose.animation.AnimatedVisibility(visible = here) {
-                    Label(
-                        "여기서 출발", TextSize.caption2, FontWeight.SemiBold, p.onBlock, maxLines = 1,
-                        modifier = Modifier.padding(start = 2.dp).clip(CircleShape).background(p.onBlock.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
+            border = lines.map { rgb(it.hex) },
+            top = {
+                Column(Modifier.padding(top = 6.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                    // 항공권의 편명 줄에 해당한다: 타는 노선들과, 경유역·알림 시각.
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        lines.forEach { LineBadge(it, compact = true) }
+                        androidx.compose.animation.AnimatedVisibility(visible = here) {
+                            Label(
+                                "여기서 출발", TextSize.caption2, FontWeight.SemiBold, p.onBlock, maxLines = 1,
+                                modifier = Modifier.padding(start = 2.dp).clip(CircleShape).background(p.onBlock.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (!summaryOnly) route.detail?.let { Eyebrow(it, color = p.onBlock) }
+                    }
+                    if (summaryOnly) TicketEndpoints(route.from, route.to)
+                    else TicketEndpoints(route.from, route.to, "지금", arrival, option?.let { "약 ${it.minutes}분" }, option?.transferText)
                 }
-                Spacer(Modifier.weight(1f))
-                route.detail?.let { Eyebrow(it, color = p.onBlock) }
-            }
-            TicketEndpoints(route.from, route.to, "지금", arrival, option?.let { "약 ${it.minutes}분" }, option?.transferText)
+            },
+            stub = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (option != null) {
+                        TicketField("정차", "${option.stops}개 역", Modifier.weight(1f))
+                        TicketField("환승역", option.transferStations, Modifier.weight(1f))
+                    } else {
+                        Label("경로를 찾지 못했습니다", TextSize.subheadline, FontWeight.SemiBold, p.onBlock, Modifier.weight(1f))
+                    }
+                    TicketBarcode(Modifier.width(58.dp).height(25.dp).alpha(0.6f))
+                }
+            },
+        )
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Label("편집") }, onClick = { menu = false; onEdit() })
-            DropdownMenuItem(text = { Label("즐겨찾기에서 빼기") }, onClick = { menu = false; onDelete() })
+        DropdownMenu(expanded = menu, onDismissRequest = { onHeld(false) }) {
+            DropdownMenuItem(text = { Label("편집") }, onClick = { onHeld(false); onEdit() })
+            DropdownMenuItem(text = { Label("즐겨찾기에서 빼기") }, onClick = { onHeld(false); onDelete() })
         }
     }
 }
@@ -276,22 +329,12 @@ private fun Endpoint(title: String, name: String, time: String?, alignment: Alig
     }
 }
 
-// 두 역을 잇는 길: 점선 가운데에 열차를 둔다.
+// 역 이름과 열차를 잇는 점선
 @Composable
-private fun Track() {
-    val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().widthIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Dots()
-        Icon(Icons.Train, contentDescription = null, tint = p.onBlock, modifier = Modifier.size(16.dp))
-        Dots()
-    }
-}
-
-@Composable
-private fun RowScope.Dots() {
+private fun Dots() {
     val color = LocalPalette.current.onBlock
     Box(
-        Modifier.weight(1f).height(2.dp).drawBehind {
+        Modifier.drawBehind {
             drawLine(
                 color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round,
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.1f, 5.dp.toPx())),

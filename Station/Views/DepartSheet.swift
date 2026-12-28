@@ -67,7 +67,7 @@ struct DepartSheet: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
-                    .hairlineCard()
+                    .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
 
                     VStack(alignment: .leading, spacing: 8) {
                         Toggle("간편 알림", isOn: $model.simpleNextTrip.animation(.snappy))
@@ -76,9 +76,8 @@ struct DepartSheet: View {
                             .tint(Theme.tint)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 10)
-                            .hairlineCard()
                         if model.simpleNextTrip {
-                            Text("열차를 조회하지 않습니다. 탑승 후 ‘지금 출발’을 누르면 역간 운행 시간으로 알립니다.")
+                            Text("실시간 조회 없이 예상 시간에 알립니다. 탑승 후 ‘지금 출발’을 누르세요.")
                                 .finePrint()
                                 .padding(.horizontal, 4)
                                 .transition(.opacity)

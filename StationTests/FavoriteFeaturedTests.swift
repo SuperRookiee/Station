@@ -3,6 +3,17 @@ import XCTest
 
 /// 홈 맨 위의 승차권으로 어느 즐겨찾기를 올릴지 고르는 규칙
 final class FavoriteFeaturedTests: XCTestCase {
+    func testCardPreferenceSurvivesReloadWithoutChangingOtherCards() throws {
+        let original = FavoriteRoute(from: "강남", to: "혜화")
+        var selected = original
+        selected.preferredKind = RouteOption.Kind.fewestTransfers.rawValue
+        let data = try JSONEncoder().encode([selected, home])
+        let cards = try JSONDecoder().decode([FavoriteRoute].self, from: data)
+        XCTAssertEqual(cards[0].preference(default: .fastest), .fewestTransfers)
+        XCTAssertEqual(cards[1].preference(default: .fastest), .fastest)
+        XCTAssertNil(cards[1].preference(default: nil))
+    }
+
     private let calendar = Calendar(identifier: .gregorian)
 
     /// 2026년 12월 28일은 월요일이다.
@@ -40,5 +51,16 @@ final class FavoriteFeaturedTests: XCTestCase {
         XCTAssertEqual(featured([trip, home], at: nil, monday(18, 0))?.id, home.id)
         XCTAssertEqual(featured([trip, work], at: "판교", monday(13, 0))?.id, work.id)
         XCTAssertNil(featured([], at: "삼성", monday(8, 0)))
+    }
+
+    func testMovesARouteToItsNewPlace() {
+        let routes = [work, home, trip]
+        XCTAssertEqual(FavoriteRoute.moved(routes, id: work.id, to: 2), [home, trip, work])
+        XCTAssertEqual(FavoriteRoute.moved(routes, id: trip.id, to: 0), [trip, work, home])
+        XCTAssertEqual(FavoriteRoute.moved(routes, id: home.id, to: 2), [work, trip, home])
+        // 범위를 벗어난 자리는 끝으로 맞추고, 모르는 경로는 건드리지 않는다.
+        XCTAssertEqual(FavoriteRoute.moved(routes, id: work.id, to: 9), [home, trip, work])
+        XCTAssertEqual(FavoriteRoute.moved(routes, id: home.id, to: -3), [home, work, trip])
+        XCTAssertEqual(FavoriteRoute.moved(routes, id: "없는 경로", to: 0), routes)
     }
 }

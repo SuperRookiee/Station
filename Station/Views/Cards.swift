@@ -85,16 +85,7 @@ struct CardRows<Content: View>: View {
     }
 
     private func slice(_ row: some View, top: Bool, bottom: Bool) -> some View {
-        row
-            .listRowBackground(CardSlice(color: color, top: top, bottom: bottom, outlined: outlined))
-            .listRowInsets(insets)
-            // 카드의 위아래 끝에는 선을 긋지 않고, 줄 사이의 선은 글이 끝나는 자리에서 멈춘다.
-            .listRowSeparator(top ? .hidden : .automatic, edges: .top)
-            .listRowSeparator(bottom ? .hidden : .automatic, edges: .bottom)
-            .listRowSeparatorTint(rule)
-            // 글이 짧은 줄에서도 선이 같은 자리에서 끝나도록 줄의 폭을 다 채운 뒤에 끝을 잡는다.
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }
+        row.cardRow(top: top, bottom: bottom, color: color, rule: rule, outlined: outlined, insets: insets)
     }
 
     private struct Rows<Slice: View>: _VariadicView_MultiViewRoot {
@@ -170,6 +161,20 @@ private struct SliceBounds: Shape {
 }
 
 extension View {
+    /// 목록의 줄 하나를 카드의 한 토막으로 그린다. 보통은 `CardRows`가 줄마다 불러 준다.
+    /// 줄을 끌어 순서를 바꾸는 목록(`onMove`)처럼 `ForEach`를 `CardRows`에 넣을 수 없는 곳에서는 직접 부른다.
+    func cardRow(top: Bool, bottom: Bool, color: Color = Theme.row, rule: Color = Theme.hairline, outlined: Bool = true, insets: EdgeInsets? = nil) -> some View {
+        listRowBackground(CardSlice(color: color, top: top, bottom: bottom, outlined: outlined))
+            .listRowInsets(insets)
+            // 카드의 위아래 끝에는 선을 긋지 않고, 줄 사이의 선은 글이 끝나는 자리에서 멈춘다.
+            .listRowSeparator(top ? .hidden : .automatic, edges: .top)
+            .listRowSeparator(bottom ? .hidden : .automatic, edges: .bottom)
+            .listRowSeparatorTint(rule)
+            // 글이 짧은 줄에서도 선이 같은 자리에서 끝나도록 줄의 폭을 다 채운 뒤에 끝을 잡는다.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }
+    }
+
     /// 카드로 나눈 목록의 모양. 줄은 `CardRows`가 카드로 그리고, 목록은 바탕만 깐다.
     func cardList() -> some View {
         listStyle(.grouped)

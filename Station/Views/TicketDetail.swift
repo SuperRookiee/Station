@@ -6,66 +6,65 @@ struct TicketDetail: View {
     let route: FavoriteRoute
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppModel.self) private var model
-    /// 이 승차권으로 고를 수 있는 경로들. 경로 찾기는 가볍지 않아서 승차권을 꺼낼 때 한 번만 한다.
-    @State private var options: [RouteOption] = []
+    @State private var expanded = false
+    @State private var revealed = false
 
     var body: some View {
         @Bindable var model = model
+        // 앞 장의 선택지가 잠깐 남지 않도록 저장해 둔 경로와 구간을 같은 시점에 읽는다.
+        let options = RoutePlanner.options(from: route.from, to: route.to, via: route.via)
         let chosen = model.previewRoute(for: route)
-        VStack(alignment: .leading, spacing: 12) {
-            // 고를 것이 하나뿐이어도 어떤 기준의 경로인지 보이게 그대로 적는다.
-            if !options.isEmpty {
-                section("경로") {
-                    ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
-                        if index > 0 { rule }
-                        Button {
-                            // 경로 기준은 앱 전체의 설정이라, 여기서 고르면 다른 승차권에도 같은 기준이 쓰인다.
-                            withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) {
-                                model.settings.routePreference = option.kind
-                            }
-                        } label: {
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(option.kind.title)
-                                        .font(Theme.font(.subheadline).weight(.semibold))
-                                    Text("약 \(option.minutes)분 · \(option.transferText)")
-                                        .font(Theme.font(.footnote))
-                                }
-                                Spacer(minLength: 8)
-                                Image(systemName: option.kind == chosen?.kind ? "checkmark.circle.fill" : "circle")
-                                    .font(Theme.font(.title3))
-                                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-                            }
-                            .foregroundStyle(Theme.ink)
-                            .padding(.vertical, 11)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(PressableButtonStyle(feedback: .selection))
-                        .accessibilityAddTraits(option.kind == chosen?.kind ? .isSelected : [])
-                    }
+        VStack(alignment: .leading, spacing: 4) {
+            if options.count > 1 {
+                RouteChoices(options: options, selected: chosen?.kind) { kind in
+                    model.chooseFavoriteRoute(route, kind: kind)
                 }
             }
 
-            if let chosen {
-                section("타는 구간") {
-                    ForEach(Array(chosen.legs.enumerated()), id: \.offset) { index, leg in
-                        if index > 0 { rule }
-                        HStack(spacing: 12) {
-                            LineBadge(line: leg.line)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("\(leg.boardName) → \(leg.destName)")
-                                    .font(Theme.font(.subheadline).weight(.semibold))
-                                Text("\(leg.stops)개 역 · 약 \(max(1, Int((leg.arrivalSeconds(remaining: leg.stops) / 60).rounded())))분"
-                                     + (index < chosen.legs.count - 1 ? " · \(leg.destName)에서 환승" : ""))
-                                    .font(Theme.font(.footnote))
-                            }
+            if let chosen, let first = chosen.legs.first {
+                VStack(spacing: 0) {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+                            expanded.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            LineBadge(line: first.line)
+                            Text(first.line.label(increasing: first.increasing, from: first.board))
+                                .font(Theme.font(.subheadline).weight(.semibold))
                             Spacer(minLength: 0)
+                            Text("구간 상세").font(Theme.font(.footnote))
+                            Image(systemName: "chevron.down")
+                                .font(Theme.font(.footnote).weight(.semibold))
+                                .rotationEffect(.degrees(expanded ? 180 : 0))
                         }
                         .foregroundStyle(Theme.ink)
-                        .padding(.vertical, 11)
-                        .accessibilityElement(children: .combine)
+                        .padding(.vertical, 14)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressableButtonStyle(feedback: .selection))
+                    .accessibilityValue(expanded ? "펼쳐짐" : "접힘")
+                    if expanded {
+                        ForEach(Array(chosen.legs.enumerated()), id: \.offset) { index, leg in
+                            rule
+                            HStack(spacing: 12) {
+                                LineBadge(line: leg.line)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("\(leg.boardName) → \(leg.destName)" + (index < chosen.legs.count - 1 ? " 환승" : ""))
+                                        .font(Theme.font(.subheadline).weight(.semibold))
+                                    Text("\(leg.stops)개 역 · 약 \(max(1, Int((leg.arrivalSeconds(remaining: leg.stops) / 60).rounded())))분")
+                                        .font(Theme.font(.footnote))
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .foregroundStyle(Theme.ink)
+                            .padding(.vertical, 11)
+                            .accessibilityElement(children: .combine)
+                        }
                     }
                 }
+                .padding(.horizontal, 16)
+                rule
             } else {
                 Text("이 경로는 찾지 못했습니다. 편집에서 역을 바꿔 보세요.")
                     .font(Theme.font(.subheadline))
@@ -82,36 +81,66 @@ struct TicketDetail: View {
                     .tint(Theme.tint)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
-                    .hairlineCard()
                 if model.simpleNextTrip {
-                    Text("열차를 조회하지 않습니다. 탑승 후 ‘지금 출발’을 누르면 역간 운행 시간으로 알립니다.")
+                    Text("실시간 조회 없이 예상 시간에 알립니다. 탑승 후 ‘지금 출발’을 누르세요.")
                         .finePrint()
                         .padding(.horizontal, 4)
                         .transition(.opacity)
                 }
             }
         }
-        .task(id: route.id) {
-            options = RoutePlanner.options(from: route.from, to: route.to, via: route.via)
+        // 앞장이 내려가는 동안 상세가 비치지 않도록 자리는 먼저 잡고 글은 뒤늦게 드러낸다.
+        .opacity(revealed || reduceMotion ? 1 : 0)
+        .blur(radius: revealed || reduceMotion ? 0 : 4)
+        .offset(y: revealed || reduceMotion ? 0 : 18)
+        .allowsHitTesting(revealed || reduceMotion)
+        .onChange(of: route.id) { expanded = false }
+        .task {
+            guard !revealed else { return }
+            if !reduceMotion {
+                do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.30)) { revealed = true }
         }
     }
 
     private var rule: some View {
         Rectangle().fill(Theme.hairline).frame(height: 1)
     }
+}
 
-    /// 작은 제목을 단 칸 하나
-    private func section(_ title: String, @ViewBuilder rows: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title).eyebrow()
-                .foregroundStyle(Theme.ink)
-                .padding(.top, 14)
-                .padding(.bottom, 2)
-            rows()
+struct RouteChoices: View {
+    let options: [RouteOption]
+    let selected: RouteOption.Kind?
+    let choose: (RouteOption.Kind) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            ForEach(options) { option in
+                let active = option.kind == selected
+                Button {
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.24)) { choose(option.kind) }
+                } label: {
+                    VStack(spacing: 3) {
+                        Text("\(option.minutes)분")
+                            .font(Theme.font(.title2).weight(.bold))
+                            .monospacedDigit()
+                        Text(option.transferText).font(Theme.font(.subheadline).weight(.medium))
+                    }
+                    .foregroundStyle(active ? Theme.onInk : Theme.ink)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(active ? Theme.ink : Theme.surfaceSoft, in: Capsule())
+                }
+                .buttonStyle(PressableButtonStyle(feedback: .selection))
+                .accessibilityLabel("\(option.kind.title), 약 \(option.minutes)분, \(option.transferText)")
+                .accessibilityAddTraits(active ? .isSelected : [])
+            }
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .hairlineCard()
     }
 }

@@ -233,6 +233,7 @@ final class AppModel {
         var to: String
         var via: String?
         var kind: String
+        var cardID: String?
         /// 저장할 때의 경로. 역 목록이나 경로 계산이 바뀌어 달라졌으면 복원하지 않는다.
         var legs: [String]
         var savedAt: Date
@@ -253,7 +254,7 @@ final class AppModel {
             logRide(tracker)
             return
         }
-        let saved = SavedTrip(from: tracker.originName, to: tracker.destName, via: tracker.via, kind: routeKind.rawValue, legs: Self.signature(tracker.legs),
+        let saved = SavedTrip(from: tracker.originName, to: tracker.destName, via: tracker.via, kind: routeKind.rawValue, cardID: tripCardID, legs: Self.signature(tracker.legs),
                               savedAt: Date(), state: tracker.saved)
         UserDefaults.standard.set(try? JSONEncoder().encode(saved), forKey: Self.savedTripKey)
     }
@@ -281,6 +282,7 @@ final class AppModel {
             return
         }
         via = saved.via
+        tripCardID = saved.cardID
         routeOptions = options
         begin(option, restoring: saved.state)
     }
@@ -338,8 +340,23 @@ final class AppModel {
         favoritesChanged(askPermission: route.alarm)
     }
 
+    func chooseFavoriteRoute(_ route: FavoriteRoute, kind: RouteOption.Kind) {
+        guard let index = favorites.firstIndex(where: { $0.id == route.id }) else { return }
+        favorites[index].preferredKind = kind.rawValue
+        // 경로 기준만 바뀌면 예약된 알림은 그대로 유지한다.
+        persistFavorites()
+    }
+
     func deleteFavorite(_ route: FavoriteRoute) {
         favorites.removeAll { $0.id == route.id }
+        favoritesChanged(askPermission: false)
+    }
+
+    /// 즐겨찾기의 순서를 바꾼다. 홈의 승차권도 이 순서로 겹친다.
+    func moveFavorite(_ route: FavoriteRoute, to index: Int) {
+        let moved = FavoriteRoute.moved(favorites, id: route.id, to: index)
+        guard moved != favorites else { return }
+        favorites = moved
         favoritesChanged(askPermission: false)
     }
 
@@ -357,11 +374,15 @@ final class AppModel {
         departure = route.from
         departureIsAuto = false
         via = route.via
-        startTrip(to: route.to, autoPick: autoPick)
+        startTrip(to: route.to, autoPick: autoPick, card: route)
+    }
+
+    private func persistFavorites() {
+        UserDefaults.standard.set(try? JSONEncoder().encode(favorites), forKey: Self.favoritesKey)
     }
 
     private func favoritesChanged(askPermission: Bool) {
-        UserDefaults.standard.set(try? JSONEncoder().encode(favorites), forKey: Self.favoritesKey)
+        persistFavorites()
         // Siri가 이름으로 알아듣는 경로와 역 목록을 맞춘다.
         StationShortcuts.updateAppShortcutParameters()
         let current = favorites
@@ -435,11 +456,11 @@ final class AppModel {
     /// `previewRoute(to:)`처럼 조회 횟수를 쓰지 않는다. 찾은 경로는 `RoutePlanner`가 적어 두므로 홈을 다시 그릴 때마다 불러도 가볍다.
     func previewRoute(for route: FavoriteRoute) -> RouteOption? {
         RoutePlanner.preferred(among: RoutePlanner.options(from: route.from, to: route.to, via: route.via),
-                               preference: settings.routePreference)
+                               preference: route.preference(default: settings.routePreference))
     }
 
     /// 저장된 출발역에서 `destination`까지 경로를 찾아 안내를 시작한다.
-    func startTrip(to destination: String, autoPick: Bool = false) {
+    func startTrip(to destination: String, autoPick: Bool = false, card: FavoriteRoute? = nil) {
         autoPickTrip = autoPick
         guard let departure else {
             alertMessage = "출발역을 먼저 정해 주세요."
@@ -449,13 +470,15 @@ final class AppModel {
         let key = SubwayLine.transferKey
         if let stop = via, key(stop) == key(departure) || key(stop) == key(destination) { via = nil }
         let options = RoutePlanner.options(from: departure, to: destination, via: via)
-        guard let chosen = RoutePlanner.preferred(among: options, preference: settings.routePreference) else {
+        let preference = card.map { $0.preference(default: settings.routePreference) } ?? settings.routePreference
+        guard let chosen = RoutePlanner.preferred(among: options, preference: preference) else {
             alertMessage = departure == destination
                 ? "출발역과 도착역이 같습니다."
                 : via.map { "\(departure)에서 \($0)을(를) 거쳐 \(destination)까지 가는 경로를 찾지 못했습니다." }
                     ?? "\(departure)에서 \(destination)까지 가는 경로를 찾지 못했습니다."
             return
         }
+        tripCardID = card?.id
         routeOptions = options
         recents.removeAll { $0 == destination }
         recents.insert(destination, at: 0)
@@ -474,12 +497,20 @@ final class AppModel {
     /// 안내 화면에서 다른 경로를 골랐을 때. 열차를 타기 전에만 부른다.
     func chooseRoute(_ kind: RouteOption.Kind) {
         guard kind != routeKind, let option = routeOptions.first(where: { $0.kind == kind }) else { return }
-        settings.routePreference = kind
+        if let tripCardID {
+            if let saved = favorites.first(where: { $0.id == tripCardID }) {
+                chooseFavoriteRoute(saved, kind: kind)
+            }
+        } else {
+            settings.routePreference = kind
+        }
         begin(option)
     }
 
     /// 지금 안내가 탈 열차를 스스로 고르며 시작했는지. 열차를 고르기 전에 다른 경로로 바꿔도 이어 가려고 적어 둔다.
     @ObservationIgnored private var autoPickTrip = false
+    // 출발역과 도착역이 같은 카드가 여러 장일 수 있어 안내를 시작한 카드만 바꾼다.
+    @ObservationIgnored private var tripCardID: String?
 
     private func begin(_ option: RouteOption, restoring state: TripTracker.Saved? = nil) {
         // 이미 열차를 골랐거나 직접 고르겠다고 선택을 푼 뒤에는 다시 스스로 고르지 않는다.
@@ -523,6 +554,7 @@ final class AppModel {
         trip = nil
         via = nil
         UserDefaults.standard.removeObject(forKey: Self.savedTripKey)
+        tripCardID = nil
         routeOptions = []
         banner = nil
         speaker.stop()

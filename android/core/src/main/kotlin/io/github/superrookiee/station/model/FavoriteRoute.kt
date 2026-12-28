@@ -18,7 +18,10 @@ data class FavoriteRoute(
     val minute: Int = 0,
     // 알림을 울릴 요일. 달력 기준 1(일요일)…7(토요일)
     val weekdays: Set<Int> = setOf(2, 3, 4, 5, 6),
+    val preferredKind: String? = null,
 ) {
+    fun preference(fallback: RouteOption.Kind?): RouteOption.Kind? = RouteOption.Kind.of(preferredKind) ?: fallback
+
     // "강남 → 잠실"
     val title: String get() = "$from → $to"
 
@@ -53,6 +56,17 @@ data class FavoriteRoute(
     companion object {
         val weekdayOrder = listOf(2, 3, 4, 5, 6, 7, 1)
         val weekdayNames = mapOf(1 to "일", 2 to "월", 3 to "화", 4 to "수", 5 to "목", 6 to "금", 7 to "토")
+
+        // `id`인 경로를 `index`번째 자리로 옮긴 목록. 그런 경로가 없으면 그대로 돌려준다.
+        // `index`는 옮긴 뒤의 자리이고, 범위를 벗어나면 맨 앞이나 맨 뒤로 맞춘다.
+        fun moved(routes: List<FavoriteRoute>, id: String, index: Int): List<FavoriteRoute> {
+            val from = routes.indexOfFirst { it.id == id }
+            if (from < 0) return routes
+            val result = routes.toMutableList()
+            val route = result.removeAt(from)
+            result.add(index.coerceIn(0, result.size), route)
+            return result
+        }
 
         // 홈 맨 위의 승차권으로 올릴 경로.
         // 지금 있는 역에서 떠나는 경로를 먼저 보고, 그 안에서는 오늘 알림 시각이 지금과 가장 가까운 경로를 고른다.

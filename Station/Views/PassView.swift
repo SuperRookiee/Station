@@ -5,6 +5,10 @@ import SwiftUI
 struct PassView: View {
     @Environment(AppModel.self) private var model
     @State private var editingFavorite: FavoriteRoute?
+    /// 즐겨찾기의 순서를 바꾸는 중인지. 그동안에는 줄마다 끄는 손잡이가 보인다.
+    @State private var reordering = false
+    /// 순서를 바꾼 횟수
+    @State private var orderChanges = 0
 
     var body: some View {
         List {
@@ -17,38 +21,65 @@ struct PassView: View {
             }
 
             Section {
-                CardRows {
-                    ForEach(model.favorites) { route in
-                        Button {
-                            editingFavorite = route
-                        } label: {
-                            HStack {
-                                SettingLabel(icon: route.alarmSummary == nil ? "star.fill" : "alarm.fill", color: Theme.blockArrival,
-                                             title: route.title, subtitle: route.detail)
-                                Spacer(minLength: 8)
+                // 줄을 끌어 순서를 바꿀 수 있게 `CardRows`에 넣지 않고 줄마다 카드 토막을 직접 깐다.
+                // (`CardRows`는 내용물을 줄 단위로 풀어 다시 늘어놓아서 `onMove`가 먹지 않는다.)
+                ForEach(Array(model.favorites.enumerated()), id: \.element.id) { index, route in
+                    Button {
+                        editingFavorite = route
+                    } label: {
+                        HStack {
+                            SettingLabel(icon: route.alarmSummary == nil ? "star.fill" : "alarm.fill", color: Theme.blockArrival,
+                                         title: route.title, subtitle: route.detail)
+                            Spacer(minLength: 8)
+                            if !reordering {
                                 Text("편집")
                                     .fontWeight(.semibold)
                                     .foregroundStyle(Theme.ink)
                             }
                         }
-                        .foregroundStyle(Theme.ink)
-                        .swipeActions(edge: .trailing) {
-                            Button("지우기", systemImage: "trash", role: .destructive) { model.deleteFavorite(route) }
-                        }
-                    }
-                    Button {
-                        editingFavorite = FavoriteRoute(from: "", to: "")
-                    } label: {
-                        SettingLabel(icon: "plus", color: Theme.blockDone, title: "경로 추가", subtitle: "정해진 시각에 알림도 걸 수 있습니다")
                     }
                     .foregroundStyle(Theme.ink)
+                    .swipeActions(edge: .trailing) {
+                        Button("지우기", systemImage: "trash", role: .destructive) { model.deleteFavorite(route) }
+                    }
+                    .cardRow(top: index == 0, bottom: false)
+                    // 목록은 끌어 옮긴 줄의 바탕을 다시 그리지 않아서, 맨 윗줄의 둥근 모서리가 옮겨 간 줄에 그대로 남는다.
+                    // 순서가 바뀔 때마다 줄을 새 줄로 여기게 해서 바탕을 다시 그리게 한다.
+                    .id("\(route.id) \(orderChanges)")
                 }
+                .onMove { offsets, destination in
+                    guard let from = offsets.first else { return }
+                    // 시스템은 옮기기 전의 자리로 알려 주므로, 뒤로 옮길 때는 빠진 한 칸을 뺀다.
+                    model.moveFavorite(model.favorites[from], to: destination > from ? destination - 1 : destination)
+                    orderChanges += 1
+                }
+                Button {
+                    editingFavorite = FavoriteRoute(from: "", to: "")
+                } label: {
+                    SettingLabel(icon: "plus", color: Theme.blockDone, title: "경로 추가", subtitle: "정해진 시각에 알림도 걸 수 있습니다")
+                }
+                .foregroundStyle(Theme.ink)
+                .cardRow(top: model.favorites.isEmpty, bottom: true)
             } header: {
-                Text("즐겨찾기 경로").eyebrow()
+                HStack {
+                    Text("즐겨찾기 경로").eyebrow()
+                    Spacer()
+                    if model.favorites.count > 1 {
+                        Button {
+                            withAnimation(.snappy) { reordering.toggle() }
+                        } label: {
+                            Text(reordering ? "완료" : "순서 바꾸기").headerPill()
+                        }
+                        .buttonStyle(PressableButtonStyle())
+                    }
+                }
+                .pillAtCardEdge()
+                .padding(.bottom, 4)
             } footer: {
-                Text("홈의 즐겨찾기와 단축어가 이 경로로 안내를 시작합니다. 왼쪽으로 밀면 지울 수 있습니다.").note()
+                Text("홈의 승차권과 단축어가 이 경로로 안내를 시작합니다. 홈에서는 이 순서로 겹치고, 지금 탈 만한 경로가 맨 앞에 옵니다. 줄을 길게 눌러 끌면 순서를 바꿀 수 있고, 왼쪽으로 밀면 지울 수 있습니다.").note()
             }
         }
+        .environment(\.editMode, .constant(reordering ? .active : .inactive))
         .cardList()
         .navigationTitle("내 경로")
         .navigationBarTitleDisplayMode(.inline)
