@@ -166,9 +166,9 @@ class TripService : Service() {
         val idle: Boolean,
     ) {
         constructor(state: TripState) : this(
-            title = state.headline,
+            title = if (state.positionDelayed) "위치 갱신 지연" else state.headline,
             // 알림은 한 줄이 짧아서, 앱 화면보다 줄인 문구를 쓴다.
-            detail = if (state.recovering) state.subheadline else when (val phase = state.phase) {
+            detail = if (state.positionDelayed) "차내 역명을 확인하세요" else if (state.recovering) state.subheadline else when (val phase = state.phase) {
                 Phase.Arrived -> "안내를 마쳤습니다."
                 Phase.Lost -> "앱에서 다른 열차를 골라 주세요."
                 is Phase.Riding if phase.stops == 0 -> state.subheadline
@@ -178,7 +178,7 @@ class TripService : Service() {
                     "${state.leg.destName} 환승 · ${state.destName}까지 ${state.stopsToFinal}정거장"
                 }
             },
-            stopsLeft = if (state.recovering) null else state.stopsToLegEnd,
+            stopsLeft = if (state.recovering || state.positionDelayed) null else state.stopsToLegEnd,
             arrival = Instant.now().plusSeconds(state.secondsToFinal.toLong()).plusSeconds(30).truncatedTo(ChronoUnit.MINUTES),
             legs = state.legs.map { (0xFF000000.toInt() or it.line.hex) to it.stops },
             done = state.legs.sumOf { it.stops } - state.stopsToFinal,
@@ -191,6 +191,7 @@ class TripService : Service() {
     private fun notification(shown: Shown?): android.app.Notification {
         ensureChannel(this)
         val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
+            it.putExtra("showTrip", true)
             it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }

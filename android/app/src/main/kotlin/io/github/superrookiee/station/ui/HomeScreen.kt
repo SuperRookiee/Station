@@ -173,6 +173,15 @@ fun HomeScreen(model: AppModel, onTicketStart: (Rect) -> Unit) {
                 }
             }
         }
+        if (!active && pulledRoute == null) {
+            model.trip?.let { trip ->
+                PillButton(
+                    "안내로 돌아가기 · ${trip.destName}",
+                    Modifier.fillMaxWidth().padding(horizontal = CardMetrics.margin),
+                    primary = true, onClick = model::showTrip,
+                )
+            }
+        }
         Crossfade(active, Modifier.weight(1f), animationSpec = tween(180), label = "station-search") { showResults ->
             if (showResults) {
                 // 검색 칸에 글자를 넣으면 그 자리에서 도착역을 고른다.
@@ -197,8 +206,8 @@ fun HomeScreen(model: AppModel, onTicketStart: (Rect) -> Unit) {
                 primary = true, enabled = model.previewRoute(pulledRoute) != null,
             ) {
                 model.startFavorite(pulledRoute, autoPick = true)
-                if (model.trip != null) {
-                    if (!pulledBounds.isEmpty) onTicketStart(pulledBounds)
+                if (model.trip != null && !model.tripHidden || model.replacement != null) {
+                    if (!model.tripHidden && !pulledBounds.isEmpty) onTicketStart(pulledBounds)
                     // 안내가 끝나 돌아왔을 때는 승차권이 다시 겹쳐져 있게 한다.
                     pulled = null
                 }

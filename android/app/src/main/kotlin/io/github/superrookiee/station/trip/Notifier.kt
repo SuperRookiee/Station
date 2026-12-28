@@ -149,6 +149,7 @@ class Notifier(context: Context) : TripNotifying {
         // 알림을 눌렀을 때 앱을 연다.
         private fun openApp(context: Context): PendingIntent? {
             val intent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return null
+            intent.putExtra("showTrip", true)
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }

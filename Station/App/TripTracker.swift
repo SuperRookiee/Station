@@ -250,6 +250,9 @@ final class TripTracker: Identifiable {
         return max(0, updated.timeIntervalSince(received))
     }
 
+    /// 조회에 성공해도 서버가 이전 위치를 계속 돌려줄 수 있다.
+    var positionDelayed: Bool { (dataAge ?? 0) >= 120 }
+
     /// 수동 새로고침을 받아도 되는지. 하루 호출 한도를 아끼려고 직전 갱신 뒤 잠시 막는다.
     var canRefreshManually: Bool {
         guard phase != .arrived, !isRefreshing else { return false }

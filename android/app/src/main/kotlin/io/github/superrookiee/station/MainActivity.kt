@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) openFavorite(intent)
+        if (savedInstanceState == null) openNotification(intent)
         setContent {
             StationTheme(model.settings.theme, model.settings.font, model.settings.appearance) {
                 // 상태 막대의 글씨 색을 화면 바탕에 맞춘다.
@@ -66,11 +66,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        openFavorite(intent)
+        openNotification(intent)
     }
 
     // 즐겨찾기 경로의 알림을 눌러 들어왔으면 그 경로로 안내를 시작한다.
-    private fun openFavorite(intent: Intent?) {
+    private fun openNotification(intent: Intent?) {
+        if (intent?.getBooleanExtra("showTrip", false) == true) {
+            intent.removeExtra("showTrip")
+            model.showTrip()
+            return
+        }
         val id = intent?.getStringExtra(FavoriteAlarms.EXTRA_FAVORITE) ?: return
         intent.removeExtra(FavoriteAlarms.EXTRA_FAVORITE)
         model.openFavorite(id)
@@ -84,7 +89,7 @@ private fun App(model: AppModel) {
     var ticketSource by remember { mutableStateOf<Rect?>(null) }
     when {
         // 안내 화면은 다른 화면을 모두 덮는다.
-        trip != null -> {
+        trip != null && !model.tripHidden -> {
             val origin = remember(trip) { ticketSource }
             LaunchedEffect(trip) { ticketSource = null }
             TripScreen(trip, model, origin) { title, prompt, exclude, onBack, onSelect ->
@@ -137,6 +142,21 @@ private fun App(model: AppModel) {
             }
         }
         else -> HomeScreen(model) { ticketSource = it }
+    }
+
+    model.replacement?.let { next ->
+        AlertDialog(
+            modifier = Modifier.dialogEdge(),
+            onDismissRequest = model::cancelReplacement,
+            title = { Label("진행 중인 안내를 끝내고 새로 출발할까요?") },
+            text = { Label("새 도착역은 ${next.destination}입니다.") },
+            confirmButton = {
+                TextButton(onClick = { model.startTrip(next.destination, next.autoPick, next.card, confirmed = true) }) {
+                    Label("새 안내 시작", color = LocalPalette.current.danger)
+                }
+            },
+            dismissButton = { TextButton(onClick = model::cancelReplacement) { Label("취소") } },
+        )
     }
 
     model.alertMessage?.let { message ->

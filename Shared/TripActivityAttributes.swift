@@ -31,6 +31,8 @@ struct TripActivityAttributes: ActivityAttributes {
         var appearance: String
         /// 앱에서 고른 글꼴 (`ThemeFont`의 값). 이 값이 생기기 전에 띄운 안내에는 없다.
         var font: String?
+        /// 시계가 계속 움직여도 마지막으로 조회에 성공한 시각은 그대로 남아야 한다.
+        var checkedAt: Date?
     }
 
     var origin: String
@@ -38,6 +40,16 @@ struct TripActivityAttributes: ActivityAttributes {
 }
 
 extension TripActivityAttributes.ContentState {
+    /// 갱신이 끊기면 지난 역과 정거장 수가 지금 위치로 읽히지 않게 한다.
+    func displayed(isStale: Bool) -> Self {
+        guard isStale, stage != .arrived, stage != .estimated else { return self }
+        var result = self
+        result.stage = .lost
+        result.title = "위치 갱신 지연"
+        result.detail = "앱을 열고 차내 역명을 확인하세요"
+        return result
+    }
+
     /// 앱에서 고른 테마의 값. 모르는 이름이면 기본 테마로 그린다.
     var spec: ThemeSpec { (ThemeStyle.stored(theme) ?? .standard).spec }
 

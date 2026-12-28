@@ -4,6 +4,17 @@ import XCTest
 
 @MainActor
 final class TripLayoutTests: XCTestCase {
+    func testReturnToTripButtonFitsNarrowHome() throws {
+        for size in [DynamicTypeSize.large, .accessibility3] {
+            let view = ReturnToTripButton(destination: "동대문역사문화공원") {}.dynamicTypeSize(size)
+            let renderer = ImageRenderer(content: view)
+            renderer.proposedSize = ProposedViewSize(width: 280, height: nil)
+            let measured = try XCTUnwrap(renderer.uiImage).size
+            XCTAssertLessThanOrEqual(measured.width, 280)
+            XCTAssertGreaterThanOrEqual(measured.height, 44)
+        }
+    }
+
     func testAlightNoticeWrapsOnNarrowScreens() throws {
         // 폭 320에서 화면 여백과 안내 카드 안쪽 여백을 뺀다.
         let width: CGFloat = 248

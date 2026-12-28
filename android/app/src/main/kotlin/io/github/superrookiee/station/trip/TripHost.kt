@@ -43,6 +43,8 @@ interface TripHost {
     // 안내 화면에서 다른 경로를 골랐을 때. 열차를 타기 전에만 부른다.
     fun chooseRoute(kind: RouteOption.Kind)
 
+    fun showHome()
+
     // 안내를 끝내고 화면을 닫는다.
     fun endTrip()
 

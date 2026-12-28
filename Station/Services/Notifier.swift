@@ -75,7 +75,6 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate, TripNotifying 
         for (key, value) in raw {
             if let key = key as? String, let value = value as? String { info[key] = value }
         }
-        guard !info.isEmpty else { return }
         let opened = info
         await MainActor.run { onOpen?(opened) }
     }

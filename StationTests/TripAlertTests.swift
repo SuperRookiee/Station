@@ -1,3 +1,5 @@
+import ActivityKit
+import UserNotifications
 import XCTest
 @testable import Station
 
@@ -76,6 +78,94 @@ final class TripAlertTests: XCTestCase {
                                 terminus: leg.line.stations[leg.increasing ? leg.line.stations.count - 1 : 0],
                                 isExpress: false, isLast: false, receivedAt: Date())]
         await tracker.refresh()
+    }
+
+    func testHomeKeepsTrainAndPendingAlertsUntilReplacementIsConfirmed() async throws {
+        let center = UNUserNotificationCenter.current()
+        let delegate = center.delegate
+        defer { center.delegate = delegate }
+        let model = AppModel()
+        let tracker = try riding(from: "서현", to: "선릉", via: "수서")
+        defer { tracker.stop() }
+        model.trip = tracker
+        model.showTrip()
+        await move(tracker, remaining: 4)
+        model.showHome()
+        XCTAssertFalse(model.showingTrip)
+        XCTAssertNil(model.via)
+        model.startTrip(to: "강남")
+        XCTAssertEqual(model.replacement?.destination, "강남")
+        XCTAssertTrue(model.trip === tracker)
+        XCTAssertNotNil(notifier.pending[TripTracker.arrivalID])
+        await move(tracker, remaining: 3)
+        model.showTrip()
+        XCTAssertTrue(model.showingTrip)
+        XCTAssertEqual(model.via, "수서")
+        XCTAssertEqual(model.trip?.trainNo, "T1")
+        XCTAssertEqual(model.trip?.phase, .riding(3))
+        XCTAssertEqual(service.calls, 2)
+    }
+
+    #if targetEnvironment(simulator)
+    func testSimulatorActivityDelivery() async throws {
+        try XCTSkipUnless(ActivityAuthorizationInfo().areActivitiesEnabled, "시뮬레이터에서 실시간 현황이 비활성화되어 있습니다.")
+        let tracker = try riding(from: "선릉", to: "수서")
+        let controller = LiveActivityController()
+        defer {
+            controller.end()
+            tracker.stop()
+        }
+        await move(tracker, remaining: 3, status: .arrived)
+        XCTAssertTrue(tracker.activityState.title.contains("구룡"))
+        let old = Set(Activity<TripActivityAttributes>.activities.map(\.id))
+        controller.sync(tracker, enabled: true)
+        let activity = try XCTUnwrap(Activity<TripActivityAttributes>.activities.first { !old.contains($0.id) })
+        XCTAssertTrue(activity.content.state.title.contains("구룡"))
+        await move(tracker, remaining: 0, status: .approaching)
+        controller.sync(tracker, enabled: true)
+        for _ in 0..<30 {
+            if activity.content.state.stopsLeft == 0 { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertEqual(activity.content.state.stopsLeft, 0)
+        XCTAssertEqual(activity.content.state.title, tracker.activityState.title)
+        XCTAssertTrue(controller.restart(tracker))
+    }
+    #endif
+
+    func testLockScreenFollowsStationAndRenewsOnlyWithFreshData() async throws {
+        let legs = try XCTUnwrap(RoutePlanner.plan(from: "선릉", to: "수원시청", transferPenalty: 1_000_000))
+        let tracker = TripTracker(legs: legs, via: nil, service: service, settings: settings, notifier: notifier)
+        tracker.restore(TripTracker.Saved(legIndex: 0, trainNo: "T1", boarded: true, soonSent: false, endSent: false,
+                                          lastAnnouncedStation: nil, stops: nil))
+        guard tracker.leg.stops == 28 else { return XCTFail("수인분당선 직통 경로가 필요합니다.") }
+        defer { tracker.stop() }
+        let expiry = Fixture.date("2026-12-28 17:47")
+        await move(tracker, remaining: 27, status: .arrived)
+        let previous = ActivityContent(state: tracker.activityState, staleDate: expiry)
+        XCTAssertTrue(previous.state.title.contains("한티"))
+        await move(tracker, remaining: 26, status: .arrived)
+        let current = ActivityContent(state: tracker.activityState, staleDate: expiry)
+        XCTAssertTrue(current.state.title.contains("도곡"))
+        XCTAssertEqual(current.state.checkedAt, tracker.lastUpdated)
+        var refreshed = current.state
+        refreshed.checkedAt = try XCTUnwrap(refreshed.checkedAt).addingTimeInterval(10)
+        XCTAssertTrue(LiveActivityController.needsUpdate(from: current, to: ActivityContent(state: refreshed, staleDate: expiry)))
+        XCTAssertEqual(current.state.stopsLeft, 26)
+        XCTAssertTrue(LiveActivityController.needsUpdate(from: previous, to: current))
+        XCTAssertFalse(LiveActivityController.needsUpdate(from: current, to: current))
+        let expired = current.state.displayed(isStale: true)
+        XCTAssertEqual(expired.stage, .lost)
+        XCTAssertFalse(expired.title.contains("도곡"))
+        await move(tracker, remaining: 25, status: .arrived)
+        let guryong = tracker.activityState
+        XCTAssertTrue(guryong.title.contains("구룡"))
+        await move(tracker, remaining: 22, status: .arrived)
+        XCTAssertTrue(tracker.activityState.title.contains("수서"))
+        XCTAssertEqual(tracker.activityState.stopsLeft, 22)
+        XCTAssertFalse(guryong.displayed(isStale: true).title.contains("구룡"))
+        let renewed = ActivityContent(state: current.state, staleDate: expiry.addingTimeInterval(40))
+        XCTAssertTrue(LiveActivityController.needsUpdate(from: current, to: renewed))
     }
 
     func testSchedulesBothEstimatedAlertsWhileFarAway() async throws {

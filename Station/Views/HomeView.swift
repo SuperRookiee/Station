@@ -112,8 +112,14 @@ struct HomeView: View {
                         ticketBar(route)
                             .transition(.opacity)
                     } else {
-                        header
-                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -12)))
+                        VStack(spacing: 0) {
+                            header
+                            if let trip = model.trip {
+                                ReturnToTripButton(destination: trip.destName) { model.showTrip() }
+                                    .padding(.horizontal, CardSlice.margin)
+                            }
+                        }
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -12)))
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -248,9 +254,23 @@ struct HomeView: View {
         }
         // 홈을 켜 둔 채로 있어도 도착 예정 시각이 묵지 않게 한다.
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { now = $0 }
-        // 안내가 있는 동안 화면을 띄워 둔다. 경로를 바꾸면 안내(`trip`)가 새것으로 바뀌는데,
-        // 그때마다 화면을 내렸다 다시 올리지 않고 띄워 둔 채 내용만 바꾼다.
-        .fullScreenCover(isPresented: Binding(get: { model.trip != nil }, set: { _ in }), onDismiss: { tripSource = nil }) {
+        .alert("진행 중인 안내를 끝내고 새로 출발할까요?", isPresented: Binding(
+            get: { model.replacement != nil }, set: { _ in }), presenting: model.replacement) { next in
+            Button("새 안내 시작", role: .destructive) {
+                model.startTrip(to: next.destination, autoPick: next.autoPick, card: next.card, confirmed: true)
+            }
+            Button("취소", role: .cancel) {
+                model.replacement = nil
+                model.simpleNextTrip = false
+                model.via = nil
+            }
+        } message: { next in
+            Text("새 도착역은 \(next.destination)입니다.")
+        }
+        .onChange(of: model.showingTrip) { _, showing in
+            if showing { stack = [] }
+        }
+        .fullScreenCover(isPresented: Binding(get: { model.showingTrip }, set: { _ in }), onDismiss: { tripSource = nil }) {
             Group {
                 if let tripSource, !reduceMotion {
                     TripCover().zoomsFrom(tripSource, in: favoriteSpace)
@@ -574,8 +594,8 @@ struct HomeView: View {
         let here = startsHere(route)
         return Button {
             model.startFavorite(route, autoPick: true)
-            if model.trip != nil {
-                tripSource = route.id
+            if model.showingTrip || model.replacement != nil {
+                if model.showingTrip { tripSource = route.id }
                 // 안내가 끝나 돌아왔을 때는 승차권이 다시 겹쳐져 있게 한다.
                 pulledTicket = nil
             }
@@ -659,6 +679,23 @@ struct HomeView: View {
         if model.settings.keyLooksWrong { return "개인 API 키에 쓸 수 없는 글자가 있습니다. 설정에서 확인해 주세요." }
         if !model.settings.usesSampleKey { return nil }
         return "샘플 키로는 노선당 5대만 표시됩니다. 개인 키 설정하기"
+    }
+}
+
+struct ReturnToTripButton: View {
+    let destination: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ViewThatFits(in: .horizontal) {
+                Text("안내로 돌아가기 · \(destination)").fixedSize()
+                Text("안내로 돌아가기").lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, minHeight: 30)
+        }
+        .buttonStyle(PillButtonStyle(kind: .primary, compact: true))
+        .accessibilityLabel("\(destination) 안내로 돌아가기")
     }
 }
 

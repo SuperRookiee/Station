@@ -1,5 +1,6 @@
 import ActivityKit
 import Foundation
+import UIKit
 
 /// 안내 상황을 잠금 화면과 다이내믹 아일랜드에 띄운다.
 /// 앱이 깨어 있는 동안(`Speaker.staysAwake`)에는 화면을 잠가도 실제 위치로 갱신한다. 앱이 잠들면 마지막 예상 시각을 기준으로
@@ -7,41 +8,80 @@ import Foundation
 @MainActor
 final class LiveActivityController {
     private var activity: Activity<TripActivityAttributes>?
-    private var lastState: TripActivityAttributes.ContentState?
+    private var updating = false
+    private var pending: (content: Content, force: Bool)?
 
-    /// 앱이 꺼지면서 남은 현황을 치운다. (안내 상태는 다시 켤 때 복원하지 않는다)
+    /// 앱을 다시 열 때 복원한 안내와 이전 현황이 겹치지 않게 한다.
     func endLeftovers() {
         for old in Activity<TripActivityAttributes>.activities where old.id != activity?.id {
             Task { await old.end(nil, dismissalPolicy: .immediate) }
         }
     }
 
-    func sync(_ tracker: TripTracker, enabled: Bool) {
+    func sync(_ tracker: TripTracker, enabled: Bool, force: Bool = false) {
         guard enabled, !tracker.simple || tracker.boarded, ActivityAuthorizationInfo().areActivitiesEnabled else {
             end()
             return
         }
-        let state = tracker.activityState
-        // 예상 시각은 매번 조금씩 달라지므로, 보이는 내용이 같으면 다시 보내지 않는다.
-        if let last = lastState, activity != nil, last.sameDisplay(as: state) { return }
-        lastState = state
-
-        // 다음 갱신이 오지 않으면(앱이 잠듦) 이 시각부터 "예상 시각 기준"으로 표시된다.
-        let staleDate = tracker.phase == .arrived || tracker.simple ? nil : Date().addingTimeInterval(75)
-        let content = ActivityContent(state: state, staleDate: staleDate)
-
-        if let activity {
-            Task { await activity.update(content) }
-        } else {
-            let attributes = TripActivityAttributes(origin: tracker.originName, destination: tracker.destName)
-            activity = try? Activity.request(attributes: attributes, content: content, pushType: nil)
+        guard let activity, activity.activityState != .ended else {
+            _ = restart(tracker)
+            return
         }
+        // 열차 선택과 위치 조회가 겹쳐도 이전 역이 새 역을 덮지 않게 한 번에 하나씩 보낸다.
+        let content = tracker.activityContent
+        guard updating || force || Self.needsUpdate(from: activity.content, to: content) else { return }
+        pending = (content, force || pending?.force == true)
+        guard !updating else { return }
+        updating = true
+        // 잠기는 순간 앱이 중단돼도 마지막 위치를 전달할 시간은 확보한다.
+        let app = UIApplication.shared
+        var taskID = UIBackgroundTaskIdentifier.invalid
+        func finish() {
+            guard taskID != .invalid else { return }
+            app.endBackgroundTask(taskID)
+            taskID = .invalid
+        }
+        taskID = app.beginBackgroundTask(withName: "안내 현황 갱신") { finish() }
+        Task {
+            defer { finish() }
+            while self.activity?.id == activity.id, let next = pending {
+                pending = nil
+                if next.force || Self.needsUpdate(from: activity.content, to: next.content) {
+                    await activity.update(next.content)
+                }
+            }
+            if self.activity?.id == activity.id { updating = false }
+        }
+    }
+
+    typealias Content = ActivityContent<TripActivityAttributes.ContentState>
+
+    static func needsUpdate(from current: Content, to next: Content) -> Bool {
+        // 요청이 반영되지 않았으면 다음 조회 때 같은 역이라도 다시 보낸다.
+        guard current.state.sameDisplay(as: next.state) else { return true }
+        guard let old = current.staleDate, let new = next.staleDate else {
+            return current.staleDate != next.staleDate
+        }
+        // 같은 역에서 오래 기다려도 실제로 위치를 확인했다면 만료 전에 연장한다.
+        return new < old || new.timeIntervalSince(old) >= 20
+    }
+
+    /// 새 현황을 띄우지 못해도 기존 안내와 잠금 화면은 유지한다.
+    func restart(_ tracker: TripTracker) -> Bool {
+        let attributes = TripActivityAttributes(origin: tracker.originName, destination: tracker.destName)
+        guard let replacement = try? Activity.request(attributes: attributes, content: tracker.activityContent, pushType: nil) else {
+            return false
+        }
+        end()
+        activity = replacement
+        return true
     }
 
     func end() {
         guard let activity else { return }
         self.activity = nil
-        lastState = nil
+        pending = nil
+        updating = false
         Task { await activity.end(nil, dismissalPolicy: .immediate) }
     }
 }
@@ -58,6 +98,17 @@ private extension TripActivityAttributes.ContentState {
 }
 
 extension TripTracker {
+    var activityContent: LiveActivityController.Content {
+        ActivityContent(state: activityState, staleDate: activityExpiration)
+    }
+
+    var activityExpiration: Date? {
+        guard phase != .arrived, !simple else { return nil }
+        let limit = (lastUpdated ?? .distantPast).addingTimeInterval(45)
+        guard let received = train?.receivedAt else { return limit }
+        return min(limit, received.addingTimeInterval(120))
+    }
+
     var activityState: TripActivityAttributes.ContentState {
         let stage: TripActivityAttributes.ContentState.Stage = switch phase {
         case .choosing: .choosing
@@ -87,6 +138,7 @@ extension TripTracker {
             progress: progress,
             theme: Theme.style.rawValue,
             appearance: ThemeStore.shared.appearance,
-            font: Theme.typeface.rawValue)
+            font: Theme.typeface.rawValue,
+            checkedAt: simple || recovering || errorMessage != nil ? nil : lastUpdated).displayed(isStale: positionDelayed)
     }
 }

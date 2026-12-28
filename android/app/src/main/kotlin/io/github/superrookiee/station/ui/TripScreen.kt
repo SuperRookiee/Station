@@ -208,9 +208,9 @@ fun TripScreen(
 
     TripEffects(tracker, state, host)
 
-    // 안내 중에 뒤로 가기를 누르면 바로 끝내지 않고 먼저 묻는다.
+    // 뒤로 가도 안내와 하차 알림은 유지한다.
     BackHandler {
-        if (changing != null) changing = null else if (arrived) host.endTrip() else confirmingEnd = true
+        if (changing != null) changing = null else if (arrived) host.endTrip() else host.showHome()
     }
 
     val picking = changing
@@ -222,7 +222,8 @@ fun TripScreen(
             { changing = null },
         ) { station ->
             changing = null
-            if (picking == RouteChange.DEPARTURE) host.changeDeparture(station) else host.via = station
+            host.changeDeparture(if (picking == RouteChange.DEPARTURE) station else state.originName)
+            host.via = if (picking == RouteChange.DEPARTURE) state.via else station
             host.startTrip(state.destName)
         }
         return
@@ -235,7 +236,9 @@ fun TripScreen(
                 arrived = arrived,
                 hasVia = state.via != null,
                 onChange = { changing = it },
+                onHome = host::showHome,
                 onClearVia = {
+                    host.changeDeparture(state.originName)
                     host.via = null
                     host.startTrip(state.destName)
                 },
@@ -421,14 +424,23 @@ private fun TripEffects(tracker: TripTracker, state: TripState, host: TripHost) 
 // MARK: - 화면 위쪽의 막대
 
 @Composable
-private fun TripBar(title: String, arrived: Boolean, hasVia: Boolean, onChange: (RouteChange) -> Unit, onClearVia: () -> Unit, onEnd: () -> Unit) {
+private fun TripBar(title: String, arrived: Boolean, hasVia: Boolean, onHome: () -> Unit, onChange: (RouteChange) -> Unit, onClearVia: () -> Unit, onEnd: () -> Unit) {
     val p = LocalPalette.current
-    Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-        Label(title, TextSize.body, FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(horizontal = 100.dp).semantics { heading() })
-        if (!arrived) {
-            Box(Modifier.align(Alignment.CenterStart)) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (!arrived) BarButton("홈", onClick = onHome)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Label(title, TextSize.body, FontWeight.SemiBold, maxLines = 1, modifier = Modifier.semantics { heading() })
+        }
+        if (arrived) {
+            BarButton("닫기", onClick = onEnd)
+        } else {
+            Box {
                 var open by remember { mutableStateOf(false) }
-                BarButton("경로변경") { open = true }
+                BarButton("안내 관리") { open = true }
                 DropdownMenu(open, onDismissRequest = { open = false }) {
                     DropdownMenuItem(
                         text = { Label("출발역 변경") },
@@ -456,17 +468,23 @@ private fun TripBar(title: String, arrived: Boolean, hasVia: Boolean, onChange: 
                             },
                         )
                     }
+                    DropdownMenuItem(
+                        text = { Label("안내 종료", color = p.danger) },
+                        onClick = {
+                            open = false
+                            onEnd()
+                        },
+                    )
                 }
             }
         }
-        Box(Modifier.align(Alignment.CenterEnd)) { BarButton(if (arrived) "닫기" else "안내종료", color = if (arrived) p.ink else p.danger, onClick = onEnd) }
     }
 }
 
 // MARK: - 맨 위: 제목과 역 이름판
 
 private val TripState.positionUncertain: Boolean
-    get() = recovering || quotaExceeded || errorMessage != null || (dataAge ?: 0.0) >= 120
+    get() = recovering || quotaExceeded || errorMessage != null || positionDelayed
 
 // 안내 단계가 바뀌어도 같은 위치에서 다음 행동을 확인하도록 한다.
 @Composable
@@ -700,9 +718,9 @@ private fun LiveIndicator(state: TripState) {
         }
     }
     // 한도를 넘은 뒤에는 방금 받은 위치가 있어도 더 갱신되지 않으므로 실시간이라고 하지 않는다.
-    val age = state.lastUpdated?.let { Duration.between(it, now).seconds.coerceAtLeast(0) }
-    val fresh = !state.recovering && state.errorMessage == null && state.phase != Phase.Lost && !state.quotaExceeded && age != null && age < 45
-    val status = if (fresh) "실시간" else if (state.quotaExceeded) "갱신 멈춤" else if (state.recovering) "예상 안내" else "확인 중"
+    val age = (state.train?.receivedAt ?: state.lastUpdated)?.let { Duration.between(it, now).seconds.coerceAtLeast(0) }
+    val fresh = !state.positionUncertain && state.phase != Phase.Lost && state.lastUpdated?.let { Duration.between(it, now).seconds < 45 } == true
+    val status = if (fresh) "실시간" else if (state.quotaExceeded) "갱신 멈춤" else if (state.recovering) "예상 안내" else if (state.positionDelayed) "위치 지연" else "확인 중"
     Row(
         Modifier.background(p.surfaceSoft, CircleShape).padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

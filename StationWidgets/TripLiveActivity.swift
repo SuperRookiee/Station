@@ -9,10 +9,11 @@ struct TripLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TripActivityAttributes.self) { context in
             LockScreenView(context: context)
+                .widgetURL(URL(string: "station-trip://current"))
                 .activityBackgroundTint(context.state.spec.blockArrival.color)
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
-            let state = context.state
+            let state = context.state.displayed(isStale: context.isStale)
             let spec = state.spec
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -42,7 +43,7 @@ struct TripLiveActivity: Widget {
                             .tracking(-0.3)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
-                        Text(context.isStale && state.stage != .arrived ? "예상 시각 기준 · 앱을 열면 실제 위치로 갱신됩니다" : state.detail)
+                        Text(state.detail)
                             .font(state.typeface.font(.caption))
                             .lineLimit(1)
                         ProgressBar(value: state.progress, fill: .white, track: .white.opacity(0.22))
@@ -58,6 +59,7 @@ struct TripLiveActivity: Widget {
             } minimal: {
                 StopsLabel(state: state, short: true)
             }
+            .widgetURL(URL(string: "station-trip://current"))
             .keylineTint(Color(lineHex: state.lineColor, lifted: true))
         }
     }
@@ -71,7 +73,7 @@ private struct LockScreenView: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let state = context.state
+        let state = context.state.displayed(isStale: context.isStale)
         let spec = state.spec
         let ink: Color = dimmed ? .white : spec.onBlock.color
         let paper: Color = dimmed ? .black : spec.blockArrival.color
@@ -98,10 +100,19 @@ private struct LockScreenView: View {
                             .fill(estimated ? Color.clear : spec.success.color)
                             .overlay { if estimated { Circle().strokeBorder(ink, lineWidth: 1) } }
                             .frame(width: 6, height: 6)
-                        Text(estimated ? "예상 시각 기준" : "실시간")
-                            .font(state.typeface.font(.caption2).weight(estimated ? .semibold : .regular))
-                            .lineLimit(1)
+                        Group {
+                            if let checked = state.checkedAt, !estimated {
+                                Text("\(checked.formatted(date: .omitted, time: .standard)) 확인")
+                                    .monospacedDigit()
+                            } else {
+                                Text(estimated ? "예상 시각 기준" : "위치 확인 중")
+                            }
+                        }
+                        .font(state.typeface.font(.caption2).weight(estimated ? .semibold : .regular))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                     }
+                    .layoutPriority(1)
                 }
             }
 
@@ -117,7 +128,7 @@ private struct LockScreenView: View {
                         .tracking(-0.3)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                    Text(context.isStale && state.stage != .arrived ? "앱을 열면 실제 위치로 갱신됩니다" : state.detail)
+                    Text(state.detail)
                         .font(state.typeface.font(.caption))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)

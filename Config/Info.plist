@@ -2,6 +2,15 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>station-trip</string>
+			</array>
+		</dict>
+	</array>
 	<!-- 빌드할 때 Config/Secrets.xcconfig로 넣는 실시간 지하철 인증키. 파일이 없으면 빈 값이다. -->
 	<key>SeoulAPIKey</key>
 	<string>$(SEOUL_API_KEY)</string>

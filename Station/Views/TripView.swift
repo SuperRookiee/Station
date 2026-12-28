@@ -3,7 +3,6 @@ import SwiftUI
 struct TripView: View {
     let tracker: TripTracker
     @Environment(AppModel.self) private var model
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @State private var changing: RouteChange?
     @State private var confirmingEnd = false
@@ -143,25 +142,29 @@ struct TripView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if tracker.phase != .arrived {
-                        Menu {
-                            Button("출발역 변경", systemImage: "arrow.up.forward.circle") { changing = .departure }
-                            Button(tracker.via == nil ? "경유역 추가" : "경유역 변경", systemImage: "arrow.triangle.turn.up.right.circle") { changing = .via }
-                            if tracker.via != nil {
-                                Button("경유역 지우기", systemImage: "xmark.circle", role: .destructive) {
-                                    model.via = nil
-                                    model.startTrip(to: tracker.destName)
-                                }
-                            }
-                        } label: {
-                            Text("경로변경").barButtonText()
-                        }
+                        Button { model.showHome() } label: { Text("홈").barButtonText() }
+                            .accessibilityHint("안내를 계속하며 홈으로 이동합니다")
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     if tracker.phase == .arrived {
                         Button { model.endTrip() } label: { Text("닫기").barButtonText() }
                     } else {
-                        Button { confirmingEnd = true } label: { Text("안내종료").barButtonText(color: Theme.danger) }
+                        Menu {
+                            Button("출발역 변경", systemImage: "arrow.up.forward.circle") { changing = .departure }
+                            Button(tracker.via == nil ? "경유역 추가" : "경유역 변경", systemImage: "arrow.triangle.turn.up.right.circle") { changing = .via }
+                            if tracker.via != nil {
+                                Button("경유역 지우기", systemImage: "xmark.circle", role: .destructive) {
+                                    model.departure = tracker.originName
+                                    model.via = nil
+                                    model.startTrip(to: tracker.destName)
+                                }
+                            }
+                            Divider()
+                            Button("안내 종료", systemImage: "stop.circle", role: .destructive) { confirmingEnd = true }
+                        } label: {
+                            Text("안내 관리").barButtonText()
+                        }
                     }
                 }
             }
@@ -178,7 +181,8 @@ struct TripView: View {
                     StationSearchView(title: change == .departure ? "출발역 변경" : "경유역",
                                       prompt: "역 이름 또는 초성", exclude: tracker.destName) { station in
                         changing = nil
-                        if change == .departure { model.departure = station } else { model.via = station }
+                        model.departure = change == .departure ? station : tracker.originName
+                        model.via = change == .departure ? tracker.via : station
                         model.startTrip(to: tracker.destName)
                     }
                     .toolbar {
@@ -208,13 +212,6 @@ struct TripView: View {
             default: nil
             }
         }
-        .onChange(of: scenePhase) { _, phase in
-            // 앱을 내려 둔 동안에는 위치 확인이 멈췄을 수 있으므로, 돌아오면 바로 다시 확인한다.
-            guard phase == .active else { return }
-            if tracker.phase != .arrived { tracker.start() }
-            model.syncAwake()
-            Task { await model.refreshNotificationStatus() }
-        }
         .onChange(of: tracker.legIndex) { showsAllTrains = false }
         .onChange(of: tracker.id) { showsAllTrains = false }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = model.settings.keepAwake }
@@ -224,7 +221,7 @@ struct TripView: View {
     // MARK: - 단계별 안내
 
     private var positionUncertain: Bool {
-        tracker.recovering || tracker.quotaExceeded || tracker.errorMessage != nil || (tracker.dataAge ?? 0) >= 120
+        tracker.recovering || tracker.quotaExceeded || tracker.errorMessage != nil || tracker.positionDelayed
     }
 
     private var ticket: some View {
@@ -420,13 +417,13 @@ struct TripView: View {
     private var liveIndicator: some View {
         TimelineView(.periodic(from: .now, by: 5)) { context in
             // 한도를 넘은 뒤에는 방금 받은 위치가 있어도 더 갱신되지 않으므로 실시간이라고 하지 않는다.
-            let fresh = !tracker.recovering && tracker.errorMessage == nil && tracker.phase != .lost && !tracker.quotaExceeded && (tracker.lastUpdated.map { context.date.timeIntervalSince($0) < 45 } ?? false)
+            let fresh = !positionUncertain && tracker.phase != .lost && (tracker.lastUpdated.map { context.date.timeIntervalSince($0) < 45 } ?? false)
             HStack(spacing: 5) {
                 Circle()
                     .fill(fresh ? Theme.success : Theme.hairline)
                     .frame(width: 7, height: 7)
-                let status = fresh ? "실시간" : tracker.quotaExceeded ? "갱신 멈춤" : tracker.recovering ? "예상 안내" : "확인 중"
-                let age = tracker.lastUpdated.map { max(0, Int(context.date.timeIntervalSince($0))) }
+                let status = fresh ? "실시간" : tracker.quotaExceeded ? "갱신 멈춤" : tracker.recovering ? "예상 안내" : tracker.positionDelayed ? "위치 지연" : "확인 중"
+                let age = (tracker.train?.receivedAt ?? tracker.lastUpdated).map { max(0, Int(context.date.timeIntervalSince($0))) }
                 Text(status + (age.map { $0 < 60 ? " · \($0)초 전" : " · \($0 / 60)분 전" } ?? ""))
                     .font(Theme.font(.caption2).monospaced())
                     .tracking(0.4)
@@ -779,6 +776,7 @@ private struct TripMoreSheet: View {
     let tracker: TripTracker
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @State private var restartFailed = false
 
     var body: some View {
         ScrollView {
@@ -832,6 +830,11 @@ private struct TripMoreSheet: View {
                     .hairlineCard()
                     .padding(.top, 6)
 
+                    if model.settings.liveActivity && tracker.phase != .arrived {
+                        action("잠금 화면 안내 다시 띄우기", symbol: "lock.rotation", closes: false) {
+                            if model.restartLive() { dismiss() } else { restartFailed = true }
+                        }
+                    }
                     Text("“약”이 붙은 시각은 역 사이 평균 운행 시간으로 어림한 값입니다.").finePrint()
                 }
             }
@@ -839,6 +842,11 @@ private struct TripMoreSheet: View {
             .padding(20)
         }
         .background(Theme.canvas)
+        .alert("잠금 화면 안내를 띄울 수 없어요", isPresented: $restartFailed) {
+            Button("확인", role: .cancel) {}
+        } message: {
+            Text("iPhone 설정에서 스테이션의 실시간 현황이 허용되어 있는지 확인하세요. 기존 안내는 계속됩니다.")
+        }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .tint(Theme.tint)

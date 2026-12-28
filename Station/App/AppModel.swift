@@ -149,6 +149,39 @@ final class AppModel {
     var via: String?
     var simpleNextTrip = false
     var trip: TripTracker?
+    private(set) var tripHidden = false
+    var showingTrip: Bool { trip != nil && !tripHidden }
+    struct Replacement {
+        let destination: String
+        let autoPick: Bool
+        let card: FavoriteRoute?
+    }
+    var replacement: Replacement?
+
+    func showHome() {
+        tripHidden = true
+        via = nil
+        notifier.onForeground = nil
+    }
+
+    func showTrip() {
+        guard let trip else { return }
+        replacement = nil
+        simpleNextTrip = false
+        via = trip.via
+        tripHidden = false
+        notifier.onForeground = { [weak self] title, body in self?.showBanner(title: title, body: body) }
+    }
+
+    func restartLive() -> Bool {
+        guard let trip, settings.liveActivity, !trip.simple, trip.phase != .arrived else { return false }
+        return liveActivity.restart(trip)
+    }
+
+    func syncLive(force: Bool = false) {
+        if let trip { liveActivity.sync(trip, enabled: settings.liveActivity, force: force) }
+    }
+
     /// 지금 안내의 출발·도착역으로 고를 수 있는 경로들. 하나뿐이면 고를 것이 없다.
     private(set) var routeOptions: [RouteOption] = []
     /// 지금 안내 중인 경로
@@ -219,11 +252,11 @@ final class AppModel {
             favoritesChanged(askPermission: false)
         }
         notifier.onOpen = { [weak self] info in
-            guard let self, let id = info["favorite"], let route = self.favorites.first(where: { $0.id == id }) else { return }
-            // 이미 안내 중이면 건드리지 않는다.
-            if self.trip == nil { self.startFavorite(route) }
+            guard let self else { return }
+            if self.trip != nil { return self.showTrip() }
+            guard let id = info["favorite"], let route = self.favorites.first(where: { $0.id == id }) else { return }
+            self.startFavorite(route)
         }
-        notifier.onForeground = { [weak self] title, body in self?.showBanner(title: title, body: body) }
         welcomeStep = WelcomeStep.resume(finished: defaults.bool(forKey: Self.welcomedKey),
                                          saved: defaults.object(forKey: Self.welcomeStepKey) as? Int,
                                          canAskPermissions: location.isUndetermined)
@@ -498,8 +531,12 @@ final class AppModel {
     }
 
     /// 저장된 출발역에서 `destination`까지 경로를 찾아 안내를 시작한다.
-    func startTrip(to destination: String, autoPick: Bool = false, card: FavoriteRoute? = nil) {
-        autoPickTrip = autoPick
+    func startTrip(to destination: String, autoPick: Bool = false, card: FavoriteRoute? = nil, confirmed: Bool = false) {
+        if tripHidden, let trip, trip.phase != .arrived, !confirmed {
+            replacement = Replacement(destination: destination, autoPick: autoPick, card: card)
+            return
+        }
+        replacement = nil
         guard let departure else {
             alertMessage = "출발역을 먼저 정해 주세요."
             return
@@ -516,6 +553,7 @@ final class AppModel {
                     ?? "\(departure)에서 \(destination)까지 가는 경로를 찾지 못했습니다."
             return
         }
+        autoPickTrip = autoPick
         tripCardID = card?.id
         routeOptions = options
         recents.removeAll { $0 == destination }
@@ -552,8 +590,9 @@ final class AppModel {
 
     private func begin(_ option: RouteOption, restoring state: TripTracker.Saved? = nil) {
         // 이미 열차를 골랐거나 직접 고르겠다고 선택을 푼 뒤에는 다시 스스로 고르지 않는다.
-        if let trip, !trip.autoPick { autoPickTrip = false }
-        let simple = state?.simple ?? trip?.simple ?? simpleNextTrip
+        let previous = tripHidden ? nil : trip
+        if let previous, !previous.autoPick { autoPickTrip = false }
+        let simple = state?.simple ?? previous?.simple ?? simpleNextTrip
         simpleNextTrip = false
         trip?.stop()
         liveActivity.end()
@@ -561,6 +600,7 @@ final class AppModel {
         let tracker = TripTracker(legs: option.legs, via: via, service: service, settings: settings, notifier: notifier, simple: simple,
                                   autoPick: state == nil && autoPickTrip)
         trip = tracker
+        showTrip()
         tracker.onUpdate = { [weak self, weak tracker] in
             guard let self, let tracker, self.trip === tracker else { return }
             self.liveActivity.sync(tracker, enabled: self.settings.liveActivity)
@@ -590,6 +630,9 @@ final class AppModel {
     func endTrip() {
         trip?.stop()
         trip = nil
+        replacement = nil
+        tripHidden = false
+        notifier.onForeground = nil
         via = nil
         UserDefaults.standard.removeObject(forKey: Self.savedTripKey)
         tripCardID = nil

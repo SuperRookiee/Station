@@ -144,6 +144,9 @@ data class TripState(
             return maxOf(0.0, TripTracker.seconds(received, updated))
         }
 
+    // 조회에 성공해도 서버가 이전 위치를 계속 돌려줄 수 있다.
+    val positionDelayed: Boolean get() = (dataAge ?: 0.0) >= 120
+
     // 수동 새로고침을 받아도 되는지. 하루 호출 한도를 아끼려고 직전 갱신 뒤 잠시 막는다.
     fun canRefreshManually(at: Instant = Instant.now()): Boolean {
         if (phase == Phase.Arrived || isRefreshing) return false

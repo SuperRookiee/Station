@@ -68,8 +68,6 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
     private val speaker = Speaker(app)
 
     init {
-        // 앱이 화면에 떠 있을 때 온 알림은 시스템 배너 대신 앱이 직접 그린다.
-        notifier.onForeground = { title, body -> showBanner(title, body) }
         TripLive.onEnd = { endTrip() }
     }
 
@@ -121,6 +119,33 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
         private set
     var trip by mutableStateOf<TripTracker?>(null)
         private set
+
+    var tripHidden by mutableStateOf(false)
+        private set
+    data class Replacement(val destination: String, val autoPick: Boolean, val card: FavoriteRoute?)
+    var replacement by mutableStateOf<Replacement?>(null)
+        private set
+
+    override fun showHome() {
+        tripHidden = true
+        via = null
+        notifier.onForeground = null
+    }
+
+    fun showTrip() {
+        val current = trip ?: return
+        stack.clear()
+        replacement = null
+        cancelPrepare()
+        via = current.via
+        tripHidden = false
+        notifier.onForeground = { title, body -> showBanner(title, body) }
+    }
+
+    fun cancelReplacement() {
+        replacement = null
+        cancelPrepare()
+    }
 
     // 지금 안내의 출발·도착역으로 고를 수 있는 경로들. 하나뿐이면 고를 것이 없다.
     override var routeOptions by mutableStateOf(emptyList<RouteOption>())
@@ -450,8 +475,12 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
     // 저장된 출발역에서 `destination`까지 경로를 찾아 안내를 시작한다.
     override fun startTrip(destination: String) = startTrip(destination, autoPick = false)
 
-    fun startTrip(destination: String, autoPick: Boolean, card: FavoriteRoute? = null) {
-        autoPickTrip = autoPick
+    fun startTrip(destination: String, autoPick: Boolean, card: FavoriteRoute? = null, confirmed: Boolean = false) {
+        if (tripHidden && trip?.phase != TripTracker.Phase.Arrived && !confirmed) {
+            replacement = Replacement(destination, autoPick, card)
+            return
+        }
+        replacement = null
         val from = departure
         if (from == null) {
             alertMessage = "출발역을 먼저 정해 주세요."
@@ -473,6 +502,7 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
         }
         recents = (listOf(destination) + (recents - destination)).take(8)
         writeList("recentStations", recents)
+        autoPickTrip = autoPick
         tripCardId = card?.id
         routeOptions = options
         begin(chosen)
@@ -497,13 +527,15 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
 
     private fun begin(option: RouteOption, restoring: TripTracker.Saved? = null) {
         // 이미 열차를 골랐거나 직접 고르겠다고 선택을 푼 뒤에는 다시 스스로 고르지 않는다.
-        trip?.let { if (!it.state.value.autoPick) autoPickTrip = false }
-        val simple = restoring?.simple ?: trip?.state?.value?.simple ?: simpleNextTrip
+        val previous = trip?.takeUnless { tripHidden }
+        if (previous != null && !previous.state.value.autoPick) autoPickTrip = false
+        val simple = restoring?.simple ?: previous?.state?.value?.simple ?: simpleNextTrip
         simpleNextTrip = false
         trip?.stop()
         routeKind = option.kind
         val tracker = TripTracker(option.legs, via, service, settings, notifier, viewModelScope, simple = simple, autoPick = restoring == null && autoPickTrip)
         trip = tracker
+        showTrip()
         tracker.onUpdate = {
             if (trip === tracker) {
                 saveTrip(tracker)
@@ -519,6 +551,9 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
     override fun endTrip() {
         trip?.stop()
         trip = null
+        tripHidden = false
+        replacement = null
+        notifier.onForeground = null
         via = null
         prefs.edit { remove(SAVED_TRIP_KEY) }
         syncLive()

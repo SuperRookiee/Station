@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct StationApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var model: AppModel
 
     init() {
@@ -21,6 +22,19 @@ struct StationApp: App {
                 } else {
                     HomeView()
                 }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                guard let trip = model.trip else { return }
+                if phase == .background { model.syncLive(force: true) }
+                if phase == .active {
+                    if trip.phase != .arrived { trip.start() }
+                    model.syncAwake()
+                    Task { await model.refreshNotificationStatus() }
+                }
+            }
+            .onChange(of: model.settings.liveActivity) { model.syncLive() }
+            .onOpenURL { url in
+                if url.absoluteString == "station-trip://current" { model.showTrip() }
             }
             .environment(model)
             .preferredColorScheme(model.settings.colorScheme)

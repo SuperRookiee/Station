@@ -190,6 +190,17 @@ class TripAlertTest {
     }
 
     @Test
+    fun repeatedOldPositionIsNotLive() = runTest {
+        val tracker = riding("서현", "선릉")
+        move(tracker, 6)
+        val state = tracker.state.value
+        val received = requireNotNull(state.train?.receivedAt)
+        assertFalse(state.copy(lastUpdated = received.plusSeconds(119)).positionDelayed)
+        assertTrue(state.copy(lastUpdated = received.plusSeconds(120)).positionDelayed)
+        tracker.stop()
+    }
+
+    @Test
     fun schedulesBothEstimatedAlertsWhileFarAway() = runTest {
         val tracker = riding("서현", "선릉")
         move(tracker, remaining = 6)
