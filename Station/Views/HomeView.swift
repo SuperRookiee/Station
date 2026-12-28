@@ -15,10 +15,15 @@ enum Screen: Hashable {
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var tripSource: String?
+    @State private var nearbyChanged = false
     @State private var stack: [Screen] = []
     @State private var editingFavorite: FavoriteRoute?
     @State private var query = ""
     @State private var searching = false
+    /// 아래쪽 검색 칸에 자판이 올라와 있는지
+    @FocusState private var searchFocused: Bool
     /// 출발 준비 시트에 올린 도착역
     @State private var preparing: Preparing?
     /// 시트에서 시작하기로 한 도착역. 시트가 다 내려간 뒤에 안내 화면을 띄운다.
@@ -57,33 +62,32 @@ struct HomeView: View {
                     home
                 }
             }
-            // 큰 제목 줄을 따로 두지 않고, 앱 이름은 막대 왼쪽에 적는다.
+            .animation(.easeOut(duration: 0.18), value: searching || !query.isEmpty)
+            // 시스템의 위쪽 막대 대신 출발역을 적은 헤더를 둔다.
+            // 막대에 있던 노선도와 설정은 손이 닿기 쉬운 아래쪽 검색 칸 옆으로 옮겼다.
             .navigationTitle("스테이션")
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, isPresented: $searching, prompt: "도착역 검색")
-            .autocorrectionDisabled()
-            .toolbar {
-                // 막대 가운데의 제목 자리는 비우고, 왼쪽에 앱 이름을 적는다.
-                ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
-                if #available(iOS 26.0, *) {
-                    // 새 시스템은 막대의 항목마다 유리 바탕을 깐다. 이름은 버튼이 아니므로 바탕 없이 둔다.
-                    ToolbarItem(placement: .topBarLeading) { appName }
-                        .sharedBackgroundVisibility(.hidden)
-                } else {
-                    ToolbarItem(placement: .topBarLeading) { appName }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink(value: Screen.map) {
-                        Image(systemName: "map").barButtonText()
+            .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                // 밀어 올린 내용이 시계와 배터리 표시 밑으로 비치지 않게 헤더 뒤로 바탕을 위 끝까지 깐다.
+                // 검색하는 동안에는 헤더를 치워 결과를 넓게 보인다.
+                Group {
+                    if searching || !query.isEmpty {
+                        Color.clear.frame(height: 1)
+                    } else {
+                        header
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -12)))
                     }
-                    .accessibilityLabel("노선도")
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink(value: Screen.settings) {
-                        Image(systemName: "gearshape").barButtonText()
-                    }
-                    .accessibilityLabel("설정")
-                }
+                .frame(maxWidth: .infinity)
+                .animation(.easeOut(duration: 0.2), value: searching || !query.isEmpty)
+                .background(Theme.canvas, ignoresSafeAreaEdges: .top)
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+            .onChange(of: searchFocused) { _, focused in
+                if focused { searching = true }
+            }
+            .onChange(of: searching) { _, now in
+                if now != searchFocused { searchFocused = now }
             }
             .navigationDestination(for: Screen.self) { screen in
                 switch screen {
@@ -100,7 +104,10 @@ struct HomeView: View {
                 case .apiKey:
                     APIKeyView()
                 case .map:
-                    NetworkMapView()
+                    NetworkMapView { station in
+                        stack.removeLast()
+                        prepare(station)
+                    }
                 }
             }
             .alert("확인해 주세요", isPresented: Binding(
@@ -132,6 +139,15 @@ struct HomeView: View {
             DepartSheet(destination: item.station) { starting = item.station }
                 .preferredColorScheme(model.settings.colorScheme)
         }
+        .onChange(of: model.departure) { previous, station in
+            nearbyChanged = previous != nil && station != nil && model.departureIsAuto && model.trip == nil
+        }
+        .task(id: nearbyChanged) {
+            if nearbyChanged {
+                try? await Task.sleep(for: .seconds(3))
+                if !Task.isCancelled { nearbyChanged = false }
+            }
+        }
         .task { await model.detectDeparture(userInitiated: false) }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
@@ -143,9 +159,16 @@ struct HomeView: View {
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { now = $0 }
         // 안내가 있는 동안 화면을 띄워 둔다. 경로를 바꾸면 안내(`trip`)가 새것으로 바뀌는데,
         // 그때마다 화면을 내렸다 다시 올리지 않고 띄워 둔 채 내용만 바꾼다.
-        .fullScreenCover(isPresented: Binding(get: { model.trip != nil }, set: { _ in })) {
-            TripCover()
-                .preferredColorScheme(model.settings.colorScheme)
+        .fullScreenCover(isPresented: Binding(get: { model.trip != nil }, set: { _ in }), onDismiss: { tripSource = nil }) {
+            Group {
+                if let tripSource, !reduceMotion {
+                    TripCover().zoomsFrom(tripSource, in: favoriteSpace)
+                } else {
+                    TripCover()
+                }
+            }
+            .interactiveDismissDisabled()
+            .preferredColorScheme(model.settings.colorScheme)
         }
     }
 
@@ -181,10 +204,15 @@ struct HomeView: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(alignment: .top, spacing: 10) {
                                 ForEach(tickets) { route in
-                                    TicketView(route: route, option: model.previewRoute(for: route), now: now) {
+                                    TicketView(route: route, option: model.previewRoute(for: route), now: now,
+                                               here: model.departure.map { SubwayLine.transferKey($0) == SubwayLine.transferKey(route.from) } ?? false) {
                                         model.startFavorite(route, autoPick: true)
+                                        if model.trip != nil { tripSource = route.id }
                                     } edit: {
                                         editingFavorite = route
+                                    }
+                                    .scrollTransition(.interactive, axis: .horizontal) { [reduceMotion] content, phase in
+                                        content.scaleEffect(reduceMotion || phase.isIdentity ? 1 : 0.96)
                                     }
                                     .zoomSource(route.id, in: favoriteSpace)
                                     .contextMenu { favoriteMenu(route) }
@@ -198,6 +226,12 @@ struct HomeView: View {
                         .contentMargins(.horizontal, CardSlice.margin, for: .scrollContent)
                         .scrollTargetBehavior(.viewAligned)
                         .scrollPosition(id: $shownTicket)
+                        .onChange(of: model.departure) { _, station in
+                            guard model.trip == nil, let station,
+                                  !model.departureIsAuto || shownTicket == nil || shownTicket == tickets.first?.id,
+                                  SubwayLine.transferKey(station) == SubwayLine.transferKey(featured.from) else { return }
+                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { shownTicket = featured.id }
+                        }
                         // 승차권의 그림자가 잘리지 않게 한다.
                         .scrollClipDisabled()
                         // 장이 넘어간 것을 손끝으로도 알 수 있게 한다. 자주 넘기는 것이라 약하게 울린다.
@@ -245,17 +279,7 @@ struct HomeView: View {
                     }
                 }
             } else {
-                // 즐겨찾기가 아직 없으면 어디서 어디로 갈지가 색 판이다.
-                Section {
-                    CardRows(color: Theme.blockRoute, rule: Theme.blockRule, outlined: Theme.spec.blocksFollowScheme) {
-                        placeRows(onBlock: true).onBlock()
-                    }
-                } footer: {
-                    if model.departure == nil {
-                        Text("처음이라면 출발역부터 정해 주세요. 한 번 정하면 기억해 둡니다.").note()
-                    }
-                }
-
+                // 즐겨찾기가 아직 없으면 승차권 자리에 경로를 넣는 길을 둔다.
                 Section {
                     CardRows {
                         Button {
@@ -275,18 +299,6 @@ struct HomeView: View {
                         .padding(.bottom, 4)
                 } footer: {
                     Text("늘 타는 경로를 넣어 두면 출발역과 도착역이 적힌 승차권으로 맨 위에 올라옵니다.").finePrint()
-                }
-            }
-
-            if featured != nil {
-                // 즐겨찾기에 없는 곳으로 갈 때. 색 판은 승차권 하나뿐이므로 여기는 보통 카드로 둔다.
-                Section {
-                    CardRows {
-                        placeRows(onBlock: false)
-                    }
-                } header: {
-                    Text("다른 곳으로").sectionTitle()
-                        .padding(.bottom, 4)
                 }
             }
 
@@ -346,25 +358,57 @@ struct HomeView: View {
             }
         }
         .cardList()
-        // 큰 제목이 없으므로 목록이 막대 바로 아래에서 시작하게 위쪽 여백을 줄인다.
+        // 헤더 바로 아래에서 승차권이 시작하게 위쪽 여백을 줄인다.
         .contentMargins(.top, 8, for: .scrollContent)
     }
 
-    // MARK: - 출발 · 도착
+    // MARK: - 헤더
 
-    /// 출발역과 도착역을 정하는 두 줄. 색 판 위에 놓일 때와 보통 카드에 놓일 때 글씨 색만 다르다.
-    @ViewBuilder
-    private func placeRows(onBlock: Bool) -> some View {
-        let ink = onBlock ? Theme.onBlock : Theme.ink
-        HStack(spacing: 8) {
+    /// 홈 맨 위의 헤더: "강남에서". 어디서 떠나는지를 큰 글씨로 적고, 누르면 출발역을 바꾼다.
+    /// 아래 검색 칸의 "어디로 갈까요?"와 이어 읽혀서, 출발과 도착을 따로 묻는 카드가 없어도 된다.
+    private var header: some View {
+        let lines = model.departure.map(StationDirectory.lines(of:)) ?? []
+        return HStack(alignment: .bottom, spacing: 8) {
             Button {
                 stack.append(.search(.departure))
             } label: {
-                placeRow(symbol: "smallcircle.filled.circle",
-                         title: model.departure != nil && model.departureIsAuto ? "출발 · 가까운 역" : "출발",
-                         value: model.departure, placeholder: "출발역 선택", ink: ink)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.departure == nil ? "출발역" : nearbyChanged ? "가까운 역으로 변경했어요" : model.departureIsAuto ? "가까운 역" : "출발역").eyebrow()
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        // 역 이름만 굵게 해서 굵기로 눈에 띄게 한다.
+                        Group {
+                            if let departure = model.departure {
+                                Text(departure).fontWeight(.bold) + Text("에서").fontWeight(Theme.detailWeight)
+                            } else {
+                                Text("어디서 떠나나요?").fontWeight(Theme.detailWeight)
+                            }
+                        }
+                        .font(Theme.font(.title))
+                        .tracking(-0.6)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        Image(systemName: "chevron.down")
+                            .font(Theme.font(.footnote).weight(.semibold))
+                            .accessibilityHidden(true)
+                        HStack(spacing: 4) {
+                            ForEach(lines.prefix(3)) { LineBadge(line: $0, compact: true) }
+                        }
+                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+                    }
+                }
+                .foregroundStyle(Theme.ink)
+                .contentTransition(.opacity)
+                .animation(.easeOut(duration: 0.22), value: model.departure)
+                .animation(.easeOut(duration: 0.2), value: nearbyChanged)
+                .contentShape(Rectangle())
             }
             .buttonStyle(PressableButtonStyle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(model.departure.map { "출발역 \($0)" + (model.departureIsAuto ? ", 가까운 역" : "") } ?? "출발역을 정해 주세요")
+            .accessibilityHint("출발역을 바꿉니다")
+            .accessibilityAddTraits(.isHeader)
+
+            Spacer(minLength: 8)
 
             Button {
                 Task { await model.detectDeparture(userInitiated: true) }
@@ -375,15 +419,14 @@ struct HomeView: View {
                     Image(systemName: "location.fill")
                 }
             }
-            .buttonStyle(CircleIconButtonStyle(size: 38, onBlock: onBlock))
+            .buttonStyle(CircleIconButtonStyle(size: 44))
             .disabled(model.isLocating)
             .accessibilityLabel("현재 위치에서 가까운 역을 출발역으로")
         }
-        Button {
-            searching = true
-        } label: {
-            placeRow(symbol: "mappin.and.ellipse", title: "도착", value: nil, placeholder: "도착역 검색", ink: ink)
-        }
+        .padding(.leading, CardSlice.margin + CardSlice.padding)
+        .padding(.trailing, CardSlice.margin)
+        .padding(.top, 6)
+        .padding(.bottom, 10)
     }
 
     @ViewBuilder
@@ -392,56 +435,65 @@ struct HomeView: View {
         Button("즐겨찾기에서 빼기", systemImage: "star.slash", role: .destructive) { model.deleteFavorite(route) }
     }
 
-    /// 경로를 정하는 한 줄: 아이콘, 작은 이름표, 역 이름(없으면 할 일), 노선 배지.
-    /// 막대 왼쪽의 앱 아이콘과 이름
-    private var appName: some View {
-        HStack(spacing: 9) {
-            AppMark()
-            Text("스테이션")
-                .font(Theme.font(.title2).weight(Theme.displayWeight))
-                .foregroundStyle(Theme.ink)
-                .lineLimit(1)
-        }
-        .fixedSize()
-        .padding(.leading, 4)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-    }
-
-    /// 정한 역은 굵게, 아직 정하지 않은 자리는 가늘게 적어 굵기로 구분한다.
-    private func placeRow(symbol: String, title: String, value: String?, placeholder: String, ink: Color) -> some View {
-        let lines = value.map(StationDirectory.lines(of:)) ?? []
-        return HStack(spacing: 14) {
-            Image(systemName: symbol)
-                .font(Theme.font(.body).weight(.medium))
-                .foregroundStyle(ink)
-                .frame(width: 24)
-            // 글씨가 크거나 노선이 많아 자리가 모자라면 배지를 줄인다.
-            ViewThatFits(in: .horizontal) {
-                ForEach([3, 1, 0], id: \.self) { count in
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(title)
-                                .eyebrow()
-                            Text(value ?? placeholder)
-                                .font(Theme.font(.title3).weight(value == nil ? Theme.detailWeight : .semibold))
-                                .tracking(-0.2)
-                                .foregroundStyle(ink)
-                        }
-                        .lineLimit(1)
-                        .fixedSize(horizontal: count > 0, vertical: false)
-                        Spacer(minLength: 8)
-                        HStack(spacing: 4) {
-                            ForEach(lines.prefix(count)) { LineBadge(line: $0, compact: true) }
-                        }
+    /// 화면 아래의 막대: 도착역 검색 칸과, 그 옆의 노선도·설정 단추.
+    /// 검색하는 동안에는 단추 자리에 취소를 두어 검색 칸을 넓게 쓴다.
+    private var bottomBar: some View {
+        let active = searching || !query.isEmpty
+        return HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .accessibilityHidden(true)
+                TextField("어디로 갈까요?", text: $query, prompt: Text("어디로 갈까요?").foregroundColor(Theme.ink))
+                    .focused($searchFocused)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                if !query.isEmpty {
+                    Button {
+                        query = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
                     }
+                    .buttonStyle(PressableButtonStyle())
+                    .accessibilityLabel("검색어 지우기")
                 }
             }
+            .font(Theme.font(.body))
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 48)
+            .background(Theme.row, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.hairline, lineWidth: 1))
+
+            if active {
+                Button("취소") {
+                    query = ""
+                    searching = false
+                    searchFocused = false
+                }
+                .buttonStyle(PillButtonStyle(kind: .secondary, compact: true))
+                .transition(.opacity)
+            } else {
+                Group {
+                    NavigationLink(value: Screen.map) {
+                        Image(systemName: "map")
+                    }
+                    .accessibilityLabel("노선도")
+                    NavigationLink(value: Screen.settings) {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel("설정")
+                }
+                .buttonStyle(CircleIconButtonStyle(size: 48))
+                .transition(.opacity)
+            }
         }
-        .padding(.vertical, 4)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title), \(value ?? placeholder)")
+        .padding(.horizontal, CardSlice.margin)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        // 단추가 카드의 글씨 위에 겹쳐 떠 있지 않게, 바탕을 깐 띠 위에 놓는다.
+        .background(Theme.canvas)
+        .animation(reduceMotion ? nil : .snappy, value: active)
     }
 
     private var dataNotice: String? {
