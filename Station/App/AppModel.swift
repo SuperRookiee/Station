@@ -394,6 +394,17 @@ final class AppModel {
         UserDefaults.standard.set(recents, forKey: "recentStations")
     }
 
+    /// 안내를 시작하면 고르게 될 경로. 시작하기 전에 소요 시간과 환승 횟수를 보여 주는 데 쓴다.
+    /// 역 사이 운행 시간으로만 셈하므로 조회 횟수를 쓰지 않는다. 경로가 없으면 nil.
+    func previewRoute(to destination: String) -> RouteOption? {
+        guard let departure else { return nil }
+        // `startTrip`과 같이, 출발역이나 도착역과 같은 경유역은 없는 것으로 본다.
+        let key = SubwayLine.transferKey
+        let stop = via.flatMap { key($0) == key(departure) || key($0) == key(destination) ? nil : $0 }
+        let options = RoutePlanner.options(from: departure, to: destination, via: stop)
+        return options.first { $0.kind == (settings.routePreference ?? RoutePlanner.suggestedKind(among: options)) } ?? options.first
+    }
+
     /// 저장된 출발역에서 `destination`까지 경로를 찾아 안내를 시작한다.
     func startTrip(to destination: String) {
         guard let departure else {

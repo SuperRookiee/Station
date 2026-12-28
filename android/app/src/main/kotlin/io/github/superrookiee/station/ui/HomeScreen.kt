@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +32,9 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -102,7 +105,7 @@ fun HomeScreen(model: AppModel) {
                 // 검색 칸에 글자를 넣으면 그 자리에서 도착역을 고른다.
                 StationResults(query, model, exclude = model.departure) { station ->
                     closeSearch()
-                    model.startTrip(station)
+                    model.prepare(station)
                 }
             } else {
                 HomeList(model, onSearchDestination = { focus.requestFocus() })
@@ -116,6 +119,71 @@ fun HomeScreen(model: AppModel) {
             onFocusChange = { if (it) searching = true },
             raised = true,
         )
+    }
+
+    model.preparing?.let { DepartSheet(model, it) }
+}
+
+// 도착역을 고른 뒤 올라오는 출발 준비 시트.
+// 경유역과 간편 알림처럼 가끔만 쓰는 것을 홈에 늘 놓아 두지 않고, 떠나기 직전에 한 번만 묻는다.
+// 소요 시간은 역 사이 운행 시간으로 셈하므로, 여기서 마음을 바꿔도 조회 횟수를 쓰지 않는다.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DepartSheet(model: AppModel, destination: String) {
+    val p = LocalPalette.current
+    val route = model.previewRoute(destination)
+    ModalBottomSheet(onDismissRequest = { model.cancelPrepare() }, containerColor = p.canvas, contentColor = p.ink) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // 이 시트의 색 판: 어디서 어디로, 얼마나 걸리는지.
+            Column(
+                Modifier.fillMaxWidth().card(p.blockRoute, outlined = p.blocksFollowScheme).padding(20.dp).semantics(mergeDescendants = true) {},
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Eyebrow("${model.departure.orEmpty()} 출발", color = p.onBlock)
+                Label("${destination}까지", TextSize.title, p.displayWeight, p.onBlock)
+                Label(
+                    if (route != null) {
+                        val transfers = route.legs.size - 1
+                        "약 ${maxOf(1, Math.round(route.seconds / 60).toInt())}분 · ${if (transfers == 0) "환승 없음" else "환승 ${transfers}회"}"
+                    } else {
+                        "이 경로는 찾지 못했습니다. 경유역을 바꾸거나 지워 보세요."
+                    },
+                    TextSize.subheadline, FontWeight.Medium, p.onBlock,
+                )
+            }
+
+            val via = model.via
+            Row(
+                Modifier.fillMaxWidth().card().pressClickable(wash = p.ink, onClickLabel = "경유역 고르기") {
+                    model.stack.add(Screen.Search(Screen.SearchPurpose.VIA))
+                }.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Via, contentDescription = null, tint = p.ink, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Label(if (via != null) "$via 경유" else "경유역 추가", TextSize.subheadline, FontWeight.Medium, modifier = Modifier.weight(1f))
+                if (via != null) {
+                    CircleIconButton(Icons.Close, "경유역 지우기", size = 34.dp) { model.via = null }
+                } else {
+                    Chevron()
+                }
+            }
+
+            Column(Modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().card().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Label("간편 알림", TextSize.subheadline, FontWeight.Medium, modifier = Modifier.weight(1f))
+                    AppSwitch(model.simpleNextTrip, { model.simpleNextTrip = it })
+                }
+                if (model.simpleNextTrip) {
+                    FinePrint("열차를 조회하지 않습니다. 탑승 후 ‘지금 출발’을 누르면 역간 운행 시간으로 알립니다.", Modifier.padding(horizontal = 4.dp))
+                }
+            }
+
+            PillButton("안내 시작", Modifier.fillMaxWidth().padding(top = 4.dp), primary = true, enabled = route != null) { model.startPrepared() }
+        }
     }
 }
 
@@ -184,38 +252,9 @@ private fun HomeList(model: AppModel, onSearchDestination: () -> Unit) {
                         },
                     ) { model.stack.add(Screen.Search(Screen.SearchPurpose.DEPARTURE)) }
                 }
-                row {
-                    PlaceRow(
-                        Icons.Via, "경유", model.via, "경유역 추가",
-                        trailing = if (model.via != null) {
-                            { CircleIconButton(Icons.Close, "경유역 지우기", size = 38.dp, onBlock = true) { model.via = null } }
-                        } else {
-                            null
-                        },
-                    ) { model.stack.add(Screen.Search(Screen.SearchPurpose.VIA)) }
-                }
                 row { PlaceRow(Icons.Place, "도착", null, "도착역 검색", onClick = onSearchDestination) }
             }
-            val note = when {
-                model.departure == null -> "처음이라면 출발역부터 정해 주세요. 한 번 정하면 기억해 둡니다."
-                model.via != null -> "경유역은 이번 안내에만 쓰입니다. × 단추로 지울 수 있습니다."
-                else -> null
-            }
-            if (note != null) GroupNote(note)
-        }
-
-        // 경로 카드에 바로 붙이면 어느 쪽에 딸린 것인지 흐려진다.
-        // 제 카드에 담아 간격을 두고, 설명도 스위치 바로 아래에 둔다.
-        item(key = "simple") {
-            CardRows(Modifier.padding(top = 22.dp)) {
-                row {
-                    CardRow {
-                        Label("간편 알림", TextSize.subheadline, FontWeight.Medium, modifier = Modifier.weight(1f))
-                        AppSwitch(model.simpleNextTrip, { model.simpleNextTrip = it })
-                    }
-                }
-            }
-            if (model.simpleNextTrip) GroupNote("이번 안내는 열차를 조회하지 않습니다. 탑승 후 ‘지금 출발’을 누르면 역간 운행 시간으로 알립니다.")
+            if (model.departure == null) GroupNote("처음이라면 출발역부터 정해 주세요. 한 번 정하면 기억해 둡니다.")
         }
 
         item(key = "favorites") {
@@ -388,10 +427,10 @@ private fun RecentRow(model: AppModel, station: String) {
             Modifier
                 .fillMaxWidth()
                 .combinedClickable(
-                    onClickLabel = "이 역까지 안내를 시작합니다",
+                    onClickLabel = "이 역까지 가는 길을 보여 줍니다",
                     onLongClickLabel = "더 보기",
                     onLongClick = { menu = true },
-                    onClick = { model.startTrip(station) },
+                    onClick = { model.prepare(station) },
                 )
                 .padding(horizontal = CardMetrics.padding, vertical = 15.dp),
             icon = Icons.Clock,

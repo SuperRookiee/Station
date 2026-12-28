@@ -2,7 +2,7 @@ import SwiftUI
 
 enum Screen: Hashable {
     enum SearchPurpose: Hashable {
-        case departure, via
+        case departure
     }
 
     case search(SearchPurpose)
@@ -19,6 +19,24 @@ struct HomeView: View {
     @State private var editingFavorite: FavoriteRoute?
     @State private var query = ""
     @State private var searching = false
+    /// 출발 준비 시트에 올린 도착역
+    @State private var preparing: Preparing?
+    /// 시트에서 시작하기로 한 도착역. 시트가 다 내려간 뒤에 안내 화면을 띄운다.
+    @State private var starting: String?
+    /// 누른 즐겨찾기에서 편집 화면이 펼쳐져 나오게 묶는 이름 공간
+    @Namespace private var favoriteSpace
+
+    private struct Preparing: Identifiable {
+        let station: String
+        var id: String { station }
+    }
+
+    /// 도착역을 골랐을 때. 바로 떠나지 않고 출발 준비 시트를 올려 소요 시간을 보여 주고 경유역·간편 알림을 묻는다.
+    private func prepare(_ station: String) {
+        // 출발역이 없으면 물을 것이 없다. 먼저 출발역을 정하라고 알린다.
+        guard model.departure != nil else { return model.startTrip(to: station) }
+        preparing = Preparing(station: station)
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -29,7 +47,7 @@ struct HomeView: View {
                     StationResults(query: query, exclude: model.departure) { station in
                         searching = false
                         query = ""
-                        model.startTrip(to: station)
+                        prepare(station)
                     }
                 } else {
                     home
@@ -71,11 +89,6 @@ struct HomeView: View {
                         model.departureIsAuto = false
                         stack = []
                     }
-                case .search(.via):
-                    StationSearchView(title: "경유역", prompt: "거쳐 갈 역 이름 또는 초성", exclude: model.departure) { station in
-                        model.via = station
-                        stack = []
-                    }
                 case .settings:
                     SettingsView()
                 case .themes:
@@ -99,6 +112,20 @@ struct HomeView: View {
         }
         .sheet(item: $editingFavorite) { route in
             FavoriteEditView(route: route)
+                .preferredColorScheme(model.settings.colorScheme)
+                .zoomsFrom(route.id, in: favoriteSpace)
+        }
+        .sheet(item: $preparing, onDismiss: {
+            if let station = starting {
+                starting = nil
+                model.startTrip(to: station)
+            } else {
+                // 떠나지 않고 닫았으면, 시트에서 정한 것이 보이지 않는 채로 다음 안내에 남지 않게 지운다.
+                model.via = nil
+                model.simpleNextTrip = false
+            }
+        }) { item in
+            DepartSheet(destination: item.station) { starting = item.station }
                 .preferredColorScheme(model.settings.colorScheme)
         }
         .task { await model.detectDeparture(userInitiated: false) }
@@ -140,7 +167,6 @@ struct HomeView: View {
                 CardRows(color: Theme.blockRoute, rule: Theme.blockRule, outlined: Theme.spec.blocksFollowScheme) {
                     Group {
                         departureRow
-                        viaRow
                         Button {
                             searching = true
                         } label: {
@@ -152,22 +178,6 @@ struct HomeView: View {
             } footer: {
                 if model.departure == nil {
                     Text("처음이라면 출발역부터 정해 주세요. 한 번 정하면 기억해 둡니다.").note()
-                } else if model.via != nil {
-                    Text("경유역은 이번 안내에만 쓰입니다. 왼쪽으로 밀면 지울 수 있습니다.").note()
-                }
-            }
-
-            // 경로 카드에 바로 붙이면 두 카드의 둥근 모서리가 맞닿아 한 덩어리로도 따로로도 보이지 않는다.
-            // 구역을 나눠 다른 카드들과 같은 간격을 두고, 설명도 스위치 바로 아래에 둔다.
-            Section {
-                CardRows {
-                    Toggle("간편 알림", isOn: Binding(get: { model.simpleNextTrip }, set: { model.simpleNextTrip = $0 }))
-                        .font(Theme.font(.subheadline).weight(.medium))
-                        .tint(Theme.tint)
-                }
-            } footer: {
-                if model.simpleNextTrip {
-                    Text("이번 안내는 열차를 조회하지 않습니다. 탑승 후 ‘지금 출발’을 누르면 역간 운행 시간으로 알립니다.").note()
                 }
             }
 
@@ -212,7 +222,7 @@ struct HomeView: View {
                     CardRows {
                         ForEach(model.recents, id: \.self) { station in
                             Button {
-                                model.startTrip(to: station)
+                                prepare(station)
                             } label: {
                                 StationRow(name: station, icon: "clock")
                             }
@@ -229,7 +239,7 @@ struct HomeView: View {
                                     .tint(Theme.accent)
                                 }
                             }
-                            .accessibilityHint("이 역까지 안내를 시작합니다")
+                            .accessibilityHint("이 역까지 가는 길을 보여 줍니다")
                         }
                     }
                 } header: {
@@ -292,19 +302,6 @@ struct HomeView: View {
             .buttonStyle(CircleIconButtonStyle(size: 38, onBlock: true))
             .disabled(model.isLocating)
             .accessibilityLabel("현재 위치에서 가까운 역을 출발역으로")
-        }
-    }
-
-    private var viaRow: some View {
-        Button {
-            stack.append(.search(.via))
-        } label: {
-            placeRow(symbol: "arrow.triangle.turn.up.right.circle", title: "경유", value: model.via, placeholder: "경유역 추가")
-        }
-        .swipeActions(edge: .trailing) {
-            if model.via != nil {
-                Button("지우기", systemImage: "xmark", role: .destructive) { model.via = nil }
-            }
         }
     }
 
@@ -387,6 +384,7 @@ struct HomeView: View {
                         }
                     }
                     .buttonStyle(PressableButtonStyle())
+                    .zoomSource(route.id, in: favoriteSpace)
                     .contextMenu {
                         Button("편집", systemImage: "pencil") { editingFavorite = route }
                         Button("즐겨찾기에서 빼기", systemImage: "star.slash", role: .destructive) { model.deleteFavorite(route) }
@@ -469,5 +467,19 @@ private struct Shortcut<Symbol: View, Background: ShapeStyle>: View {
         }
         .frame(width: max(width, 70))
         .contentShape(Rectangle())
+    }
+}
+
+extension View {
+    /// 띄우는 화면이 이 자리에서 펼쳐져 나오게 한다. 이 전환이 없는 예전 시스템에서는 아무것도 하지 않는다.
+    @ViewBuilder
+    func zoomSource(_ id: some Hashable, in namespace: Namespace.ID) -> some View {
+        if #available(iOS 18.0, *) { matchedTransitionSource(id: id, in: namespace) } else { self }
+    }
+
+    /// `zoomSource`로 표시한 자리에서 펼쳐져 나오고, 닫으면 그 자리로 돌아간다.
+    @ViewBuilder
+    func zoomsFrom(_ id: some Hashable, in namespace: Namespace.ID) -> some View {
+        if #available(iOS 18.0, *) { navigationTransition(.zoom(sourceID: id, in: namespace)) } else { self }
     }
 }

@@ -104,6 +104,9 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
 
     // 지금 하고 있는 안내. 없으면 null.
     var simpleNextTrip by mutableStateOf(false)
+    // 출발 준비 시트에 올린 도착역. 경유역을 찾으러 다른 화면에 다녀와도 남아 있도록 여기에 둔다.
+    var preparing by mutableStateOf<String?>(null)
+        private set
     var trip by mutableStateOf<TripTracker?>(null)
         private set
 
@@ -348,6 +351,38 @@ class AppModel(app: Application) : AndroidViewModel(app), TripHost {
     fun clearRecents() {
         recents = emptyList()
         writeList("recentStations", recents)
+    }
+
+    // 도착역을 골랐을 때. 바로 떠나지 않고 출발 준비 시트를 올려 소요 시간을 보여 주고 경유역·간편 알림을 묻는다.
+    fun prepare(destination: String) {
+        // 출발역이 없으면 물을 것이 없다. 먼저 출발역을 정하라고 알린다.
+        if (departure == null) startTrip(destination) else preparing = destination
+    }
+
+    // 떠나지 않고 시트를 닫았을 때. 시트에서 정한 것이 보이지 않는 채로 다음 안내에 남지 않게 지운다.
+    fun cancelPrepare() {
+        preparing = null
+        via = null
+        simpleNextTrip = false
+    }
+
+    // 출발 준비 시트에서 시작을 눌렀을 때
+    fun startPrepared() {
+        val destination = preparing ?: return
+        preparing = null
+        startTrip(destination)
+    }
+
+    // 안내를 시작하면 고르게 될 경로. 시작하기 전에 소요 시간과 환승 횟수를 보여 주는 데 쓴다.
+    // 역 사이 운행 시간으로만 셈하므로 조회 횟수를 쓰지 않는다. 경로가 없으면 null.
+    fun previewRoute(destination: String): RouteOption? {
+        val from = departure ?: return null
+        // `startTrip`과 같이, 출발역이나 도착역과 같은 경유역은 없는 것으로 본다.
+        val key = SubwayLine::transferKey
+        val stop = via?.takeUnless { key(it) == key(from) || key(it) == key(destination) }
+        val options = RoutePlanner.options(from, destination, stop)
+        val wanted = settings.routePreference ?: RoutePlanner.suggestedKind(options.ifEmpty { return null })
+        return options.firstOrNull { it.kind == wanted } ?: options[0]
     }
 
     // 저장된 출발역에서 `destination`까지 경로를 찾아 안내를 시작한다.
