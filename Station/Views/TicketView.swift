@@ -281,7 +281,7 @@ struct TicketView: View {
                         .font(Theme.font(.subheadline).weight(.semibold))
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                TicketBarcode()
+                TicketBarcode(seed: route.id)
                     .frame(width: 58, height: 25)
                     .opacity(0.6)
             }
@@ -329,15 +329,16 @@ struct TicketField: View {
 }
 
 /// 승차권 끝에 찍는 바코드 모양. 뜻이 있는 부호가 아니라, 승차권이라는 것을 한눈에 알리는 꾸밈이다.
+/// 무늬는 `seed`로 정해서 승차권마다 다르고, 같은 승차권은 늘 같다.
 struct TicketBarcode: View {
-    /// 굵기가 고르지 않은 막대와 틈의 폭. 막대부터 시작해 번갈아 놓는다.
-    private static let widths: [CGFloat] = [3, 1, 1, 2, 2, 1, 4, 1, 1, 1, 2, 3, 1, 2, 3, 1, 1, 1, 4, 2, 1, 1, 2, 1, 3, 2, 1, 3, 1, 1, 2]
+    let seed: String
 
     var body: some View {
-        Canvas { context, size in
-            let unit = size.width / Self.widths.reduce(0, +)
+        let widths = Barcode.widths(seed: seed).map { CGFloat($0) }
+        return Canvas { context, size in
+            let unit = size.width / widths.reduce(0, +)
             var x: CGFloat = 0
-            for (index, width) in Self.widths.enumerated() {
+            for (index, width) in widths.enumerated() {
                 if index.isMultiple(of: 2) {
                     context.fill(Path(CGRect(x: x, y: 0, width: width * unit, height: size.height)), with: .color(Theme.onBlock))
                 }

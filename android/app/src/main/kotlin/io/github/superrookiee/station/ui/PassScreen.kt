@@ -91,7 +91,8 @@ fun PassScreen(model: AppModel, onBack: () -> Unit) {
             },
             stub = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    TicketBarcode(Modifier.weight(1f).height(34.dp))
+                    // 탄 횟수가 늘 때마다 무늬가 바뀐다.
+                    TicketBarcode("pass-${log.trips}", Modifier.weight(1f).height(34.dp))
                     Label(log.remark, TextSize.subheadline, FontWeight.SemiBold, p.onBlock, maxLines = 1)
                 }
             },

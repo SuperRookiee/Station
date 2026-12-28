@@ -1,5 +1,6 @@
 package io.github.superrookiee.station
 
+import io.github.superrookiee.station.model.Barcode
 import io.github.superrookiee.station.model.FavoriteRoute
 import io.github.superrookiee.station.model.RouteOption.Kind
 import kotlinx.serialization.json.Json
@@ -31,6 +32,19 @@ class FavoriteRouteTest {
         // 이미 붙은 이름은 다시 불러도 바뀌지 않는다.
         assertEquals(named, FavoriteRoute.named(named))
         assertEquals("강남 → 혜화", FavoriteRoute(from = "강남", to = "혜화").label)
+    }
+
+    @Test
+    fun barcodeDiffersByTicketAndStaysTheSame() {
+        val a = Barcode.widths("강남-혜화")
+        val b = Barcode.widths("강남-잠실")
+        // iOS의 같은 테스트와 기대값이 같다. 두 쪽의 규칙이 어긋나면 여기서 드러난다.
+        assertEquals(listOf(1, 1, 1, 1, 2, 4, 1, 1, 1, 2, 1, 2, 2, 1, 1, 1, 2, 2, 1, 1, 2, 1, 1, 1, 4, 1, 2, 3, 1, 1, 1), a)
+        assertEquals(a, Barcode.widths("강남-혜화"))
+        assertTrue(a != b)
+        assertEquals(a.size, b.size)
+        assertEquals(Barcode.guardBars, a.take(3))
+        assertEquals(Barcode.guardBars, a.takeLast(3))
     }
 
     @Test

@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import io.github.superrookiee.station.model.Barcode
 import io.github.superrookiee.station.model.FavoriteRoute
 import io.github.superrookiee.station.model.RouteOption
 import java.time.ZonedDateTime
@@ -301,7 +302,7 @@ fun Ticket(
                     } else {
                         Label("경로를 찾지 못했습니다", TextSize.subheadline, FontWeight.SemiBold, p.onBlock, Modifier.weight(1f))
                     }
-                    TicketBarcode(Modifier.width(58.dp).height(25.dp).alpha(0.6f))
+                    TicketBarcode(route.id, Modifier.width(58.dp).height(25.dp).alpha(0.6f))
                 }
             },
         )
@@ -355,18 +356,17 @@ fun TicketField(title: String, value: String, modifier: Modifier = Modifier) {
     }
 }
 
-// 굵기가 고르지 않은 막대와 틈의 폭. 막대부터 시작해 번갈아 놓는다.
-private val BARCODE = floatArrayOf(3f, 1f, 1f, 2f, 2f, 1f, 4f, 1f, 1f, 1f, 2f, 3f, 1f, 2f, 3f, 1f, 1f, 1f, 4f, 2f, 1f, 1f, 2f, 1f, 3f, 2f, 1f, 3f, 1f, 1f, 2f)
-
 // 승차권 끝에 찍는 바코드 모양. 뜻이 있는 부호가 아니라, 승차권이라는 것을 한눈에 알리는 꾸밈이다.
+// 무늬는 `seed`로 정해서 승차권마다 다르고, 같은 승차권은 늘 같다.
 @Composable
-fun TicketBarcode(modifier: Modifier = Modifier) {
+fun TicketBarcode(seed: String, modifier: Modifier = Modifier) {
     val color = LocalPalette.current.onBlock
+    val widths = remember(seed) { Barcode.widths(seed) }
     Box(
         modifier.drawBehind {
-            val unit = size.width / BARCODE.sum()
+            val unit = size.width / widths.sum()
             var x = 0f
-            BARCODE.forEachIndexed { index, width ->
+            widths.forEachIndexed { index, width ->
                 if (index % 2 == 0) drawRect(color, Offset(x, 0f), Size(width * unit, size.height))
                 x += width * unit
             }

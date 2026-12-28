@@ -24,6 +24,17 @@ final class FavoriteFeaturedTests: XCTestCase {
         XCTAssertEqual(FavoriteRoute(from: "강남", to: "혜화").label, "강남 → 혜화")
     }
 
+    func testBarcodeDiffersByTicketAndStaysTheSame() {
+        let a = Barcode.widths(seed: "강남-혜화"), b = Barcode.widths(seed: "강남-잠실")
+        // 안드로이드의 같은 테스트와 기대값이 같다. 두 쪽의 규칙이 어긋나면 여기서 드러난다.
+        XCTAssertEqual(a, [1, 1, 1, 1, 2, 4, 1, 1, 1, 2, 1, 2, 2, 1, 1, 1, 2, 2, 1, 1, 2, 1, 1, 1, 4, 1, 2, 3, 1, 1, 1])
+        XCTAssertEqual(a, Barcode.widths(seed: "강남-혜화"))
+        XCTAssertNotEqual(a, b)
+        XCTAssertEqual(a.count, b.count, "막대 수가 같아야 승차권마다 바코드의 촘촘함이 같다")
+        XCTAssertEqual(Array(a.prefix(3)), Barcode.guardBars)
+        XCTAssertEqual(Array(a.suffix(3)), Barcode.guardBars)
+    }
+
     private let calendar = Calendar(identifier: .gregorian)
 
     /// 2026년 12월 28일은 월요일이다.

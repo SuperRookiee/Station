@@ -132,7 +132,8 @@ struct PassView: View {
             }
         } stub: {
             HStack(spacing: 16) {
-                TicketBarcode()
+                // 탄 횟수가 늘 때마다 무늬가 바뀐다.
+                TicketBarcode(seed: "pass-\(log.trips)")
                     .frame(height: 34)
                 Text(log.remark)
                     .font(Theme.font(.subheadline).weight(.semibold))
