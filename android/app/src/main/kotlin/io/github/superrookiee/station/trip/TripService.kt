@@ -166,7 +166,7 @@ class TripService : Service() {
         val idle: Boolean,
     ) {
         constructor(state: TripState) : this(
-            title = if (state.positionDelayed) "위치 갱신 지연" else state.headline,
+            title = state.noticeTitle,
             // 알림은 한 줄이 짧아서, 앱 화면보다 줄인 문구를 쓴다.
             detail = if (state.positionDelayed) "차내 역명을 확인하세요" else if (state.recovering) state.subheadline else when (val phase = state.phase) {
                 Phase.Arrived -> "안내를 마쳤습니다."

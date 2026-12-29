@@ -171,9 +171,11 @@ class QuotaTest {
         assertTrue(tracker.quotaExceeded)
         assertEquals("같은 경고를 되풀이해 보내지 않는다", 1, notifier.sent.count { it == TripTracker.QUOTA_TITLE })
         assertNotNull("예상 시각 알림은 그대로 남아 내릴 때를 알린다", notifier.pending[TripTracker.ARRIVAL_ID])
+        assertEquals("진행 알림도 한도 때문임을 알린다", "오늘 조회 한도 초과", tracker.state.value.noticeTitle)
 
         service.failure = null
         tracker.refresh()
+        assertEquals(tracker.state.value.headline, tracker.state.value.noticeTitle)
         assertFalse("다시 받게 되면 경고를 거둔다", tracker.quotaExceeded)
         assertNull(tracker.errorMessage)
     }

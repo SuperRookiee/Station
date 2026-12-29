@@ -315,6 +315,17 @@ data class TripState(
             Phase.Lost -> "열차를 찾을 수 없어요"
         }
 
+    // 진행 알림의 제목. 앱을 열지 않고도 왜 열차를 따라가지 못하는지 알 수 있게, 위치를 받지 못하는 까닭을 가려 적는다.
+    // 한도를 넘었으면 다시 확인해도 받을 수 없으므로 "다시 확인하고 있어요"라고 하지 않는다.
+    val noticeTitle: String
+        get() = when {
+            recovering && quotaExceeded -> "오늘 조회 한도 초과"
+            recovering && errorMessage != null -> "위치 조회 실패"
+            recovering && lastUpdated != null -> "열차를 찾는 중"
+            positionDelayed -> "위치 갱신 지연"
+            else -> headline
+        }
+
     val subheadline: String
         get() {
             val phase = phase
