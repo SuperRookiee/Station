@@ -10,6 +10,8 @@ import io.github.superrookiee.station.model.Train
 import io.github.superrookiee.station.service.Arrivals
 import io.github.superrookiee.station.service.TrainService
 import io.github.superrookiee.station.service.TrainServiceError
+import java.security.MessageDigest
+import java.text.Normalizer
 import java.time.Instant
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
@@ -24,11 +26,38 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
-// 녹음한 안내와 경로마다 달라지는 내용을 나눠 알림 문구가 바뀌어도 같은 음성을 쓴다.
-data class TripAnnouncement(val clip: Clip, val title: String, val detail: String) {
+// 소리 내어 읽을 안내. 기기 음성과 섞이지 않도록 읽을 문장을 모두 같은 목소리로 미리 만들어 싣는다(`Config/gen_voice.py`).
+// `clip`은 알림 제목과 같은 뜻의 고정 문장이고, `sentences`는 그 뒤에 이어 읽는 문장들이다. 문장 하나가 음성 파일 하나다.
+// 문장보다 잘게 나누면 "강남역이에요"처럼 조사가 앞말에 붙어 소리 나는 자리에서 끊겨 들린다.
+data class TripAnnouncement(val clip: Clip, val title: String, val sentences: List<String>) {
     enum class Clip { SOON_EXIT, SOON_TRANSFER, NEXT_EXIT, NEXT_TRANSFER, NOW_EXIT, NOW_TRANSFER }
-}
 
+    val detail: String get() = sentences.joinToString(" ")
+
+    companion object {
+        // 문장을 읽은 음성 파일의 이름(확장자 제외).
+        // 한글 파일 이름은 파일 시스템마다 자모를 풀어 쓰는 방식이 달라 두 플랫폼에서 같게 찾기 어려우므로 해시를 쓴다.
+        fun clipName(sentence: String): String {
+            val text = Normalizer.normalize(sentence, Normalizer.Form.NFC)
+            val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+            return "v" + digest.take(8).joinToString("") { "%02x".format(it) }
+        }
+
+        // 역 이름에는 "역"을 붙여 읽는다. "서울역"처럼 이미 붙어 있으면 그대로 둔다.
+        fun station(name: String): String = "${name.removeSuffix("역")}역이에요."
+
+        fun remaining(stops: Int): String? = when (stops) {
+            1 -> "한"
+            2 -> "두"
+            3 -> "세"
+            else -> null
+        }?.let { "$it 정거장 남았어요." }
+
+        fun board(line: String, direction: String): String = "$line $direction 열차를 타 주세요."
+
+        fun fastTransfer(door: String): String = "빠른 환승은 ${FastTransfer.describe(door)}이에요."
+    }
+}
 
 // 안내 중 알림을 보내고 취소하는 창구. 테스트에서는 기록만 하는 것으로 바꿔 끼운다.
 interface TripNotifying {
@@ -545,13 +574,13 @@ class TripTracker(
 
     private fun announceEnd() {
         val title = if (isLastLeg) "이번 역에서 내리세요" else "이번 역에서 환승하세요"
-        val transfer = if (isLastLeg) "" else {
+        val board = if (isLastLeg) null else {
             val next = legs[legIndex + 1]
-            " ${next.line.name} ${next.line.label(next.increasing, next.board)} 열차를 타 주세요."
+            TripAnnouncement.board(next.line.name, next.line.label(next.increasing, next.board))
         }
-        notifier.send(title, "${destination}입니다.$transfer")
+        notifier.send(title, "${destination}입니다.${board?.let { " $it" } ?: ""}")
         val clip = if (isLastLeg) TripAnnouncement.Clip.NOW_EXIT else TripAnnouncement.Clip.NOW_TRANSFER
-        onImportant?.invoke(TripAnnouncement(clip, title, "${destination}이에요.$transfer"))
+        onImportant?.invoke(TripAnnouncement(clip, title, listOfNotNull(TripAnnouncement.station(leg.destName), board)))
     }
 
     private fun announce(current: Train, remaining: Int) {
@@ -578,16 +607,11 @@ class TripTracker(
             notifier.cancel(FALLBACK_ID)
             val title = if (isLastLeg) "곧 내리실 역입니다" else "곧 환승역입니다"
             notifier.send(title, "${target}까지 ${remaining}정거장 남았습니다. (현재 $stationName)")
-            // 기기마다 숫자를 다르게 읽을 수 있어 음성에는 고유어 수사를 쓴다.
-            val count = when (remaining) {
-                1 -> "한"
-                2 -> "두"
-                3 -> "세"
-                else -> remaining.toString()
-            }
-            val hint = fastTransferDoor?.let { " 빠른 환승은 ${FastTransfer.describe(it)}이에요." } ?: ""
+            // 역 이름과 남은 정거장을 한 문장에 넣으면 역마다 문장이 세 벌씩 필요해지므로 나눠 읽는다.
+            val sentences = listOfNotNull(TripAnnouncement.station(leg.destName), TripAnnouncement.remaining(remaining),
+                fastTransferDoor?.let(TripAnnouncement::fastTransfer))
             val clip = if (isLastLeg) TripAnnouncement.Clip.SOON_EXIT else TripAnnouncement.Clip.SOON_TRANSFER
-            onImportant?.invoke(TripAnnouncement(clip, title, "${destination}까지 $count 정거장이에요.$hint"))
+            onImportant?.invoke(TripAnnouncement(clip, title, sentences))
         } else if (remaining <= settings.alightStopsBefore && lastAnnouncedStation != current.stationIndex) {
             // 알리기 시작한 뒤로는 역을 지날 때마다 남은 정거장을 센다. 수면 모드에서도 멈추지 않는다.
             lastAnnouncedStation = current.stationIndex
@@ -597,7 +621,7 @@ class TripTracker(
             // 소리 내어 읽는 것은 처음과 바로 앞 역, 내릴 역뿐이다. 역마다 읽으면 듣던 것을 자꾸 끊는다.
             if (next) {
                 val clip = if (isLastLeg) TripAnnouncement.Clip.NEXT_EXIT else TripAnnouncement.Clip.NEXT_TRANSFER
-                onImportant?.invoke(TripAnnouncement(clip, title, "${destination}이에요."))
+                onImportant?.invoke(TripAnnouncement(clip, title, listOf(TripAnnouncement.station(leg.destName))))
             }
         } else if (!s.sleeping && settings.stationAlerts && current.status != Train.Status.DEPARTED && lastAnnouncedStation != current.stationIndex) {
             lastAnnouncedStation = current.stationIndex

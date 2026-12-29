@@ -1,6 +1,7 @@
 package io.github.superrookiee.station
 
 import io.github.superrookiee.station.model.Boarding
+import io.github.superrookiee.station.model.FastTransferData
 import io.github.superrookiee.station.model.RoutePlanner
 import io.github.superrookiee.station.model.SubwayLine
 import io.github.superrookiee.station.model.Train
@@ -9,6 +10,8 @@ import io.github.superrookiee.station.trip.SleepAlerts
 import io.github.superrookiee.station.trip.TripAnnouncement
 import io.github.superrookiee.station.trip.TripTracker
 import io.github.superrookiee.station.trip.TripTracker.Phase
+import java.io.File
+import java.text.Normalizer
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -308,6 +311,37 @@ class TripAlertTest {
         assertTrue("안내를 끝내면 예약도 지운다", notifier.pending.isEmpty())
     }
 
+    // iOS의 `testClipNameMatchesTheGeneratedFiles`와 같은 값이어야 두 앱이 같은 파일을 찾는다.
+    @Test
+    fun clipNameMatchesTheGeneratedFiles() {
+        assertEquals("v02e9f1ac1dd751fd", TripAnnouncement.clipName("강남역이에요."))
+        // 자모를 풀어 쓴 글도 같은 파일을 가리킨다.
+        assertEquals("v02e9f1ac1dd751fd", TripAnnouncement.clipName(Normalizer.normalize("강남역이에요.", Normalizer.Form.NFD)))
+    }
+
+    // 노선 자료가 바뀌어 새 역이나 방면이 생기면 `Config/gen_voice.py`로 음성을 더 만들어야 한다.
+    // 빠진 문장은 기기 음성이 읽어서, 안내 중에 목소리가 바뀐다.
+    @Test
+    fun everySpokenSentenceHasAClip() {
+        val sentences = (1..3).mapNotNull(TripAnnouncement::remaining).toMutableSet()
+        for (line in SubwayLine.all) {
+            line.stations.forEachIndexed { index, station ->
+                sentences.add(TripAnnouncement.station(station))
+                for (increasing in listOf(true, false)) {
+                    sentences.add(TripAnnouncement.board(line.name, line.label(increasing, index)))
+                }
+            }
+        }
+        FastTransferData.rows.forEach { sentences.add(TripAnnouncement.fastTransfer(it.door)) }
+
+        // 앱은 이 폴더를 assets로 읽는다(`app/build.gradle.kts`). 테스트는 모듈 폴더에서 돈다.
+        val voice = File("../../Station/Voice")
+        assertEquals(emptyList<String>(), TripAnnouncement.Clip.entries.map { it.name.lowercase() }.filter { !File(voice, "$it.mp3").isFile })
+        assertEquals(emptyList<String>(), sentences.filter { !File(voice, "${TripAnnouncement.clipName(it)}.mp3").isFile }.sorted())
+        // 숫자를 읽을 음성은 세 정거장까지만 있다.
+        assertNull(TripAnnouncement.remaining(4))
+    }
+
     @Test
     fun transferAlertsAndMovesToTheNextLeg() = runTest {
         val tracker = riding("서현", "강남", via = "수서")
@@ -321,8 +355,10 @@ class TripAlertTest {
 
         assertEquals(listOf("곧 환승역입니다", "이번 역에서 환승하세요"), notifier.sent)
         assertEquals(listOf(TripAnnouncement.Clip.SOON_TRANSFER, TripAnnouncement.Clip.NOW_TRANSFER), spoken.map { it.clip })
-        assertTrue("역까지 한 정거장이에요." in spoken.first().detail)
-        assertTrue(spoken.last().detail.endsWith("열차를 타 주세요."))
+        val station = TripAnnouncement.station(tracker.legs[0].destName)
+        assertEquals(listOf(station, "한 정거장 남았어요."), spoken.first().sentences.take(2))
+        assertEquals(station, spoken.last().sentences.first())
+        assertTrue(spoken.last().sentences.last().endsWith("열차를 타 주세요."))
         assertTrue(notifier.bodies.all { tracker.legs[0].destName in it })
         assertTrue(tracker.legs[1].line.name in notifier.bodies.last())
         assertEquals(1, tracker.legIndex)
@@ -498,7 +534,7 @@ class TripAlertTest {
         assertEquals("역마다 한 번씩만 센다", listOf("곧 내리실 역입니다", "곧 내리실 역입니다", "다음 역에서 내리세요"), notifier.sent)
         assertEquals(listOf(TripAnnouncement.Clip.SOON_EXIT, TripAnnouncement.Clip.NEXT_EXIT), spoken.map { it.clip })
         move(tracker, remaining = 0, status = Train.Status.ARRIVED)
-        assertEquals(listOf("선릉역까지 세 정거장이에요.", "선릉역이에요.", "선릉역이에요."), spoken.map { it.detail })
+        assertEquals(listOf("선릉역이에요. 세 정거장 남았어요.", "선릉역이에요.", "선릉역이에요."), spoken.map { it.detail })
         assertEquals("이번 역에서 내리세요", notifier.sent.last())
         tracker.stop()
     }

@@ -5,9 +5,20 @@ import UIKit
 /// 화면을 잠가도 열차를 따라갈 수 있도록, 안내 중에는 앱이 잠들지 않게 붙잡아 두는 일도 맡는다.
 @MainActor
 final class Speaker: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
+    /// 읽을 문장 하나. 미리 만든 음성 파일이 없거나 틀 수 없으면 같은 글을 기기 음성으로 읽는다.
+    private struct Line {
+        let clip: String
+        let text: String
+    }
+
+    /// 지금 트는 음성 파일과 그 문장
     private var recording: AVAudioPlayer?
-    private var current: TripAnnouncement?
-    private var busy: Bool { recording != nil || synthesizer.isSpeaking }
+    private var current: Line?
+    /// 기기 음성으로 읽는 중인 문장. 지난 안내의 종료 알림이 뒤늦게 와서 새 안내의 순서를 건너뛰지 않도록 구분한다.
+    private var reading: AVSpeechUtterance?
+    /// 아직 읽지 않은 문장들
+    private var queue: [Line] = []
+    private var busy: Bool { recording != nil || !queue.isEmpty || synthesizer.isSpeaking }
 
     private let synthesizer = AVSpeechSynthesizer()
     /// 소리 없는 음원을 되풀이해 트는 재생기. 오디오를 재생하는 앱은 화면이 잠겨도 멈추지 않는다.
@@ -84,32 +95,45 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegat
         recording?.stop()
         recording = nil
         current = nil
+        reading = nil
         synthesizer.stopSpeaking(at: .immediate)
-        if let url = Bundle.main.url(forResource: message.clip.rawValue, withExtension: "mp3"),
+        queue = [Line(clip: message.clip.rawValue, text: "\(message.title).")]
+            + message.sentences.map { Line(clip: TripAnnouncement.clipName(for: $0), text: $0) }
+        next()
+    }
+
+    /// 다음 문장을 읽는다. 문장마다 파일이 따로라서 하나가 끝나면 이어서 튼다.
+    private func next() {
+        guard !queue.isEmpty else {
+            release()
+            return
+        }
+        let line = queue.removeFirst()
+        if let url = Bundle.main.url(forResource: line.clip, withExtension: "mp3"),
            let player = try? AVAudioPlayer(contentsOf: url) {
             player.delegate = self
             if player.play() {
                 recording = player
-                current = message
+                current = line
                 return
             }
         }
-        read(message, recorded: false)
+        read(line)
     }
 
-    private func read(_ message: TripAnnouncement, recorded: Bool) {
-        let text = recorded ? message.detail : "\(message.title). \(message.detail)"
-        let utterance = AVSpeechUtterance(string: text)
+    private func read(_ line: Line) {
+        let utterance = AVSpeechUtterance(string: line.text)
         utterance.voice = AVSpeechSynthesisVoice(language: "ko-KR")
+        reading = utterance
         synthesizer.speak(utterance)
     }
 
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         Task { @MainActor in
-            guard self.recording === player, let message = self.current else { return }
+            guard self.recording === player, let line = self.current else { return }
             self.recording = nil
             self.current = nil
-            self.read(message, recorded: flag)
+            if flag { self.next() } else { self.read(line) }
         }
     }
 
@@ -118,17 +142,22 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegat
     }
 
     func stop() {
-        if let recording {
-            recording.stop()
-            self.recording = nil
-            current = nil
-            release()
-        }
+        queue = []
+        recording?.stop()
+        recording = nil
+        current = nil
+        reading = nil
         synthesizer.stopSpeaking(at: .immediate)
+        // 기기 음성을 읽던 중이면 취소 알림이 온 뒤에 세션이 닫힌다.
+        release()
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        Task { @MainActor in self.release() }
+        Task { @MainActor in
+            guard self.reading === utterance else { return }
+            self.reading = nil
+            self.next()
+        }
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {

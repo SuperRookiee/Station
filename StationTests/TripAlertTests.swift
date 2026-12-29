@@ -15,6 +15,33 @@ final class TripAlertTests: XCTestCase {
         }
     }
 
+    /// 안드로이드의 `clipNameMatchesTheGeneratedFiles`와 같은 값이어야 두 앱이 같은 파일을 찾는다.
+    func testClipNameMatchesTheGeneratedFiles() {
+        XCTAssertEqual(TripAnnouncement.clipName(for: "강남역이에요."), "v02e9f1ac1dd751fd")
+        // 자모를 풀어 쓴 글도 같은 파일을 가리킨다.
+        XCTAssertEqual(TripAnnouncement.clipName(for: "강남역이에요.".decomposedStringWithCanonicalMapping), "v02e9f1ac1dd751fd")
+    }
+
+    /// 노선 자료가 바뀌어 새 역이나 방면이 생기면 `Config/gen_voice.py`로 음성을 더 만들어야 한다.
+    /// 빠진 문장은 기기 음성이 읽어서, 안내 중에 목소리가 바뀐다.
+    func testEverySpokenSentenceHasAClip() throws {
+        var sentences = Set((1...3).compactMap(TripAnnouncement.remaining))
+        for line in SubwayLine.all {
+            for (index, station) in line.stations.enumerated() {
+                sentences.insert(TripAnnouncement.station(station))
+                for increasing in [true, false] {
+                    sentences.insert(TripAnnouncement.board(line: line.name, direction: line.label(increasing: increasing, from: index)))
+                }
+            }
+        }
+        for row in FastTransferData.rows { sentences.insert(TripAnnouncement.fastTransfer(door: row.5)) }
+
+        let missing = sentences.filter { Bundle.main.url(forResource: TripAnnouncement.clipName(for: $0), withExtension: "mp3") == nil }
+        XCTAssertEqual(missing.sorted(), [])
+        // 숫자를 읽을 음성은 세 정거장까지만 있다.
+        XCTAssertNil(TripAnnouncement.remaining(4))
+    }
+
     /// 보낸 알림을 기록만 한다.
     final class RecordingNotifier: TripNotifying {
         /// 바로 보낸 알림의 제목
@@ -342,8 +369,10 @@ final class TripAlertTests: XCTestCase {
 
         XCTAssertEqual(notifier.sent, ["곧 환승역입니다", "이번 역에서 환승하세요"])
         XCTAssertEqual(spoken.map(\.clip), [.soon_transfer, .now_transfer])
-        XCTAssertTrue(try XCTUnwrap(spoken.first).detail.contains("역까지 한 정거장이에요."))
-        XCTAssertTrue(try XCTUnwrap(spoken.last).detail.hasSuffix("열차를 타 주세요."))
+        let station = TripAnnouncement.station(tracker.legs[0].destName)
+        XCTAssertEqual(Array(try XCTUnwrap(spoken.first).sentences.prefix(2)), [station, "한 정거장 남았어요."])
+        XCTAssertEqual(try XCTUnwrap(spoken.last).sentences.first, station)
+        XCTAssertTrue(try XCTUnwrap(spoken.last?.sentences.last).hasSuffix("열차를 타 주세요."))
         XCTAssertTrue(notifier.bodies.allSatisfy { $0.contains(tracker.legs[0].destName) })
         XCTAssertTrue(try XCTUnwrap(notifier.bodies.last).contains(tracker.legs[1].line.name))
         XCTAssertEqual(tracker.legIndex, 1)
@@ -576,7 +605,7 @@ final class TripAlertTests: XCTestCase {
         XCTAssertEqual(notifier.bodies.map { $0.contains("3정거장") || $0.contains("2정거장") || $0.contains("1정거장") }, [true, true, true])
         XCTAssertEqual(spoken.map(\.clip), [.soon_exit, .next_exit])
         await move(tracker, remaining: 0, status: .arrived)
-        XCTAssertEqual(spoken.map(\.detail), ["선릉역까지 세 정거장이에요.", "선릉역이에요.", "선릉역이에요."])
+        XCTAssertEqual(spoken.map(\.detail), ["선릉역이에요. 세 정거장 남았어요.", "선릉역이에요.", "선릉역이에요."])
         XCTAssertEqual(notifier.sent.last, "이번 역에서 내리세요")
     }
 

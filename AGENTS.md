@@ -42,6 +42,7 @@ iOS와 안드로이드는 같은 이름의 타입을 같은 역할로 쓴다. �
 - **HTTP**: 서울시 서버는 HTTPS를 받지 않는다. 그 호스트 하나만 예외로 열어 두었다(`Config/Info.plist`, 안드로이드 `network_security_config.xml`). 키가 주소에 들어가므로 오류 문구나 로그에 주소를 내보내지 않는다.
 - **개인정보**: 수집하지 않는다. 위치는 가까운 역을 찾는 데와 iOS에서 안내 중 앱을 깨워 두는 데(`LocationService.keepActive`, 받은 값은 버린다)만 쓰고 저장하거나 보내지 않는다. 다루는 정보가 달라지면 `PRIVACY.md`도 고친다.
 - **생성 파일**: `Station/Models/`의 `LineCatalog.swift`, `ExpressData.swift`, `FastTransferData.swift`, `SegmentTimeData.swift`, `StationCoordinates.swift`, `StationLayout.swift`와 `android/core/src/main/resources/data/*.json`은 직접 고치지 않는다. `Config/`의 원본을 고친 뒤 스크립트로 다시 만든다. 각 스크립트 맨 위에 사용법이 있다.
+- **안내 음성**: 소리 내어 읽는 문장은 모두 `Station/Voice/`에 문장마다 mp3 하나로 미리 만들어 두고(`Config/gen_voice.py`, MeloTTS), 두 앱이 같은 폴더를 읽는다. 파일이 없는 문장은 기기 음성이 읽어 목소리가 바뀌므로, 읽는 문장을 바꾸거나 역·노선이 늘면 음성도 다시 만든다. 빠진 파일은 두 앱의 테스트가 알려 준다. 어느 파일이 어느 문장인지는 `Config/voice_index.tsv`에 있다.
 - **양쪽 맞추기**: 모델 로직이나 자료 규칙을 바꾸면 iOS와 안드로이드를 함께 고친다. 자료를 거르는 규칙은 iOS 쪽 `gen_*.py`와 `gen_android.py`가 같아야 한다.
 - **디자인 규칙**: 화면은 색과 글꼴을 직접 정하지 않고 `Theme`에서 꺼내 쓴다. 회색 글씨 대신 굵기와 크기로 위아래를 나누고, 누르는 것은 알약 모양, 아이콘 버튼은 동그라미다. 노선 색은 어느 테마에서나 그대로 둔다. 자세한 규칙은 `Shared/Theme.swift`의 `Theme` 주석에 있다.
 
@@ -87,6 +88,12 @@ cd android && JAVA_HOME=/opt/homebrew/opt/openjdk@25 ./gradlew :core:test :app:a
 
 ```bash
 python3 Config/gen_layout.py Config/lines.json Config/map_layout.json Station/Models/StationLayout.swift
+```
+
+안내 음성 다시 만들기(없는 파일만 만든다. MeloTTS를 설치한 파이썬과 ffmpeg가 필요하다):
+
+```bash
+python3 Config/gen_voice.py android/core/src/main/resources/data Station/Voice Config/voice_index.tsv
 ```
 
 원본 자료를 고친 뒤 안드로이드 자료 다시 만들기:

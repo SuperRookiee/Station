@@ -1,15 +1,34 @@
+import CryptoKit
 import Foundation
 import Observation
 import OSLog
 
-/// 녹음한 안내와 경로마다 달라지는 내용을 나눠 알림 문구가 바뀌어도 같은 음성을 쓴다.
+/// 소리 내어 읽을 안내. 기기 음성과 섞이지 않도록 읽을 문장을 모두 같은 목소리로 미리 만들어 싣는다(`Config/gen_voice.py`).
 struct TripAnnouncement {
     enum Clip: String, CaseIterable {
         case soon_exit, soon_transfer, next_exit, next_transfer, now_exit, now_transfer
     }
+    /// 알림 제목과 같은 뜻의 고정 문장
     let clip: Clip
     let title: String
-    let detail: String
+    /// 제목 뒤에 이어 읽는 문장들. 문장 하나가 음성 파일 하나다.
+    /// 문장보다 잘게 나누면 "강남역이에요"처럼 조사가 앞말에 붙어 소리 나는 자리에서 끊겨 들린다.
+    let sentences: [String]
+
+    var detail: String { sentences.joined(separator: " ") }
+
+    /// 문장을 읽은 음성 파일의 이름(확장자 제외).
+    /// 한글 파일 이름은 파일 시스템마다 자모를 풀어 쓰는 방식이 달라 두 플랫폼에서 같게 찾기 어려우므로 해시를 쓴다.
+    static func clipName(for sentence: String) -> String {
+        let digest = SHA256.hash(data: Data(sentence.precomposedStringWithCanonicalMapping.utf8))
+        return "v" + digest.prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// 역 이름에는 "역"을 붙여 읽는다. "서울역"처럼 이미 붙어 있으면 그대로 둔다.
+    static func station(_ name: String) -> String { "\(name.hasSuffix("역") ? name : "\(name)역")이에요." }
+    static func remaining(_ stops: Int) -> String? { [1: "한", 2: "두", 3: "세"][stops].map { "\($0) 정거장 남았어요." } }
+    static func board(line: String, direction: String) -> String { "\(line) \(direction) 열차를 타 주세요." }
+    static func fastTransfer(door: String) -> String { "빠른 환승은 \(FastTransfer.describe(door))이에요." }
 }
 
 /// 경로의 구간을 차례로 따라가며, 고른 열차의 위치로 진행 상황을 계산하고 알림을 보낸다.
@@ -720,14 +739,16 @@ final class TripTracker: Identifiable {
 
     private func announceEnd() {
         let title = isLastLeg ? "이번 역에서 내리세요" : "이번 역에서 환승하세요"
+        var sentences = [TripAnnouncement.station(leg.destName)]
         var transfer = ""
         if !isLastLeg {
             let next = legs[legIndex + 1]
-            transfer = " \(next.line.name) \(next.line.label(increasing: next.increasing, from: next.board)) 열차를 타 주세요."
+            let board = TripAnnouncement.board(line: next.line.name, direction: next.line.label(increasing: next.increasing, from: next.board))
+            sentences.append(board)
+            transfer = " \(board)"
         }
         notifier.send(title: title, body: "\(destination)입니다.\(transfer)")
-        onImportant?(.init(clip: isLastLeg ? .now_exit : .now_transfer, title: title,
-                           detail: "\(destination)이에요.\(transfer)"))
+        onImportant?(.init(clip: isLastLeg ? .now_exit : .now_transfer, title: title, sentences: sentences))
     }
 
     /// 예약 알림을 지금부터 몇 초 뒤에 울릴지.
@@ -763,11 +784,10 @@ final class TripTracker: Identifiable {
             notifier.cancel(id: Self.fallbackID)
             let title = isLastLeg ? "곧 내리실 역입니다" : "곧 환승역입니다"
             notifier.send(title: title, body: "\(target)까지 \(remaining)정거장 남았습니다. (현재 \(stationName))")
-            // 기기마다 숫자를 다르게 읽을 수 있어 음성에는 고유어 수사를 쓴다.
-            let count = [1: "한", 2: "두", 3: "세"][remaining] ?? String(remaining)
-            let hint = fastTransferDoor.map { " 빠른 환승은 \(FastTransfer.describe($0))이에요." } ?? ""
-            onImportant?(.init(clip: isLastLeg ? .soon_exit : .soon_transfer, title: title,
-                               detail: "\(destination)까지 \(count) 정거장이에요.\(hint)"))
+            // 역 이름과 남은 정거장을 한 문장에 넣으면 역마다 문장이 세 벌씩 필요해지므로 나눠 읽는다.
+            let sentences = [TripAnnouncement.station(leg.destName), TripAnnouncement.remaining(remaining),
+                             fastTransferDoor.map(TripAnnouncement.fastTransfer)].compactMap { $0 }
+            onImportant?(.init(clip: isLastLeg ? .soon_exit : .soon_transfer, title: title, sentences: sentences))
         } else if remaining <= settings.alightStopsBefore, lastAnnouncedStation != current.stationIndex {
             // 알리기 시작한 뒤로는 역을 지날 때마다 남은 정거장을 센다. 수면 모드에서도 멈추지 않는다.
             lastAnnouncedStation = current.stationIndex
@@ -776,7 +796,7 @@ final class TripTracker: Identifiable {
             notifier.send(title: title, body: "\(target)까지 \(remaining)정거장 남았습니다. (현재 \(stationName))")
             // 소리 내어 읽는 것은 처음과 바로 앞 역, 내릴 역뿐이다. 역마다 읽으면 듣던 것을 자꾸 끊는다.
             if next {
-                onImportant?(.init(clip: isLastLeg ? .next_exit : .next_transfer, title: title, detail: "\(destination)이에요."))
+                onImportant?(.init(clip: isLastLeg ? .next_exit : .next_transfer, title: title, sentences: [TripAnnouncement.station(leg.destName)]))
             }
         } else if !sleeping, settings.stationAlerts, current.status != .departed, lastAnnouncedStation != current.stationIndex {
             lastAnnouncedStation = current.stationIndex
