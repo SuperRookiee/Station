@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -23,8 +24,9 @@ class Speaker(context: Context) {
     private var ready = false
     private val waiting = ArrayList<String>()
 
-    // 아직 다 읽지 않은 글의 수
-    private var speaking = 0
+    // 지난 안내의 종료 콜백이 새 안내의 오디오 포커스를 해제하지 않도록 구분한다.
+    private var recording: MediaPlayer? = null
+    private var speaking: String? = null
     private var serial = 0
 
     private val attributes = AudioAttributes.Builder()
@@ -39,8 +41,44 @@ class Speaker(context: Context) {
 
     // `evenWhenSilent`가 참이면 무음·진동 모드에서도 읽는다.
     // 거짓이면 벨소리 모드를 따라서, 무음·진동 모드일 때는 소리가 나지 않는다.
-    fun speak(text: String, evenWhenSilent: Boolean) {
+    fun speak(message: TripAnnouncement, evenWhenSilent: Boolean) {
         if (!evenWhenSilent && audio?.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        // 새 안내가 오면 지난 역의 안내가 뒤늦게 이어지지 않도록 한다.
+        stop()
+        val player = MediaPlayer()
+        try {
+            app.assets.openFd("${message.clip.name.lowercase()}.mp3").use {
+                player.setDataSource(it.fileDescriptor, it.startOffset, it.length)
+            }
+            player.setAudioAttributes(attributes)
+            player.setOnCompletionListener { finishClip(it, message, true) }
+            player.setOnErrorListener { source, _, _ ->
+                finishClip(source, message, false)
+                true
+            }
+            recording = player
+            player.setOnPreparedListener {
+                if (recording === it) {
+                    audio?.requestAudioFocus(focus)
+                    it.start()
+                }
+            }
+            player.prepareAsync()
+        } catch (_: java.io.IOException) {
+            player.release()
+            recording = null
+            read("${message.title}. ${message.detail}")
+        }
+    }
+
+    private fun finishClip(player: MediaPlayer, message: TripAnnouncement, success: Boolean) {
+        if (player !== recording) return
+        recording = null
+        player.release()
+        read(if (success) message.detail else "${message.title}. ${message.detail}")
+    }
+
+    private fun read(text: String) {
         if (!ready) {
             waiting.add(text)
             if (engine == null) {
@@ -58,6 +96,7 @@ class Speaker(context: Context) {
             engine.shutdown()
             this.engine = null
             waiting.clear()
+            release()
             return
         }
         engine.language = Locale.KOREAN
@@ -66,16 +105,16 @@ class Speaker(context: Context) {
             override fun onStart(utteranceId: String?) {}
 
             override fun onDone(utteranceId: String?) {
-                main.post { finished() }
+                main.post { finished(utteranceId) }
             }
 
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                main.post { finished() }
+                main.post { finished(utteranceId) }
             }
 
             override fun onStop(utteranceId: String?, interrupted: Boolean) {
-                main.post { finished() }
+                main.post { finished(utteranceId) }
             }
         })
         ready = true
@@ -89,26 +128,29 @@ class Speaker(context: Context) {
         audio?.requestAudioFocus(focus)
         serial += 1
         if (engine.speak(text, TextToSpeech.QUEUE_ADD, Bundle(), "trip-$serial") == TextToSpeech.SUCCESS) {
-            speaking += 1
+            speaking = "trip-$serial"
         } else {
             release()
         }
     }
 
-    private fun finished() {
-        speaking = maxOf(0, speaking - 1)
+    private fun finished(utteranceId: String?) {
+        if (utteranceId != speaking) return
+        speaking = null
         release()
     }
 
     // 다 읽었으면 줄여 두었던 다른 소리를 되돌린다.
     private fun release() {
-        if (speaking == 0) audio?.abandonAudioFocusRequest(focus)
+        if (speaking == null && recording == null) audio?.abandonAudioFocusRequest(focus)
     }
 
     fun stop() {
         waiting.clear()
         engine?.stop()
-        speaking = 0
+        recording?.release()
+        recording = null
+        speaking = null
         release()
     }
 

@@ -24,6 +24,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
+// 녹음한 안내와 경로마다 달라지는 내용을 나눠 알림 문구가 바뀌어도 같은 음성을 쓴다.
+data class TripAnnouncement(val clip: Clip, val title: String, val detail: String) {
+    enum class Clip { SOON_EXIT, SOON_TRANSFER, NEXT_EXIT, NEXT_TRANSFER, NOW_EXIT, NOW_TRANSFER }
+}
+
+
 // 안내 중 알림을 보내고 취소하는 창구. 테스트에서는 기록만 하는 것으로 바꿔 끼운다.
 interface TripNotifying {
     // `after`(초)가 null이면 즉시 보낸다. 같은 `id`로 다시 보내면 이전 예약을 대체한다.
@@ -155,7 +161,7 @@ class TripTracker(
     var onUpdate: (() -> Unit)? = null
 
     // 하차·환승처럼 놓치면 안 되는 알림의 문장. 음성 안내에 쓴다.
-    var onImportant: ((String) -> Unit)? = null
+    var onImportant: ((TripAnnouncement) -> Unit)? = null
     private var missCount = 0
     private var lastAnnouncedStation: Int? = null
     private var soonSent = false
@@ -535,16 +541,18 @@ class TripTracker(
         if (remaining == 0 && current.status != Train.Status.APPROACHING) legFinished()
     }
 
-    private val endTitle: String get() = if (isLastLeg) "이번 역에서 내리세요" else "이번 역에서 환승하세요"
-
     private val destination: String get() = leg.destName.removeSuffix("역") + "역"
 
-    private val endBody: String
-        get() {
-            if (isLastLeg) return "${destination}입니다."
+    private fun announceEnd() {
+        val title = if (isLastLeg) "이번 역에서 내리세요" else "이번 역에서 환승하세요"
+        val transfer = if (isLastLeg) "" else {
             val next = legs[legIndex + 1]
-            return "${destination}입니다. ${next.line.name} ${next.line.label(next.increasing, next.board)} 열차로 갈아타세요."
+            " ${next.line.name} ${next.line.label(next.increasing, next.board)} 열차를 타 주세요."
         }
+        notifier.send(title, "${destination}입니다.$transfer")
+        val clip = if (isLastLeg) TripAnnouncement.Clip.NOW_EXIT else TripAnnouncement.Clip.NOW_TRANSFER
+        onImportant?.invoke(TripAnnouncement(clip, title, "${destination}이에요.$transfer"))
+    }
 
     private fun announce(current: Train, remaining: Int) {
         val leg = leg
@@ -559,8 +567,7 @@ class TripTracker(
                 soonSent = true
                 notifier.cancel(FALLBACK_ID)
                 notifier.cancel(ARRIVAL_ID)
-                notifier.send(endTitle, endBody)
-                onImportant?.invoke("$endTitle. $endBody")
+                announceEnd()
             }
             return
         }
@@ -571,8 +578,16 @@ class TripTracker(
             notifier.cancel(FALLBACK_ID)
             val title = if (isLastLeg) "곧 내리실 역입니다" else "곧 환승역입니다"
             notifier.send(title, "${target}까지 ${remaining}정거장 남았습니다. (현재 $stationName)")
-            val hint = fastTransferDoor?.let { " 빠른 환승은 ${FastTransfer.describe(it)}입니다." } ?: ""
-            onImportant?.invoke("$title. ${target}까지 ${remaining}정거장 남았습니다.$hint")
+            // 기기마다 숫자를 다르게 읽을 수 있어 음성에는 고유어 수사를 쓴다.
+            val count = when (remaining) {
+                1 -> "한"
+                2 -> "두"
+                3 -> "세"
+                else -> remaining.toString()
+            }
+            val hint = fastTransferDoor?.let { " 빠른 환승은 ${FastTransfer.describe(it)}이에요." } ?: ""
+            val clip = if (isLastLeg) TripAnnouncement.Clip.SOON_EXIT else TripAnnouncement.Clip.SOON_TRANSFER
+            onImportant?.invoke(TripAnnouncement(clip, title, "${destination}까지 $count 정거장이에요.$hint"))
         } else if (remaining <= settings.alightStopsBefore && lastAnnouncedStation != current.stationIndex) {
             // 알리기 시작한 뒤로는 역을 지날 때마다 남은 정거장을 센다. 수면 모드에서도 멈추지 않는다.
             lastAnnouncedStation = current.stationIndex
@@ -580,7 +595,10 @@ class TripTracker(
             val title = if (next) (if (isLastLeg) "다음 역에서 내리세요" else "다음 역에서 환승하세요") else (if (isLastLeg) "곧 내리실 역입니다" else "곧 환승역입니다")
             notifier.send(title, "${target}까지 ${remaining}정거장 남았습니다. (현재 $stationName)")
             // 소리 내어 읽는 것은 처음과 바로 앞 역, 내릴 역뿐이다. 역마다 읽으면 듣던 것을 자꾸 끊는다.
-            if (next) onImportant?.invoke("$title. 다음 역은 ${target}입니다.")
+            if (next) {
+                val clip = if (isLastLeg) TripAnnouncement.Clip.NEXT_EXIT else TripAnnouncement.Clip.NEXT_TRANSFER
+                onImportant?.invoke(TripAnnouncement(clip, title, "${destination}이에요."))
+            }
         } else if (!s.sleeping && settings.stationAlerts && current.status != Train.Status.DEPARTED && lastAnnouncedStation != current.stationIndex) {
             lastAnnouncedStation = current.stationIndex
             notifier.send("이번 정거장: $stationName", "${target}까지 ${remaining}정거장 남았습니다.")
@@ -680,8 +698,7 @@ class TripTracker(
         notifier.cancel(FALLBACK_ID)
         notifier.cancel(ARRIVAL_ID)
         if (!endSent) {
-            notifier.send(endTitle, endBody)
-            onImportant?.invoke("$endTitle. $endBody")
+            announceEnd()
         }
 
         if (isLastLeg) {

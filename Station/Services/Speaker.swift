@@ -4,7 +4,11 @@ import UIKit
 /// 하차·환승 알림을 소리 내어 읽는다. 듣고 있던 음악은 읽는 동안만 작게 줄였다가 되돌린다.
 /// 화면을 잠가도 열차를 따라갈 수 있도록, 안내 중에는 앱이 잠들지 않게 붙잡아 두는 일도 맡는다.
 @MainActor
-final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
+final class Speaker: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
+    private var recording: AVAudioPlayer?
+    private var current: TripAnnouncement?
+    private var busy: Bool { recording != nil || synthesizer.isSpeaking }
+
     private let synthesizer = AVSpeechSynthesizer()
     /// 소리 없는 음원을 되풀이해 트는 재생기. 오디오를 재생하는 앱은 화면이 잠겨도 멈추지 않는다.
     private var keeper: AVAudioPlayer?
@@ -44,7 +48,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         } else {
             keeper?.stop()
             // 읽는 중이면 다 읽은 뒤에 `release`가 세션을 닫는다.
-            if !synthesizer.isSpeaking {
+            if !busy {
                 try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             }
         }
@@ -52,7 +56,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
 
     /// 앱이 다시 화면에 떴을 때처럼, 재생이 끊겼을 수 있을 때 부른다.
     func resumeKeeping() {
-        guard isAwake, !synthesizer.isSpeaking, keeper?.isPlaying != true else { return }
+        guard isAwake, !busy, keeper?.isPlaying != true else { return }
         let session = AVAudioSession.sharedInstance()
         // 다른 앱의 소리와 섞이게 해서, 듣고 있던 음악을 멈추지 않는다.
         try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
@@ -66,7 +70,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
 
     /// `evenWhenSilent`가 참이면 무음 모드에서도 들리는 재생용 오디오 세션을 쓴다.
     /// 거짓이면 무음 스위치를 따르는 세션을 써서, 무음 모드일 때는 소리가 나지 않는다.
-    func speak(_ text: String, evenWhenSilent: Bool) {
+    func speak(_ message: TripAnnouncement, evenWhenSilent: Bool) {
         let session = AVAudioSession.sharedInstance()
         if evenWhenSilent {
             try? session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers])
@@ -76,12 +80,50 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
             try? session.setCategory(.ambient, mode: .default, options: [.duckOthers])
         }
         try? session.setActive(true)
+        // 새 안내가 오면 지난 역의 안내가 뒤늦게 이어지지 않도록 한다.
+        recording?.stop()
+        recording = nil
+        current = nil
+        synthesizer.stopSpeaking(at: .immediate)
+        if let url = Bundle.main.url(forResource: message.clip.rawValue, withExtension: "mp3"),
+           let player = try? AVAudioPlayer(contentsOf: url) {
+            player.delegate = self
+            if player.play() {
+                recording = player
+                current = message
+                return
+            }
+        }
+        read(message, recorded: false)
+    }
+
+    private func read(_ message: TripAnnouncement, recorded: Bool) {
+        let text = recorded ? message.detail : "\(message.title). \(message.detail)"
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = AVSpeechSynthesisVoice(language: "ko-KR")
         synthesizer.speak(utterance)
     }
 
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor in
+            guard self.recording === player, let message = self.current else { return }
+            self.recording = nil
+            self.current = nil
+            self.read(message, recorded: flag)
+        }
+    }
+
+    nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+        audioPlayerDidFinishPlaying(player, successfully: false)
+    }
+
     func stop() {
+        if let recording {
+            recording.stop()
+            self.recording = nil
+            current = nil
+            release()
+        }
         synthesizer.stopSpeaking(at: .immediate)
     }
 
@@ -95,7 +137,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
 
     /// 다 읽었으면 줄여 두었던 다른 소리를 되돌린다. 세션을 닫아야 되돌아오므로, 깨워 두는 중이면 닫았다가 바로 다시 연다.
     private func release() {
-        guard !synthesizer.isSpeaking else { return }
+        guard !busy else { return }
         keeper?.pause()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         resumeKeeping()

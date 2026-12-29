@@ -1,4 +1,5 @@
 import ActivityKit
+import AVFoundation
 import UserNotifications
 import XCTest
 @testable import Station
@@ -6,6 +7,14 @@ import XCTest
 /// 안내 중 알림을 언제 보내고, 예상 시각 알림을 언제 걸고 지우는지.
 @MainActor
 final class TripAlertTests: XCTestCase {
+    func testBundledAnnouncementsCanBeDecoded() throws {
+        for clip in TripAnnouncement.Clip.allCases {
+            let url = try XCTUnwrap(Bundle.main.url(forResource: clip.rawValue, withExtension: "mp3"), clip.rawValue)
+            let player = try AVAudioPlayer(contentsOf: url)
+            XCTAssertGreaterThan(player.duration, 0, clip.rawValue)
+        }
+    }
+
     /// 보낸 알림을 기록만 한다.
     final class RecordingNotifier: TripNotifying {
         /// 바로 보낸 알림의 제목
@@ -321,7 +330,9 @@ final class TripAlertTests: XCTestCase {
     }
 
     func testTransferAlertsAndMovesToTheNextLeg() async throws {
+        var spoken: [TripAnnouncement] = []
         let tracker = try riding(from: "서현", to: "강남", via: "수서")
+        tracker.onImportant = { spoken.append($0) }
         defer { tracker.stop() }
         XCTAssertEqual(tracker.legs.count, 2)
         await move(tracker, remaining: 1, status: .arrived)
@@ -330,6 +341,9 @@ final class TripAlertTests: XCTestCase {
         await move(tracker, remaining: 0, status: .arrived)
 
         XCTAssertEqual(notifier.sent, ["곧 환승역입니다", "이번 역에서 환승하세요"])
+        XCTAssertEqual(spoken.map(\.clip), [.soon_transfer, .now_transfer])
+        XCTAssertTrue(try XCTUnwrap(spoken.first).detail.contains("역까지 한 정거장이에요."))
+        XCTAssertTrue(try XCTUnwrap(spoken.last).detail.hasSuffix("열차를 타 주세요."))
         XCTAssertTrue(notifier.bodies.allSatisfy { $0.contains(tracker.legs[0].destName) })
         XCTAssertTrue(try XCTUnwrap(notifier.bodies.last).contains(tracker.legs[1].line.name))
         XCTAssertEqual(tracker.legIndex, 1)
@@ -546,7 +560,7 @@ final class TripAlertTests: XCTestCase {
 
     func testCountsDownEveryStationOnceAlertsBegin() async throws {
         settings.alightStopsBefore = 3
-        var spoken: [String] = []
+        var spoken: [TripAnnouncement] = []
         let tracker = try riding(from: "서현", to: "선릉")
         tracker.onImportant = { spoken.append($0) }
         defer { tracker.stop() }
@@ -560,8 +574,9 @@ final class TripAlertTests: XCTestCase {
         await move(tracker, remaining: 1, status: .departed)
         XCTAssertEqual(notifier.sent, ["곧 내리실 역입니다", "곧 내리실 역입니다", "다음 역에서 내리세요"], "역마다 한 번씩만 센다")
         XCTAssertEqual(notifier.bodies.map { $0.contains("3정거장") || $0.contains("2정거장") || $0.contains("1정거장") }, [true, true, true])
-        XCTAssertEqual(spoken.count, 2, "처음과 바로 앞 역에서만 읽는다")
+        XCTAssertEqual(spoken.map(\.clip), [.soon_exit, .next_exit])
         await move(tracker, remaining: 0, status: .arrived)
+        XCTAssertEqual(spoken.map(\.detail), ["선릉역까지 세 정거장이에요.", "선릉역이에요.", "선릉역이에요."])
         XCTAssertEqual(notifier.sent.last, "이번 역에서 내리세요")
     }
 

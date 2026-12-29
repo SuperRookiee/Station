@@ -2,6 +2,16 @@ import Foundation
 import Observation
 import OSLog
 
+/// 녹음한 안내와 경로마다 달라지는 내용을 나눠 알림 문구가 바뀌어도 같은 음성을 쓴다.
+struct TripAnnouncement {
+    enum Clip: String, CaseIterable {
+        case soon_exit, soon_transfer, next_exit, next_transfer, now_exit, now_transfer
+    }
+    let clip: Clip
+    let title: String
+    let detail: String
+}
+
 /// 경로의 구간을 차례로 따라가며, 고른 열차의 위치로 진행 상황을 계산하고 알림을 보낸다.
 @MainActor @Observable
 final class TripTracker: Identifiable {
@@ -54,7 +64,7 @@ final class TripTracker: Identifiable {
     /// 상태가 바뀔 수 있는 시점마다 불린다. 잠금 화면 현황을 맞추는 데 쓴다.
     @ObservationIgnored var onUpdate: (() -> Void)?
     /// 하차·환승처럼 놓치면 안 되는 알림의 문장. 음성 안내에 쓴다.
-    @ObservationIgnored var onImportant: ((String) -> Void)?
+    @ObservationIgnored var onImportant: ((TripAnnouncement) -> Void)?
     @ObservationIgnored private var missCount = 0
     @ObservationIgnored private var lastAnnouncedStation: Int?
     @ObservationIgnored private var soonSent = false
@@ -704,16 +714,20 @@ final class TripTracker: Identifiable {
         if remaining == 0 && current.status != .approaching { legFinished() }
     }
 
-    private var endTitle: String { isLastLeg ? "이번 역에서 내리세요" : "이번 역에서 환승하세요" }
-
     private var destination: String {
         leg.destName.hasSuffix("역") ? leg.destName : "\(leg.destName)역"
     }
 
-    private var endBody: String {
-        guard !isLastLeg else { return "\(destination)입니다." }
-        let next = legs[legIndex + 1]
-        return "\(destination)입니다. \(next.line.name) \(next.line.label(increasing: next.increasing, from: next.board)) 열차로 갈아타세요."
+    private func announceEnd() {
+        let title = isLastLeg ? "이번 역에서 내리세요" : "이번 역에서 환승하세요"
+        var transfer = ""
+        if !isLastLeg {
+            let next = legs[legIndex + 1]
+            transfer = " \(next.line.name) \(next.line.label(increasing: next.increasing, from: next.board)) 열차를 타 주세요."
+        }
+        notifier.send(title: title, body: "\(destination)입니다.\(transfer)")
+        onImportant?(.init(clip: isLastLeg ? .now_exit : .now_transfer, title: title,
+                           detail: "\(destination)이에요.\(transfer)"))
     }
 
     /// 예약 알림을 지금부터 몇 초 뒤에 울릴지.
@@ -738,8 +752,7 @@ final class TripTracker: Identifiable {
                 soonSent = true
                 notifier.cancel(id: Self.fallbackID)
                 notifier.cancel(id: Self.arrivalID)
-                notifier.send(title: endTitle, body: endBody)
-                onImportant?("\(endTitle). \(endBody)")
+                announceEnd()
             }
             return
         }
@@ -750,8 +763,11 @@ final class TripTracker: Identifiable {
             notifier.cancel(id: Self.fallbackID)
             let title = isLastLeg ? "곧 내리실 역입니다" : "곧 환승역입니다"
             notifier.send(title: title, body: "\(target)까지 \(remaining)정거장 남았습니다. (현재 \(stationName))")
-            let hint = fastTransferDoor.map { " 빠른 환승은 \(FastTransfer.describe($0))입니다." } ?? ""
-            onImportant?("\(title). \(target)까지 \(remaining)정거장 남았습니다.\(hint)")
+            // 기기마다 숫자를 다르게 읽을 수 있어 음성에는 고유어 수사를 쓴다.
+            let count = [1: "한", 2: "두", 3: "세"][remaining] ?? String(remaining)
+            let hint = fastTransferDoor.map { " 빠른 환승은 \(FastTransfer.describe($0))이에요." } ?? ""
+            onImportant?(.init(clip: isLastLeg ? .soon_exit : .soon_transfer, title: title,
+                               detail: "\(destination)까지 \(count) 정거장이에요.\(hint)"))
         } else if remaining <= settings.alightStopsBefore, lastAnnouncedStation != current.stationIndex {
             // 알리기 시작한 뒤로는 역을 지날 때마다 남은 정거장을 센다. 수면 모드에서도 멈추지 않는다.
             lastAnnouncedStation = current.stationIndex
@@ -759,7 +775,9 @@ final class TripTracker: Identifiable {
             let title = next ? (isLastLeg ? "다음 역에서 내리세요" : "다음 역에서 환승하세요") : (isLastLeg ? "곧 내리실 역입니다" : "곧 환승역입니다")
             notifier.send(title: title, body: "\(target)까지 \(remaining)정거장 남았습니다. (현재 \(stationName))")
             // 소리 내어 읽는 것은 처음과 바로 앞 역, 내릴 역뿐이다. 역마다 읽으면 듣던 것을 자꾸 끊는다.
-            if next { onImportant?("\(title). 다음 역은 \(target)입니다.") }
+            if next {
+                onImportant?(.init(clip: isLastLeg ? .next_exit : .next_transfer, title: title, detail: "\(destination)이에요."))
+            }
         } else if !sleeping, settings.stationAlerts, current.status != .departed, lastAnnouncedStation != current.stationIndex {
             lastAnnouncedStation = current.stationIndex
             notifier.send(title: "이번 정거장: \(stationName)", body: "\(target)까지 \(remaining)정거장 남았습니다.")
@@ -919,8 +937,7 @@ final class TripTracker: Identifiable {
         notifier.cancel(id: Self.fallbackID)
         notifier.cancel(id: Self.arrivalID)
         if !endSent {
-            notifier.send(title: endTitle, body: endBody)
-            onImportant?("\(endTitle). \(endBody)")
+            announceEnd()
         }
 
         if isLastLeg {

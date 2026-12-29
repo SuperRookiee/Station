@@ -31,6 +31,8 @@ android {
         buildConfigField("String", "SEOUL_API_KEY", "\"$seoulApiKey\"")
     }
 
+    sourceSets["main"].assets.srcDir("../../Station/Voice")
+
     buildTypes {
         release {
             isMinifyEnabled = false
